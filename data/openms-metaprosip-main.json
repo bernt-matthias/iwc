@@ -604,9 +604,34 @@
     "updated": "2026-02-11T00:00:00",
     "trsID": "#workflow/github.com/iwc-workflows/openms-metaprosip/main",
     "iwcID": "openms-metaprosip-main",
+    "workflowFile": "openms-metaprosip-main.ga",
+    "testFile": "openms-metaprosip-main-tests.yml",
     "repoPath": "./workflows/proteomics/openms-metaprosip",
     "dockstore_id": 24039,
-    "categories": [],
+    "categories": [
+        "Feature extraction",
+        "ID mapping",
+        "Isotopic distributions calculation",
+        "Metabolic labeling",
+        "Peptide identification",
+        "Protein identification",
+        "PTM identification",
+        "Spectral analysis",
+        "Functional genomics",
+        "Metaproteomics",
+        "Microbial ecology",
+        "Proteomics",
+        "Systems biology",
+        "FASTA",
+        "MGF",
+        "mzML",
+        "mzXML",
+        "Mass spectrometry data",
+        "CSV",
+        "featureXML",
+        "idXML",
+        "Mass spectrometry data"
+    ],
     "collections": [
         "Proteomics"
     ],
@@ -651,6 +676,7 @@
             },
             "outputs": {
                 "Peptide centric result": {
+                    "class": "Collection",
                     "element_tests": {
                         "Zeitz_SIP_13-II_020_picked.mzML": {
                             "asserts": [
@@ -671,6 +697,7 @@
                     }
                 },
                 "Feature fitting result": {
+                    "class": "Collection",
                     "element_tests": {
                         "Zeitz_SIP_13-II_020_picked.mzML": {
                             "asserts": [

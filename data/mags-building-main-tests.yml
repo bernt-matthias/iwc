@@ -1,68 +1,268 @@
-- doc: Test for Metagenome-Assembled-Genomes-(MAGs)-generation
+- doc: Defaults (original samples, single coverage, Binette) with custom assemblies
+    and nanopore reads
   job:
-    AMRFinderPlus Database for Bakta: amrfinderplus_V3.12_2024-05-02.2
-    ANI threshold for dereplication: '0.95'
-    Bakta Database: V5.1_2024-01-19
+    ANI threshold for dereplication: 0.99
+    Bin refinement tool: Binette
+    Binning strategy: Single-coverage binning (own/merged reads)
     CheckM2 Database: 1.0.2
-    Choose Assembler: MEGAHIT
-    Contamination weight (Binette): '2'
-    Custom Assemblies: null
+    Choose Assembler: Custom Assembly
+    Contamination weight (Binette): 100
+    Custom Assemblies:
+      class: Collection
+      collection_type: list
+      elements:
+      - class: File
+        filetype: fasta
+        hashes:
+        - hash_function: MD5
+          hash_value: 7862bfe58556a337763cdd8d157ba0e8
+        identifier: Mock1
+        location: https://zenodo.org/records/22982485/files/Mock1.fasta
+      - class: File
+        filetype: fasta
+        hashes:
+        - hash_function: MD5
+          hash_value: 721fc961fc5bf3958e990463cba036f1
+        identifier: Mock2
+        location: https://zenodo.org/records/22982485/files/Mock2.fasta
     Environment for the built-in model (SemiBin): global
-    GTDB-tk Database: full_database_release_220_downloaded_2024-10-19
-    Maximum MAG contamination percentage: '25'
-    Minimum MAG completeness percentage: '1'
-    Minimum MAG length: '100'
-    Minimum length of contigs to output: '200'
-    Read length (CONCOCT): '100'
-    Run Bakta on MAGs: true
-    Run GTDB-Tk on MAGs: false
+    Maximum MAG contamination percentage: 1
+    Metadata: null
+    Minimum MAG completeness percentage: 1
+    Minimum MAG length: 100
+    Minimum length of contigs to output: 100
+    Run COMEBin?: false
+    Run CONCOCT?: false
+    Run MaxBin2?: false
+    Run MetaBAT2?: true
+    Run SemiBin?: false
+    Sample grouping column: group
+    Trimmed PacBio reads: null
+    Trimmed nanopore reads:
+      class: Collection
+      collection_type: list
+      elements:
+      - class: File
+        filetype: fastqsanger.gz
+        hashes:
+        - hash_function: MD5
+          hash_value: a815801bab90a55980f7ed526e5c3fc6
+        identifier: Mock1
+        location: https://zenodo.org/records/19235149/files/minigut_reads.fastq.gz
+      - class: File
+        filetype: fastqsanger.gz
+        hashes:
+        - hash_function: MD5
+          hash_value: a815801bab90a55980f7ed526e5c3fc6
+        identifier: Mock2
+        location: https://zenodo.org/records/19235149/files/minigut_reads.fastq.gz
     Trimmed reads:
       class: Collection
       collection_type: list:paired
       elements:
       - class: Collection
+        collection_type: paired
         elements:
         - class: File
           filetype: fastqsanger.gz
+          hashes:
+          - hash_function: MD5
+            hash_value: 88eeb5f25232df64bf01bccb94743a68
           identifier: forward
-          location: https://zenodo.org/records/15089018/files/MAG_reads_forward.fastqsanger.gz
+          location: https://zenodo.org/records/22982485/files/Mock1_R1.fastq.gz
         - class: File
           filetype: fastqsanger.gz
+          hashes:
+          - hash_function: MD5
+            hash_value: 69e8415025d686ce83169eed749f9a2b
           identifier: reverse
-          location: https://zenodo.org/records/15089018/files/MAG_reads_reverse.fastqsanger.gz
-        identifier: 50contig_reads
-        type: paired
-    Trimmed reads from grouped samples:
-      class: Collection
-      collection_type: list:paired
-      elements:
+          location: https://zenodo.org/records/22982485/files/Mock1_R2.fastq.gz
+        identifier: Mock1
       - class: Collection
+        collection_type: paired
         elements:
         - class: File
           filetype: fastqsanger.gz
+          hashes:
+          - hash_function: MD5
+            hash_value: edf0441910cdc60f298572685984261e
           identifier: forward
-          location: https://zenodo.org/records/15089018/files/MAG_reads_forward.fastqsanger.gz
+          location: https://zenodo.org/records/22982485/files/Mock2_R1.fastq.gz
         - class: File
           filetype: fastqsanger.gz
+          hashes:
+          - hash_function: MD5
+            hash_value: 1e7ba2a826bc08cfb6c8e7d0579a34a9
           identifier: reverse
-          location: https://zenodo.org/records/15089018/files/MAG_reads_reverse.fastqsanger.gz
-        identifier: 50contig_reads
-        type: paired
+          location: https://zenodo.org/records/22982485/files/Mock2_R2.fastq.gz
+        identifier: Mock2
+    Use grouping?: Use original samples
   outputs:
-    Assembly Report:
-      element_tests:
-        50contig_reads:
-          asserts:
-          - text: All statistics are based on contigs of size
-            that: has_text
-          - delta: 50000
-            that: has_size
-            value: 372000
+    Cluster Assignment:
+      asserts:
+      - text: primary_cluster
+        that: has_text
+      - text: binette_bin
+        that: has_text
     Full MultiQC Report:
       asserts:
-      - text: 50contig_reads_bin
-        that: has_text
       - text: QUAST
         that: has_text
       - text: CheckM
         that: has_text
+    Merged CoverM Output:
+      asserts:
+      - text: Genome
+        that: has_text
+      - text: unmapped
+        that: has_text
+    Merged refined bins (all branches):
+      class: Collection
+      element_tests:
+        Mock1:binette_bin1:
+          asserts:
+          - text: '>'
+            that: has_text
+    "Single-coverage binning (own/merged reads) \u2014 coverage depths":
+      class: Collection
+      count: 2
+      element_tests:
+        Mock1:
+          asserts:
+          - text: contigName
+            that: has_text
+          - n: 5
+            that: has_n_columns
+        Mock2:
+          asserts:
+          - text: contigName
+            that: has_text
+          - n: 5
+            that: has_n_columns
+- doc: Grouped samples with a custom assembly, both coverage strategies and both refiners
+  job:
+    ANI threshold for dereplication: 0.99
+    Bin refinement tool: Both
+    Binning strategy: Both
+    CheckM2 Database: 1.0.2
+    Choose Assembler: Custom Assembly
+    Contamination weight (Binette): 100
+    Custom Assemblies:
+      class: Collection
+      collection_type: list
+      elements:
+      - class: File
+        filetype: fasta
+        hashes:
+        - hash_function: MD5
+          hash_value: 7862bfe58556a337763cdd8d157ba0e8
+        identifier: MockGroup
+        location: https://zenodo.org/records/22982485/files/Mock1.fasta
+    Environment for the built-in model (SemiBin): global
+    Maximum MAG contamination percentage: 1
+    Metadata:
+      class: File
+      filetype: tabular
+      location: https://raw.githubusercontent.com/galaxyproject/iwc/main/workflows/microbiome/mags-building/test-data/metadata_mock_community_mocks.tsv
+    Minimum MAG completeness percentage: 1
+    Minimum MAG length: 100
+    Minimum length of contigs to output: 100
+    Run COMEBin?: false
+    Run CONCOCT?: false
+    Run MaxBin2?: false
+    Run MetaBAT2?: true
+    Run SemiBin?: false
+    Sample grouping column: group
+    Trimmed PacBio reads: null
+    Trimmed nanopore reads: null
+    Trimmed reads:
+      class: Collection
+      collection_type: list:paired
+      elements:
+      - class: Collection
+        collection_type: paired
+        elements:
+        - class: File
+          filetype: fastqsanger.gz
+          hashes:
+          - hash_function: MD5
+            hash_value: 88eeb5f25232df64bf01bccb94743a68
+          identifier: forward
+          location: https://zenodo.org/records/22982485/files/Mock1_R1.fastq.gz
+        - class: File
+          filetype: fastqsanger.gz
+          hashes:
+          - hash_function: MD5
+            hash_value: 69e8415025d686ce83169eed749f9a2b
+          identifier: reverse
+          location: https://zenodo.org/records/22982485/files/Mock1_R2.fastq.gz
+        identifier: Mock1
+      - class: Collection
+        collection_type: paired
+        elements:
+        - class: File
+          filetype: fastqsanger.gz
+          hashes:
+          - hash_function: MD5
+            hash_value: edf0441910cdc60f298572685984261e
+          identifier: forward
+          location: https://zenodo.org/records/22982485/files/Mock2_R1.fastq.gz
+        - class: File
+          filetype: fastqsanger.gz
+          hashes:
+          - hash_function: MD5
+            hash_value: 1e7ba2a826bc08cfb6c8e7d0579a34a9
+          identifier: reverse
+          location: https://zenodo.org/records/22982485/files/Mock2_R2.fastq.gz
+        identifier: Mock2
+    Use grouping?: Use grouping
+  outputs:
+    Cluster Assignment:
+      asserts:
+      - text: primary_cluster
+        that: has_text
+      - text: binette_bin
+        that: has_text
+    Full MultiQC Report:
+      asserts:
+      - text: QUAST
+        that: has_text
+      - text: CheckM
+        that: has_text
+    Merged CoverM Output:
+      asserts:
+      - text: Genome
+        that: has_text
+      - text: unmapped
+        that: has_text
+    Merged refined bins (all branches):
+      class: Collection
+      element_tests:
+        MockGroup:binette_bin1_1:
+          asserts:
+          - text: '>'
+            that: has_text
+        MockGroup:binette_bin1_2:
+          asserts:
+          - text: '>'
+            that: has_text
+    "Multi-coverage binning (all samples) \u2014 coverage depths":
+      class: Collection
+      count: 1
+      element_tests:
+        MockGroup:
+          asserts:
+          - text: contigName
+            that: has_text
+          - n: 7
+            that: has_n_columns
+    "Single-coverage binning (own/merged reads) \u2014 coverage depths":
+      class: Collection
+      count: 1
+      element_tests:
+        MockGroup:
+          asserts:
+          - text: contigName
+            that: has_text
+          - n: 5
+            that: has_n_columns
