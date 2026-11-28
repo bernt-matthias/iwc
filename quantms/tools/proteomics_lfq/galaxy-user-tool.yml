@@ -1,0 +1,218 @@
+class: GalaxyUserTool
+id: openms_proteomicslfq
+version: 0.0.1
+name: Label-free protein quantification with OpenMS ProteomicsLFQ
+description: Quantify label-free DDA experiments from search results, producing a consensus XML and optional MSstats input.
+license: Apache-2.0
+help:
+  format: markdown
+  content: |
+    Runs `ProteomicsLFQ` from the bigbio openms-tools-thirdparty image — the same
+    tool the bigbio/quantms pipeline invokes in its PROTEOMICSLFQ process — over
+    all mzML and corresponding identification files at once (single reduce
+    invocation), with the experimental design TSV (from the sdrf-pipelines
+    conversion) and the (decoyed) protein database FASTA.
+
+    The command mirrors the source module flag for flag:
+
+    - `-in` / `-ids`: all mzML and idXML files (order follows the sorted
+      collections; the workflow sorts both lists by name upstream to preserve the
+      positional pairing).
+    - `-design` / `-fasta`: design TSV and FASTA from the workflow.
+    - `-quantification_method feature_intensity` additionally emits the MSstats
+      input table (`msstats_in.csv`); `spectral_counting` does not.
+    - `-PeptideQuantification:quantify_decoys` when **Quantify decoys** is on.
+    - `-targeted_only false` additionally passes `-feature_without_id_min_score`
+      (match-between-runs style quantification of all proteins).
+    - PSM/protein FDR cutoffs (`-psmFDR`, `-proteinFDR`) and picked-protein FDR
+      (`-picked_proteinFDR`), mass recalibration, seeding algorithm and intensity
+      threshold, protein inference method and protein quantification rule, and
+      alignment order are all bound to workflow inputs.
+
+    The mzTab required by ProteomicsLFQ is generated in the working directory but
+    not declared as an output (same as the source pipeline). Outputs: the
+    consensus XML (`consensus_xml`) consumed by the QPX conversion step, and the
+    optional MSstats CSV (`msstats_csv`).
+container: ghcr.io/bigbio/openms-tools-thirdparty:2026.07.02
+shell_command: |-
+  # ProteomicsLFQ dispatches on the file extension and matches identification
+  # files to spectra by basename, but Galaxy stages data inputs as
+  # dataset_<uuid>.dat. Re-link both lists under the element identifiers (the
+  # SDRF data-file names the experimental design lists) before the call.
+  $(inputs.mzmls.map(function (i) { var n = i.element_identifier; if (n.toLowerCase().slice(-5) == ".mzml") { n = n.slice(0, -5); } return "ln -sf '" + i.path + "' '" + n + ".mzML'"; }).join("\n  "))
+  $(inputs.ids.map(function (i) { var n = i.element_identifier; var j = n.lastIndexOf("."); if (j > 0) { n = n.slice(0, j); } return "ln -sf '" + i.path + "' '" + n + ".idXML'"; }).join("\n  "))
+  LFQ_ARGS=""
+  if [ "$(inputs.quantification_method)" = "feature_intensity" ]; then LFQ_ARGS="$LFQ_ARGS -out_msstats msstats_in.csv"; fi
+  if $(inputs.quantify_decoys); then LFQ_ARGS="$LFQ_ARGS -PeptideQuantification:quantify_decoys"; fi
+  if ! $(inputs.targeted_only); then LFQ_ARGS="$LFQ_ARGS -feature_without_id_min_score $(inputs.feature_without_id_min_score)"; fi
+  ProteomicsLFQ -threads $GALAXY_SLOTS \
+    -in *.mzML \
+    -ids *.idXML \
+    -design "$(inputs.design.path)" \
+    -fasta "$(inputs.fasta.path)" \
+    -protein_inference $(inputs.protein_inference_method) \
+    -quantification_method "$(inputs.quantification_method)" \
+    -targeted_only $(inputs.targeted_only) \
+    -feature_with_id_min_score $(inputs.feature_with_id_min_score) \
+    -mass_recalibration $(inputs.mass_recalibration) \
+    -Seeding:algorithm $(inputs.seeding_algorithm) \
+    -Seeding:intThreshold $(inputs.intensity_threshold) \
+    -protein_quantification $(inputs.protein_quant) \
+    -alignment_order $(inputs.alignment_order) \
+    -psmFDR $(inputs.psm_fdr) \
+    -proteinFDR $(inputs.protein_fdr) \
+    -picked_proteinFDR $(inputs.picked_protein_fdr) \
+    -out_cxml openms.consensusXML \
+    -out openms.mzTab \
+    -out_qpx qpx_output \
+    $LFQ_ARGS
+inputs:
+  - name: mzmls
+    type: data
+    format: [mzml]
+    multiple: true
+    label: mzML files
+    help: |-
+      All peak-picked mzML files of the experiment (list; order matches the ids
+      list).
+  - name: ids
+    type: data
+    format: [idxml]
+    multiple: true
+    label: Identification files (idXML)
+    help: |-
+      All rescored/search idXML files of the experiment (list; positionally paired
+      with the mzML list).
+  - name: design
+    type: data
+    format: [tsv]
+    label: Experimental design file
+    help: |-
+      OpenMS experimental design TSV produced by the SDRF conversion step
+      (columns Run, Condition, ...).
+  - name: fasta
+    type: data
+    format: [fasta]
+    label: Protein database FASTA
+    help: Original or decoy-appended protein database FASTA.
+  - name: quantification_method
+    type: select
+    options:
+      - label: feature_intensity
+        value: feature_intensity
+        selected: true
+      - label: spectral_counting
+        value: spectral_counting
+    label: Quantification method
+    help: |-
+      feature_intensity also emits the MSstats input CSV; spectral_counting does
+      not (params.quantification_method).
+  - name: quantify_decoys
+    type: boolean
+    value: false
+    label: Quantify decoys
+    help: Pass -PeptideQuantification:quantify_decoys (params.quantify_decoys).
+  - name: targeted_only
+    type: boolean
+    value: true
+    label: Targeted only
+    help: |-
+      When true, quantify only targeted (identified) features; when false, MBR is
+      applied and -feature_without_id_min_score is passed (params.targeted_only).
+  - name: feature_with_id_min_score
+    type: float
+    value: 0.10
+    label: Minimum feature-with-id score
+    help: Min score for features that have an ID (params.feature_with_id_min_score).
+  - name: feature_without_id_min_score
+    type: float
+    value: 0.75
+    label: Minimum feature-without-id score
+    help: |-
+      Min score for features without an ID; only used when targeted_only is off
+      (params.feature_without_id_min_score).
+  - name: mass_recalibration
+    type: boolean
+    value: false
+    label: Mass recalibration
+    help: Enable mass recalibration (params.mass_recalibration).
+  - name: seeding_algorithm
+    type: select
+    options:
+      - label: biosaur2
+        value: biosaur2
+        selected: true
+      - label: multiplex
+        value: multiplex
+    label: Feature seeding algorithm
+    help: Seeding algorithm for feature detection (params.lfq_seeding_algorithm).
+  - name: intensity_threshold
+    type: integer
+    value: 1000
+    label: Intensity threshold
+    help: Seeding intensity threshold for features (params.lfq_intensity_threshold).
+  - name: protein_inference_method
+    type: select
+    options:
+      - label: aggregation
+        value: aggregation
+        selected: true
+      - label: greedy
+        value: greedy
+      - label: ilp
+        value: ilp
+      - label: simple
+        value: simple
+    label: Protein inference method
+    help: Method used for protein inference (params.protein_inference_method).
+  - name: protein_quant
+    type: select
+    options:
+      - label: unique_peptides
+        value: unique_peptides
+        selected: true
+      - label: all_peptides
+        value: all_peptides
+      - label: representative
+        value: representative
+    label: Protein quantification rule
+    help: Peptide-to-protein quantification rule (params.protein_quant).
+  - name: alignment_order
+    type: select
+    options:
+      - label: star
+        value: star
+        selected: true
+      - label: pairwise
+        value: pairwise
+    label: Alignment order
+    help: Retention-time alignment order (params.alignment_order).
+  - name: psm_fdr
+    type: float
+    value: 0.01
+    label: PSM-level FDR cutoff
+    help: PSM FDR applied during quantification (params.psm_level_fdr_cutoff).
+  - name: protein_fdr
+    type: float
+    value: 0.01
+    label: Protein-level FDR cutoff
+    help: Protein FDR applied during quantification (params.protein_level_fdr_cutoff).
+  - name: picked_protein_fdr
+    type: boolean
+    value: true
+    label: Picked protein FDR
+    help: Enable picked-protein FDR (params.picked_fdr).
+outputs:
+  - name: consensus_xml
+    type: data
+    format: consensusxml
+    from_work_dir: openms.consensusXML
+    label: Consensus XML (ProteomicsLFQ output)
+  - name: msstats_csv
+    type: data
+    format: csv
+    from_work_dir: '*msstats_in.csv'
+    label: MSstats input table (CSV)
+requirements:
+  - type: resource
+    cores_min: 2

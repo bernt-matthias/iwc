@@ -1,0 +1,9 @@
+{
+  "status": "miss",
+  "candidate": null,
+  "alternates": [],
+  "rationale": "The mzml_stats draft step semantically hints at galaxyp openms_mzmlstatistics, but source evidence (modules/local/utils/mzml_statistics/main.nf) shows the executable is 'quantmsutilsc mzmlstats' from the quantms-utils package. No Tool Shed repo wraps quantms-utils (full 8224-repo inventory scan: no quantms*/sdrf*/qpx*/pmultiqc repos), and the galaxyp OpenMS suite (tools/openms, 161 tools) contains no MzMLStatistics.xml. TRS probes for galaxyp~openms_mzmlstatistics~MzMLStatistics return 500 for 2.8/3.0/3.1+galaxy0. Fall through to author-galaxy-tool-wrapper.",
+  "warnings": [
+    "Draft semantic hint 'galaxyp openms_mzmlstatistics' superseded by source truth: quantms-utils quantmsutilsc mzmlstats; corrected in the step plan during resolution."
+  ]
+}

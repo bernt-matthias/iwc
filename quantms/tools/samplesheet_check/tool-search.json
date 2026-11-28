@@ -1,0 +1,31 @@
+{
+  "query": "sdrf / samplesheet",
+  "step": "samplesheet_check",
+  "date": "2026-11-27",
+  "search_results": [
+    {
+      "term": "sdrf",
+      "hits": []
+    },
+    {
+      "term": "sdrf pipeline",
+      "hits": []
+    },
+    {
+      "term": "samplesheet",
+      "hits": ["drimseq (iwc-lab/drimseq) - unrelated"]
+    },
+    {
+      "term": "full shed repo inventory (8224 repos)",
+      "hits": {
+        "sdrf-pipelines wrapper": "absent",
+        "quantms-utils wrapper": "absent"
+      }
+    }
+  ],
+  "verdict": "miss",
+  "reason": "The source process modules/local/samplesheet_check/main.nf runs 'quantmsutilsc checksamplesheet --exp_design <file> --is_sdrf' from quantms-utils (biocontainers/quantms-utils:0.0.25). No Tool Shed repo wraps quantms-utils or sdrf-pipelines. Fall through to author-galaxy-tool-wrapper.",
+  "source_executable": "quantmsutilsc checksamplesheet",
+  "source_container": "quay.io/biocontainers/quantms-utils:0.0.25--pyh106432d_0",
+  "source_module": "modules/local/samplesheet_check/main.nf"
+}

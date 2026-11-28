@@ -1,0 +1,73 @@
+class: GalaxyUserTool
+id: bigbio_qpx_openmsconsensus
+version: 0.0.1
+name: Convert OpenMS consensus XML to QPX dataset and MuData (qpx)
+description: Build the QPX quantification dataset and MuData file from a ProteomicsLFQ consensus XML and the SDRF.
+license: Apache-2.0
+help:
+  format: markdown
+  content: |
+    Runs the bigbio qpx CLI plus the qpx mudata builder — the same conversion the
+    bigbio/quantms pipeline performs in QPX_OPENMSCONSENSUS (ghcr.io/bigbio/qpx:1.1.2):
+
+    1. `qpxc convert openms-consensus --consensusxml <consensusXML> --sdrf-file <sdrf>
+       [--project-accession <accession>] --output-folder qpx_output
+       --output-prefix <prefix> --compression zstd` produces the normalized QPX
+       parquet dataset in `qpx_output/`.
+    2. A short python snippet loads the dataset with `qpx.dataset.Dataset`, builds the
+       MuData with `qpx.mudata.build_mudata`, and writes `<prefix>.h5mu` — the
+       published quantification artifact (`final_result` workflow output).
+
+    The output prefix defaults to `openms` when no project accession is given, as in
+    the source pipeline.
+container: ghcr.io/bigbio/qpx:1.1.2
+shell_command: |-
+  PREFIX=$(inputs.project_accession ? inputs.project_accession : "openms")
+  # qpxc dispatches on the file extension; Galaxy stages dataset_<uuid>.dat.
+  cp "$(inputs.consensus_xml.path)" openms.consensusXML
+  qpxc convert openms-consensus \
+    --consensusxml openms.consensusXML \
+    --sdrf-file "$(inputs.sdrf.path)" \
+    --output-folder qpx_output \
+    --output-prefix "$PREFIX" \
+    --compression zstd
+  python -c "
+  from qpx.dataset import Dataset
+  from qpx.mudata import build_mudata
+  ds = Dataset('qpx_output')
+  mdata = build_mudata(ds)
+  mdata.write('$PREFIX.h5mu')
+  ds.close()
+  "
+inputs:
+  - name: consensus_xml
+    type: data
+    format: [consensusxml]
+    label: Consensus XML
+    help: |-
+      ProteomicsLFQ consensus XML (openms.consensusXML) describing the quantified
+      features and protein groups of the experiment.
+  - name: sdrf
+    type: data
+    format: [tsv]
+    label: SDRF samplesheet file
+    help: |-
+      The experiment's SDRF TSV; used by QPX for sample/factor provenance (the
+      literal samplesheet, not the converted OpenMS design file).
+  - name: project_accession
+    type: text
+    value: ''
+    label: Project accession
+    help: |-
+      Optional PRIDE project accession; used as the QPX output prefix and written
+      into the dataset metadata. Empty means the default `openms` prefix
+      (params.accession).
+outputs:
+  - name: mudata
+    type: data
+    format: h5mu
+    from_work_dir: '*.h5mu'
+    label: MuData quantification dataset (h5mu)
+requirements:
+  - type: resource
+    cores_min: 1

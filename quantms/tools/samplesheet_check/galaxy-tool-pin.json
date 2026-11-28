@@ -1,0 +1,9 @@
+{
+  "status": "miss",
+  "candidate": null,
+  "alternates": [],
+  "rationale": "No Tool Shed wrapper exists for quantms-utils (full 8224-repo inventory scan) nor for sdrf-pipelines; the galaxyp/iuc corpora expose no samplesheet or SDRF validator. Source module modules/local/samplesheet_check/main.nf runs 'quantmsutilsc checksamplesheet --exp_design <sdrf> --is_sdrf' plus optional skip flags. Fall through to author-galaxy-tool-wrapper.",
+  "warnings": [
+    "In quantms the module is a pass-through validator: the file is copied (CSV converted to TSV via pandas) then validated with quantmsutilsc checksamplesheet. In Galaxy the workflow input is typed tsv, so the UDT copies the input to a named output and runs the validator over the copy."
+  ]
+}

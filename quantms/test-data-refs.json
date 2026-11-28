@@ -1,0 +1,105 @@
+{
+  "refs": [
+    {
+      "workflow_label": "sdrf",
+      "collection_shape": null,
+      "datatype": "tsv",
+      "resolved": true,
+      "resolved_by": "nextflow-to-test-data",
+      "reason": null,
+      "fixture": {
+        "storage": "remote-url",
+        "location": "https://raw.githubusercontent.com/bigbio/quantms-test-datasets/refs/heads/quantms/testdata/lfq_ci/BSA/BSA_design.sdrf.tsv",
+        "checksum": "SHA-1:af19c9580da885684165ac71b87c47d20e63602d",
+        "provenance": "Declared fixture of the pipeline's own test: conf/tests/test_lfq.config params.input (test candidate tests/default.nf.test::-profile test, role samplesheet). 3329 bytes, 7 lines (header + 6 assays)."
+      },
+      "prep": "None. Uploaded verbatim as a single tsv dataset; it is the literal samplesheet consumed by samplesheet_check, experimental_design and qpx. Its comment[data file] column (BSA1_F1.mzML ... BSA3_F2.mzML) is what the mzml collection element identifiers must match."
+    },
+    {
+      "workflow_label": "database",
+      "collection_shape": null,
+      "datatype": "fasta",
+      "resolved": true,
+      "resolved_by": "nextflow-to-test-data",
+      "reason": null,
+      "fixture": {
+        "storage": "remote-url",
+        "location": "https://raw.githubusercontent.com/bigbio/quantms-test-datasets/quantms/testdata/lfq_ci/BSA/18Protein_SoCe_Tr_detergents_trace_target_decoy.fasta",
+        "checksum": "SHA-1:f350d3319ce9fe62088f74565e8a3f65050b7158",
+        "provenance": "Declared fixture of the pipeline's own test: conf/tests/test_lfq.config params.database (test candidate tests/default.nf.test::-profile test, role database). 9893908 bytes, 18878 sequences."
+      },
+      "prep": "None. Already target-decoy: the FASTA carries 'rev'-prefixed decoys (test config sets decoy_string = \"rev\"), so the test must run with add_decoys = false and the DecoyDatabase step gated off; decoy_string = \"rev\" feeds the PercolatorAdapter decoy pattern."
+    },
+    {
+      "workflow_label": "mzml",
+      "collection_shape": "list",
+      "datatype": "mzml",
+      "resolved": true,
+      "resolved_by": "nextflow-to-test-data",
+      "reason": null,
+      "fixture": {
+        "storage": null,
+        "location": null,
+        "checksum": null,
+        "provenance": "Not a separate declared fixture: the six mzML files are enumerated by the SDRF's own comment[file uri] column (one row per assay). Each element fixture below is the URL that column points at, resolved against the same quantms-test-datasets branch as the declared samplesheet."
+      },
+      "elements": [
+        {
+          "identifier": "BSA1_F1",
+          "fixture": {
+            "storage": "remote-url",
+            "location": "https://raw.githubusercontent.com/bigbio/quantms-test-datasets/refs/heads/quantms/testdata/lfq_ci/BSA/BSA1_F1.mzML",
+            "checksum": "SHA-1:ce02b0744755a8d026f11ece3c5f9b76efcd87f8",
+            "provenance": "SDRF row source name BSA1 / assay BSA1_F1, comment[data file] BSA1_F1.mzML. 5732349 bytes."
+          }
+        },
+        {
+          "identifier": "BSA1_F2",
+          "fixture": {
+            "storage": "remote-url",
+            "location": "https://raw.githubusercontent.com/bigbio/quantms-test-datasets/refs/heads/quantms/testdata/lfq_ci/BSA/BSA1_F2.mzML",
+            "checksum": "SHA-1:4565dfd6226a9c0b7e75ccc658d7bf45d573f15b",
+            "provenance": "SDRF row source name BSA1 / assay BSA1_F2, comment[data file] BSA1_F2.mzML. 7824408 bytes."
+          }
+        },
+        {
+          "identifier": "BSA2_F1",
+          "fixture": {
+            "storage": "remote-url",
+            "location": "https://raw.githubusercontent.com/bigbio/quantms-test-datasets/refs/heads/quantms/testdata/lfq_ci/BSA/BSA2_F1.mzML",
+            "checksum": "SHA-1:b6a7eb35477909502e6f745be7ce3e2f6bdedd7d",
+            "provenance": "SDRF row source name BSA2 / assay BSA2_F1, comment[data file] BSA2_F1.mzML. 5285239 bytes."
+          }
+        },
+        {
+          "identifier": "BSA2_F2",
+          "fixture": {
+            "storage": "remote-url",
+            "location": "https://raw.githubusercontent.com/bigbio/quantms-test-datasets/refs/heads/quantms/testdata/lfq_ci/BSA/BSA2_F2.mzML",
+            "checksum": "SHA-1:ee72faeb983327a40e95f76718882cbbb93a838c",
+            "provenance": "SDRF row source name BSA2 / assay BSA2_F2, comment[data file] BSA2_F2.mzML. 5602620 bytes."
+          }
+        },
+        {
+          "identifier": "BSA3_F1",
+          "fixture": {
+            "storage": "remote-url",
+            "location": "https://raw.githubusercontent.com/bigbio/quantms-test-datasets/refs/heads/quantms/testdata/lfq_ci/BSA/BSA3_F1.mzML",
+            "checksum": "SHA-1:73bb351c0bcc7386ce6c9232d85884bd4a002af8",
+            "provenance": "SDRF row source name BSA3 / assay BSA3_F1, comment[data file] BSA3_F1.mzML. 5102601 bytes."
+          }
+        },
+        {
+          "identifier": "BSA3_F2",
+          "fixture": {
+            "storage": "remote-url",
+            "location": "https://raw.githubusercontent.com/bigbio/quantms-test-datasets/refs/heads/quantms/testdata/lfq_ci/BSA/BSA3_F2.mzML",
+            "checksum": "SHA-1:facfbbd29b790d07e159e717b40abba0d6f6ab1b",
+            "provenance": "SDRF row source name BSA3 / assay BSA3_F2, comment[data file] BSA3_F2.mzML. 5305946 bytes."
+          }
+        }
+      ],
+      "prep": "Identifiers are the SDRF assay names without extension, in SDRF row order (BSA1_F1, BSA1_F2, BSA2_F1, BSA2_F2, BSA3_F1, BSA3_F2) so they read as the six assay basenames of comment[data file]. Total payload 34.9 MB. Open risk carried to run-workflow-test: Galaxy stages collection elements with the datatype extension, so ProteomicsLFQ -in may see BSA1_F1.mzml while the parse_sdrf design's Run column says BSA1_F1.mzML (the SDRF lists .mzML and no raw->mzML conversion applies). ProteomicsLFQ matches design runs to -in file names, so case must agree; if the run fails on this, the fix is to normalize the design's Run extension (recorded in the ledger as proteomicslfq-design-run-name-case)."
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+class: GalaxyUserTool
+id: sdrf_pipelines_convert_openms
+version: 0.0.1
+name: Convert SDRF samplesheet file to OpenMS experimental design file (sdrf-pipelines)
+description: Convert an SDRF samplesheet into a quantms/OpenMS experimental design TSV.
+license: Apache-2.0
+help:
+  format: markdown
+  content: |
+    Runs `parse_sdrf convert-openms -t2 -l --extension_convert raw:mzML,<exts> -s <sdrf>`
+    from sdrf-pipelines — the same conversion the bigbio/quantms pipeline
+    CREATE_INPUT_CHANNEL step performs.
+
+    `-t2` targets the OpenMS 2.x one-table format (`-t3` is broken in 2.5) and
+    `-l` keeps legacy behavior of always adding sample columns. The
+    `--extension_convert` map tells the converter which raw-file suffixes map to
+    mzML (e.g. `.raw -> .mzML`) and which are pass-through identity mappings
+    (`.gz:.`, `.tar.gz:.`, ...), selected by **Convert .d directories** the same
+    way `params.convert_dotd` does in the source pipeline.
+
+    Produces the OpenMS experimental design file (`openms_design.tsv`) that
+    ProteomicsLFQ and QPX consume. `-t2` emits the design file at
+    `experimental_design.tsv`; the config file `openms.tsv` is generated but not
+    exposed (the v1 LFQ-only workflow does not need the channel metadata).
+container: quay.io/biocontainers/sdrf-pipelines:0.0.33--pyhdfd78af_0
+shell_command: |-
+  if $(inputs.convert_dotd); then EXT=",.d.gz:.mzML,.d.tar.gz:.mzML,d.tar:.mzML,.d.zip:.mzML,.d:.mzML"; else EXT=",.gz:,.tar.gz:,.tar:,.zip:"; fi
+  parse_sdrf convert-openms -t2 -l --extension_convert "raw:mzML$EXT" -s "$(inputs.sdrf.path)"
+  mv experimental_design.tsv openms_design.tsv
+  mv openms.tsv sdrf_config.tsv
+inputs:
+  - name: sdrf
+    type: data
+    format: [tsv]
+    label: SDRF samplesheet
+    help: |-
+      Tab-separated SDRF samplesheet (validated upstream), e.g.
+      BSA_design.sdrf.tsv.
+  - name: convert_dotd
+    type: boolean
+    value: false
+    label: Convert .d directories
+    help: |-
+      Add raw-ion-mobility/.d suffix mappings to the extension conversion map
+      (matches params.convert_dotd; off in the v1 default).
+outputs:
+  - name: design_tsv
+    type: data
+    format: tsv
+    from_work_dir: openms_design.tsv
+    label: OpenMS experimental design file
+requirements:
+  - type: resource
+    cores_min: 1

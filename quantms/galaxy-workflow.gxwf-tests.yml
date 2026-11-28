@@ -1,0 +1,119 @@
+- doc: |
+    Test outline for quantms label-free quantitative proteomics (LFQ).
+
+    Six BSA DDA runs of the pipeline's own CI dataset traced end to end: SDRF
+    validation, OpenMS experimental design, decoy-aware Comet search, Percolator
+    rescoring, one ProteomicsLFQ quantification over the whole experiment, the QPX
+    MuData build and the quantms MultiQC report.
+
+    The target-decoy FASTA already carries `rev` decoys, so `add_decoys` stays off
+    and the DecoyDatabase branch is gated out exactly as in the source profile.
+  job:
+    sdrf:
+      class: File
+      location: https://raw.githubusercontent.com/bigbio/quantms-test-datasets/refs/heads/quantms/testdata/lfq_ci/BSA/BSA_design.sdrf.tsv
+      filetype: tsv
+      hashes:
+      - hash_function: SHA-1
+        hash_value: af19c9580da885684165ac71b87c47d20e63602d
+    mzml:
+      class: Collection
+      collection_type: list
+      elements:
+      - class: File
+        identifier: BSA1_F1
+        location: https://raw.githubusercontent.com/bigbio/quantms-test-datasets/refs/heads/quantms/testdata/lfq_ci/BSA/BSA1_F1.mzML
+        filetype: mzml
+        hashes:
+        - hash_function: SHA-1
+          hash_value: ce02b0744755a8d026f11ece3c5f9b76efcd87f8
+      - class: File
+        identifier: BSA1_F2
+        location: https://raw.githubusercontent.com/bigbio/quantms-test-datasets/refs/heads/quantms/testdata/lfq_ci/BSA/BSA1_F2.mzML
+        filetype: mzml
+        hashes:
+        - hash_function: SHA-1
+          hash_value: 4565dfd6226a9c0b7e75ccc658d7bf45d573f15b
+      - class: File
+        identifier: BSA2_F1
+        location: https://raw.githubusercontent.com/bigbio/quantms-test-datasets/refs/heads/quantms/testdata/lfq_ci/BSA/BSA2_F1.mzML
+        filetype: mzml
+        hashes:
+        - hash_function: SHA-1
+          hash_value: b6a7eb35477909502e6f745be7ce3e2f6bdedd7d
+      - class: File
+        identifier: BSA2_F2
+        location: https://raw.githubusercontent.com/bigbio/quantms-test-datasets/refs/heads/quantms/testdata/lfq_ci/BSA/BSA2_F2.mzML
+        filetype: mzml
+        hashes:
+        - hash_function: SHA-1
+          hash_value: ee72faeb983327a40e95f76718882cbbb93a838c
+      - class: File
+        identifier: BSA3_F1
+        location: https://raw.githubusercontent.com/bigbio/quantms-test-datasets/refs/heads/quantms/testdata/lfq_ci/BSA/BSA3_F1.mzML
+        filetype: mzml
+        hashes:
+        - hash_function: SHA-1
+          hash_value: 73bb351c0bcc7386ce6c9232d85884bd4a002af8
+      - class: File
+        identifier: BSA3_F2
+        location: https://raw.githubusercontent.com/bigbio/quantms-test-datasets/refs/heads/quantms/testdata/lfq_ci/BSA/BSA3_F2.mzML
+        filetype: mzml
+        hashes:
+        - hash_function: SHA-1
+          hash_value: facfbbd29b790d07e159e717b40abba0d6f6ab1b
+    database:
+      class: File
+      location: https://raw.githubusercontent.com/bigbio/quantms-test-datasets/quantms/testdata/lfq_ci/BSA/18Protein_SoCe_Tr_detergents_trace_target_decoy.fasta
+      filetype: fasta
+      hashes:
+      - hash_function: SHA-1
+        hash_value: f350d3319ce9fe62088f74565e8a3f65050b7158
+    search_engines: comet
+    add_decoys: false
+    decoy_string: rev
+    decoy_method: reverse
+    quantification_method: feature_intensity
+    instrument: high_res
+    best_per_spectrum_only: true
+    psm_level_fdr_cutoff: 1.0
+    protein_level_fdr_cutoff: 1.0
+    min_peptide_length: 6
+    max_peptide_length: 40
+    quantify_decoys: true
+    mzml_features: true
+    accession: ''
+  outputs:
+    final_result:
+      class: File
+      # No upstream size is known (the source nf-test ships no .snap); the BSA CI
+      # dataset yields a ~600 kB HDF5 MuData container, so assert only that a
+      # coherent, non-empty container was written.
+      asserts:
+      - that: has_size
+        min: 200k
+    msstats_in:
+      class: File
+      asserts:
+      - that: has_text
+        text: ProteinName
+      - that: has_text
+        text: BioReplicate
+      - that: has_text
+        text: IsotopeLabelType
+    multiqc_report:
+      class: File
+      # The report is a generated HTML bundle; upstream prunes its contents via
+      # tests/.nftignore, so only the rendered-document marker is asserted.
+      asserts:
+      - that: has_text
+        text: multiqc
+    idresults:
+      class: Collection
+      collection_type: list
+      element_count: 6
+      element_tests:
+        BSA1_F1:
+          ftype: idxml
+        BSA3_F2:
+          ftype: idxml

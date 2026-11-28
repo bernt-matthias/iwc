@@ -1,0 +1,27 @@
+{
+  "query": "qpx",
+  "step": "qpx",
+  "date": "2026-11-27",
+  "search_results": [
+    {
+      "term": "qpx",
+      "hits": []
+    },
+    {
+      "term": "qpx dataset",
+      "hits": []
+    },
+    {
+      "term": "full shed repo inventory (8224 repos)",
+      "hits": {
+        "qpx wrapper": "absent (no qpx repo in inventory)",
+        "TRS probes galaxyp~qpx / iuc~qpx": "500"
+      }
+    }
+  ],
+  "verdict": "miss",
+  "reason": "No Tool Shed wrapper exists for QPX (bigbio's consensus-to-dataset converter; absent from the full 8224-repo inventory). Source process modules/bigbio/qpx/openmsconsensus/main.nf runs 'qpxc convert openms-consensus' with the consensusXML, SDRF and optional accession from ghcr.io/bigbio/qpx:1.1.2, then builds the MuData via the qpx python API. Fall through to author-galaxy-tool-wrapper.",
+  "source_executable": "qpxc convert openms-consensus",
+  "source_container": "ghcr.io/bigbio/qpx:1.1.2",
+  "source_module": "modules/bigbio/qpx/openmsconsensus/main.nf"
+}

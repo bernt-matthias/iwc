@@ -1,0 +1,23 @@
+{
+  "query": "pmultiqc / multiqc quantms plugin",
+  "step": "pmultiqc",
+  "date": "2026-11-27",
+  "search_results": [
+    {
+      "term": "pmultiqc",
+      "hits": []
+    },
+    {
+      "term": "multiqc",
+      "hits": {
+        "iuc~multiqc~MultiQC": "base MultiQC wrapper exists in the shed, but NOT with the quantms plugin (pmultiqc); the --quantms-plugin flags are the whole point of this step",
+        "pmultiqc wrapper": "absent from the 8224-repo inventory; TRS 500"
+      }
+    }
+  ],
+  "verdict": "miss",
+  "reason": "The base iuc MultiQC wrapper exists but no wrapper ships the quantms plugin (pmultiqc: Biocontainers pmultiqc image with the --quantms-plugin extension). Source SUMMARY_PIPELINE (modules/bigbio/pmultiqc/main.nf) stages all inputs flat under results/ and runs 'multiqc -f <flags> ./results -o .' with --quantms-plugin --disable-table --ignored-idxml --config ./results/multiqc_config.yml --quantification-method <method>. The search pattern file (multiqc_config.yml sp:) is pipeline asset material. Fall through to author-galaxy-tool-wrapper.",
+  "source_executable": "multiqc (pmultiqc:0.0.47)",
+  "source_container": "biocontainers/pmultiqc:0.0.47--pyhdfd78af_0",
+  "source_module": "modules/bigbio/pmultiqc/main.nf (+ conf/modules/shared.config SUMMARY_PIPELINE ext.args + assets/multiqc_config.yml)"
+}

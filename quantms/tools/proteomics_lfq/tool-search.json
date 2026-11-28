@@ -1,0 +1,28 @@
+{
+  "query": "proteomicslfq",
+  "step": "proteomics_lfq",
+  "date": "2026-11-27",
+  "search_results": [
+    {
+      "term": "proteomicslfq",
+      "hits": []
+    },
+    {
+      "term": "lfq",
+      "hits": []
+    },
+    {
+      "term": "full shed repo inventory (8224 repos)",
+      "hits": {
+        "galaxyp~openms_proteomicslfq~ProteomicsLFQ": "absent from /api/repositories inventory",
+        "openms suite tree (galaxyproteomics/tools-galaxyp tools/openms, 161 tools)": "no ProteomicsLFQ.xml (and no MzMLStatistics.xml / ExperimentalDesign.xml)",
+        "TRS probes galaxyp~openms_proteomicslfq~ProteomicsLFQ": "500 for every version probed"
+      }
+    }
+  ],
+  "verdict": "miss",
+  "reason": "No Tool Shed wrapper exists for OpenMS ProteomicsLFQ (galaxyp's openms suite has 161 tools but not this one). Source process modules/local/openms/proteomicslfq/main.nf runs ProteomicsLFQ with -in/-ids/-design/-fasta plus quantification and FDR knobs from ghcr.io/bigbio/openms-tools-thirdparty:2026.07.02. Fall through to author-galaxy-tool-wrapper.",
+  "source_executable": "ProteomicsLFQ",
+  "source_container": "ghcr.io/bigbio/openms-tools-thirdparty:2026.07.02",
+  "source_module": "modules/local/openms/proteomicslfq/main.nf"
+}

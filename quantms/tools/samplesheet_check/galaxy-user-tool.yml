@@ -1,0 +1,48 @@
+class: GalaxyUserTool
+id: quantms_utils_checksamplesheet
+version: 0.0.1
+name: Validate SDRF samplesheet file (quantms-utils)
+description: Validate the structure of an SDRF samplesheet and pass it through unchanged.
+license: Apache-2.0
+help:
+  format: markdown
+  content: |
+    Runs `quantmsutilsc checksamplesheet --exp_design <file> --is_sdrf` from
+    quantms-utils — the same validation the bigbio/quantms pipeline INPUT_CHECK
+    step performs — over a copy of the input SDRF TSV.
+
+    The file is passed through byte-identical to the `validated_sdrf` output,
+    which downstream steps (experimental design conversion, QPX provenance)
+    consume.
+
+    When **Validate ontology terms** is off, `--skip_sdrf_validation` is passed
+    (mirrors `params.validate_ontologies = false`); the structural MS/factor/
+    experimental-design checks always run.
+container: quay.io/biocontainers/quantms-utils:0.0.25--pyh106432d_0
+shell_command: |-
+  cp "$(inputs.sdrf.path)" validated.sdrf.tsv
+  quantmsutilsc checksamplesheet --exp_design validated.sdrf.tsv --is_sdrf $(inputs.validate_ontologies ? "" : "--skip_sdrf_validation")
+inputs:
+  - name: sdrf
+    type: data
+    format: [tsv]
+    label: SDRF samplesheet
+    help: |-
+      Tab-separated SDRF samplesheet ('key [unit]' columns) describing the
+      experiment factor/design and per-mzML metadata, e.g. foo.sdrf.tsv.
+  - name: validate_ontologies
+    type: boolean
+    value: true
+    label: Validate ontology terms
+    help: |-
+      Check SDRF ontology columns against OLS when true; pass
+      --skip_sdrf_validation when false (mirrors params.validate_ontologies).
+outputs:
+  - name: validated_sdrf
+    type: data
+    format: tsv
+    from_work_dir: validated.sdrf.tsv
+    label: Validated SDRF samplesheet
+requirements:
+  - type: resource
+    cores_min: 1

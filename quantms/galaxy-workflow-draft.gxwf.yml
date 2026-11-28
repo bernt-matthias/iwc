@@ -1,0 +1,1030 @@
+class: GalaxyWorkflowDraft
+label: quantms label-free quantitative proteomics (LFQ) — bigbio/quantms → Galaxy
+doc: >-
+  Galaxy gateway for bigbio/quantms (Nextflow DDA label-free proteomics): SDRF samplesheet
+  validation, experimental design generation, per-sample database search (Comet), PSM
+  rescoring, ProteomicsLFQ quantification, QPX dataset build, and MultiQC reporting.
+  v1 carries the label-free (LFQ) spine exercised by the source pipeline's test profile;
+  the isobaric (TMT) branch is deliberately out of scope (see ledger entry
+  isobaric-branch-not-carried-v1).
+comments:
+  - type: frame
+    title: "01 - SDRF validation, design, decoy database"
+    contains_steps: [samplesheet_check, experimental_design, decoy_database, database_merge]
+    color: "#1f77b4"
+  - type: frame
+    title: "02 - Per-sample identification (map over mzML)"
+    contains_steps: [comet_search, psm_rescoring]
+    color: "#2ca02c"
+  - type: frame
+    title: "03 - Quantification (reduce to one experiment)"
+    contains_steps: [proteomics_lfq, qpx]
+    color: "#ff7f0e"
+  - type: frame
+    title: "04 - Reporting"
+    contains_steps: [mzml_stats, pmultiqc]
+    color: "#d62728"
+inputs:
+  sdrf:
+    type: data
+    format: tsv
+    optional: false
+    doc: >-
+      SDRF samplesheet file (tab-separated, 'key [unit]' columns) describing the
+      experiment factor/design and per-mzML metadata, e.g. foo.sdrf.tsv.
+  mzml:
+    type: collection
+    collection_type: list
+    format: mzml
+    optional: false
+    doc: >-
+      Peak-picked mzML spectra collection, one element per raw run. Element identifiers
+      should match the basename of the SDRF 'comment [data file]' entries.
+  database:
+    type: data
+    format: fasta
+    optional: false
+    doc: >-
+      Protein database in FASTA format used for database search. Note: for DIA data, it
+      must not contain decoys. Decoy generation is handled in-workflow when add_decoys is
+      enabled.
+  search_engines:
+    type: string
+    default: comet
+    optional: true
+    doc: >-
+      Comma-separated list of search engines to use and combine. Valid: comet, msgf, sage.
+      v1 draft commits to the comet engine path (source default); msgf and sage branches
+      are deferred work (ledger decision search-engines-fan-v1-comet).
+  add_decoys:
+    type: boolean
+    default: false
+    doc: Generate and append decoys to the given protein database before search.
+  decoy_string:
+    type: string
+    default: DECOY_
+    doc: Pre- or suffix of decoy proteins in their accession.
+  decoy_method:
+    type: string
+    restrictions:
+      - reverse
+      - shuffle
+    default: reverse
+    doc: Choose the method to produce decoys from the input target database.
+  quantification_method:
+    type: string
+    restrictions:
+      - feature_intensity
+      - spectral_counting
+    default: feature_intensity
+    doc: >-
+      Feature-based quantification on integrated MS1 signals (feature_intensity, default)
+      or spectral counting of PSMs (spectral_counting). Only feature_intensity emits the
+      msstats_in output.
+  instrument:
+    type: string
+    optional: true
+    doc: Type of instrument that generated the data, low_res or high_res (optional).
+  best_per_spectrum_only:
+    type: boolean
+    default: true
+    doc: After applying score:fdr, retain only the best-scoring PSM per spectrum.
+  psm_level_fdr_cutoff:
+    type: float
+    default: 0.01
+    doc: Experiment-wide PSM-level FDR cutoff.
+  protein_level_fdr_cutoff:
+    type: float
+    default: 0.01
+    doc: Experiment-wide protein (group)-level FDR cutoff.
+  min_peptide_length:
+    type: int
+    default: 6
+    doc: Minimum peptide length to consider (Comet/MSGF).
+  max_peptide_length:
+    type: int
+    default: 40
+    doc: Maximum peptide length to consider (Comet/MSGF).
+  quantify_decoys:
+    type: boolean
+    default: false
+    doc: Also quantify decoys?
+  mzml_features:
+    type: boolean
+    default: false
+    doc: >-
+      Compute MS1-level features per mzML (mzMLStatistics) and feed them to the report;
+      only available for mzML files.
+  accession:
+    type: string
+    optional: true
+    default: ""
+    doc: QPX dataset accession string (empty = auto-generated).
+outputs:
+  final_result:
+    outputSource: qpx/mudata
+    doc: QPX quantification dataset (h5mu) — the published quantification artifact.
+  msstats_in:
+    outputSource: proteomics_lfq/msstats_csv
+    doc: MSstats input table (csv).
+  multiqc_report:
+    outputSource: pmultiqc/report_html
+    doc: MultiQC HTML report.
+  idresults:
+    outputSource: sort_ids/output
+    doc: >-
+      Checkpoint: rescored idXML per sample (list collection). Promoted for tests and
+      downstream collection consumption.
+steps:
+  samplesheet_check:
+    run:
+      class: GalaxyUserTool
+      id: quantms_utils_checksamplesheet
+      version: 0.0.1
+      name: Validate SDRF samplesheet file (quantms-utils)
+      description: Validate the structure of an SDRF samplesheet and pass it through unchanged.
+      license: Apache-2.0
+      help:
+        format: markdown
+        content: |
+          Runs `quantmsutilsc checksamplesheet --exp_design <file> --is_sdrf` from
+          quantms-utils — the same validation the bigbio/quantms pipeline INPUT_CHECK
+          step performs — over a copy of the input SDRF TSV.
+
+          The file is passed through byte-identical to the `validated_sdrf` output,
+          which downstream steps (experimental design conversion, QPX provenance)
+          consume.
+
+          When **Validate ontology terms** is off, `--skip_sdrf_validation` is passed
+          (mirrors `params.validate_ontologies = false`); the structural MS/factor/
+          experimental-design checks always run.
+      container: quay.io/biocontainers/quantms-utils:0.0.25--pyh106432d_0
+      shell_command: |-
+        cp "$(inputs.sdrf.path)" validated.sdrf.tsv
+        quantmsutilsc checksamplesheet --exp_design validated.sdrf.tsv --is_sdrf $(inputs.validate_ontologies ? "" : "--skip_sdrf_validation")
+      inputs:
+        - name: sdrf
+          type: data
+          format: [tsv]
+          label: SDRF samplesheet
+          help: |-
+            Tab-separated SDRF samplesheet ('key [unit]' columns) describing the
+            experiment factor/design and per-mzML metadata, e.g. foo.sdrf.tsv.
+        - name: validate_ontologies
+          type: boolean
+          value: true
+          label: Validate ontology terms
+          help: |-
+            Check SDRF ontology columns against OLS when true; pass
+            --skip_sdrf_validation when false (mirrors params.validate_ontologies).
+      outputs:
+        - name: validated_sdrf
+          type: data
+          format: tsv
+          from_work_dir: validated.sdrf.tsv
+          label: Validated SDRF samplesheet
+      requirements:
+        - type: resource
+          cores_min: 1
+    label: "Validate SDRF samplesheet file"
+    in:
+      sdrf: sdrf
+    out:
+      - id: validated_sdrf
+    state:
+      validate_ontologies: true
+    # Resolved: authored GalaxyUserTool quantms_utils_checksamplesheet 0.0.1 (no Tool Shed
+    # wrapper exists for quantms-utils). Source process modules/local/samplesheet_check
+    # runs quantmsutilsc checksamplesheet --is_sdrf on the SDRF copy. Galaxy input is
+    # already typed tsv, so CSV conversion is a non-issue (deterministic pass-through).
+
+  experimental_design:
+    run:
+      class: GalaxyUserTool
+      id: sdrf_pipelines_convert_openms
+      version: 0.0.1
+      name: Convert SDRF samplesheet file to OpenMS experimental design file (sdrf-pipelines)
+      description: Convert an SDRF samplesheet into a quantms/OpenMS experimental design TSV.
+      license: Apache-2.0
+      help:
+        format: markdown
+        content: |
+          Runs `parse_sdrf convert-openms -t2 -l --extension_convert raw:mzML,<exts> -s <sdrf>`
+          from sdrf-pipelines — the same conversion the bigbio/quantms pipeline
+          CREATE_INPUT_CHANNEL step performs.
+
+          `-t2` targets the OpenMS 2.x one-table format (`-t3` is broken in 2.5) and
+          `-l` keeps legacy behavior of always adding sample columns. The
+          `--extension_convert` map tells the converter which raw-file suffixes map to
+          mzML (e.g. `.raw -> .mzML`) and which are pass-through identity mappings
+          (`.gz:.`, `.tar.gz:.`, ...), selected by **Convert .d directories** the same
+          way `params.convert_dotd` does in the source pipeline.
+
+          Produces the OpenMS experimental design file (`openms_design.tsv`) that
+          ProteomicsLFQ and QPX consume. `-t2` emits the design file at
+          `experimental_design.tsv`; the config file `openms.tsv` is generated but not
+          exposed (the v1 LFQ-only workflow does not need the channel metadata).
+      container: quay.io/biocontainers/sdrf-pipelines:0.0.33--pyhdfd78af_0
+      shell_command: |-
+        if $(inputs.convert_dotd); then EXT=",.d.gz:.mzML,.d.tar.gz:.mzML,d.tar:.mzML,.d.zip:.mzML,.d:.mzML"; else EXT=",.gz:,.tar.gz:,.tar:,.zip:"; fi
+        parse_sdrf convert-openms -t2 -l --extension_convert "raw:mzML$EXT" -s "$(inputs.sdrf.path)"
+        mv experimental_design.tsv openms_design.tsv
+        mv openms.tsv sdrf_config.tsv
+      inputs:
+        - name: sdrf
+          type: data
+          format: [tsv]
+          label: SDRF samplesheet
+          help: |-
+            Tab-separated SDRF samplesheet (validated upstream), e.g.
+            BSA_design.sdrf.tsv.
+        - name: convert_dotd
+          type: boolean
+          value: false
+          label: Convert .d directories
+          help: |-
+            Add raw-ion-mobility/.d suffix mappings to the extension conversion map
+            (matches params.convert_dotd; off in the v1 default).
+      outputs:
+        - name: design_tsv
+          type: data
+          format: tsv
+          from_work_dir: openms_design.tsv
+          label: OpenMS experimental design file
+      requirements:
+        - type: resource
+          cores_min: 1
+    label: "Build OpenMS experimental design file from SDRF"
+    in:
+      sdrf: samplesheet_check/validated_sdrf
+    out:
+      - id: design_tsv
+    state:
+      convert_dotd: false
+    # Resolved: authored GalaxyUserTool sdrf_pipelines_convert_openms 0.0.1 (no Tool Shed
+    # wrapper exists for sdrf-pipelines). Source modules/local/sdrf_parsing runs
+    # parse_sdrf convert-openms -t2 -l with raw:mzML + identity extensions and renames
+    # experimental_design.tsv -> openms_design.tsv. Config tsv (openms.tsv) unused in v1.
+
+  decoy_database:
+    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_decoydatabase/DecoyDatabase/3.1+galaxy0
+    tool_version: 3.1+galaxy0
+    tool_shed_repository:
+      changeset_revision: 06cca574e337
+      name: openms_decoydatabase
+      owner: galaxyp
+      tool_shed: toolshed.g2.bx.psu.edu
+    when: $(inputs.when)
+    label: "Append decoys to protein database (DecoyDatabase)"
+    in:
+      in_cond|in: database
+      decoy_string: decoy_string
+      when: add_decoys
+    out:
+      - id: out
+    tool_state:
+      decoy_string_position: prefix
+      only_decoy: false
+      type: protein
+      enzyme: Trypsin
+      method: reverse
+      adv_opts:
+        shuffle_max_attempts: "30"
+        shuffle_sequence_identity_threshold: "0.5"
+        seed: "1"
+        force: false
+    # Resolved against the openms-metaprosip exemplar (identical operation and knobs:
+    # DecoyDatabase -decoy_string/-decoy_string_position/-method + shuffle opts match
+    # GENERATE_DECOY_DATABASE exactly; native output port is `out`, type fasta).
+    # `when` gate + pick_value merge implement the add_decoys branch
+    # (transform-or-pass-through pattern). decoy_string is workflow-driven; the
+    # wrapper exposes `method` (no decoy_method param) so v1 pins method: reverse in
+    # tool_state and the interface decoy_method input is left unconnected (unused).
+
+  database_merge:
+    tool_id: toolshed.g2.bx.psu.edu/repos/iuc/pick_value/pick_value/0.2.0
+    tool_version: 0.2.0
+    label: "Select decoyed or original database (pick_value)"
+    in:
+      style_cond|type_cond|pick_from_0|value: decoy_database/out
+      style_cond|type_cond|pick_from_1|value: database
+    out:
+      - id: data_param
+    tool_state:
+      style_cond:
+        pick_style: first
+        type_cond:
+          param_type: data
+          pick_from:
+            - value:
+                __class__: ConnectedValue
+            - value:
+                __class__: ConnectedValue
+    # Resolved: iuc pick_value 0.2.0, pick_style first (pattern
+    # conditional-transform-or-pass-through). Transform output first, original second:
+    # when add_decoys is false the DecoyDatabase step is skipped (expression.json null)
+    # and the original FASTA is returned byte for byte.
+
+  comet_search:
+    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_cometadapter/CometAdapter/3.1+galaxy0
+    tool_version: 3.1+galaxy0
+    tool_shed_repository:
+      changeset_revision: df0c77da6c87
+      name: openms_cometadapter
+      owner: galaxyp
+      tool_shed: toolshed.g2.bx.psu.edu
+    label: "Per-sample Comet database search (map over mzML)"
+    in:
+      in: mzml
+      database: database_merge/data_param
+      instrument: instrument
+      min_peptide_length: min_peptide_length
+      max_peptide_length: max_peptide_length
+    out:
+      - id: out
+    tool_state:
+      precursor_mass_tolerance: "5.0"
+      precursor_error_units: ppm
+      isotope_error: 0/1
+      fragment_mass_tolerance: "0.03"
+      fragment_error_units: Da
+      fragment_bin_offset: "0.0"
+      enzyme: Trypsin
+      num_enzyme_termini: fully
+      missed_cleavages: "2"
+      num_hits: "1"
+      precursor_charge: 2:4
+      override_charge: keep known search unknown
+      ms_level: "2"
+      activation_method: ALL
+      max_fragment_charge: "3"
+      clip_nterm_methionine: true
+      fixed_modifications: []
+      variable_modifications: ["Oxidation (M)"]
+      reindex: true
+      PeptideIndexing:
+        unmatched_action: warn
+        IL_equivalent: true
+        missing_decoy_action: warn
+      adv_opts:
+        minimum_peaks: "10"
+        max_variable_mods_in_peptide: "3"
+        force: true
+        remove_precursor_peak: no
+    # Resolved against galaxyp openms_cometadapter CometAdapter 3.1+galaxy0
+    # (changeset df0c77da6c87, cached; iuc 'comet' ruled out - absent from tools-iuc).
+    # Matches source COMET module: enzyme fixed Trypsin (v1 comet-only - the msgf
+    # loosest-rules adaptation is not applied), tolerances from the SDRF rows are a
+    # documented map-over loss (fixture rows uniform; params defaults 5 ppm / 0.03 Da
+    # used), fixed_modifications from SDRF rows (v1: none; Carbamidomethyl override
+    # belongs to the test fixture). Fragment bin tolerance 0.03 -> 0.0 offset,
+    # isotope_error 0/1 from params.isotope_error_range 0,1, precursor_charge 2:4,
+    # clip_nterm_methionine from params.met_excision, -force on.
+
+  psm_rescoring:
+    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_percolatoradapter/PercolatorAdapter/3.1+galaxy0
+    tool_version: 3.1+galaxy0
+    tool_shed_repository:
+      changeset_revision: 02796e3ddec1
+      name: openms_percolatoradapter
+      owner: galaxyp
+      tool_shed: toolshed.g2.bx.psu.edu
+    label: "Per-sample PSM rescoring and FDR (map)"
+    in:
+      in_cond|in: comet_search/out
+      adv_opts|decoy_pattern: decoy_string
+    out:
+      - id: out
+    tool_state:
+      in_cond:
+        in_select: yes
+      in_decoy_cond:
+        in_decoy_select: no
+      score_type: pep
+      out_type: idXML
+      adv_opts:
+        post_processing_tdc: true
+        subset_max_train: "300000"
+        generic_feature_set: false
+        force: false
+    # Resolved against galaxyp openms_percolatoradapter PercolatorAdapter 3.1+galaxy0
+    # (changeset 02796e3ddec1, cached). Single-process source PERCOLATOR module:
+    # PercolatorAdapter -post_processing_tdc -score_type pep -score:fdr <cutoff>
+    # -subset_max_train -decoy_pattern (TDC FDR is inside; the FDR process pairing in
+    # the earlier plan is superseded by source truth). Map via in_select yes (one job
+    # per idXML) over the comet_search list; comet_search keeps the indexed/decoy-aware
+    # list shape (the standalone peptide_indexer plan step was removed: CometAdapter's
+    # internal PeptideIndexing section already indexes - see comet_search tool_state).
+    # v1 documented losses: params.run_fdr_cutoff (0.10 default, test profile 1.0) and
+    # best_per_spectrum_only (source true) have no wrapper controls; PercolatorAdapter
+    # TDC keeps best per spectrum (OpenMS default), qvalue estimation train/test FDR
+    # 0.01. Sorted idXML list feeds sort_ids and proteomics_lfq.
+
+  sort_mzml:
+    tool_id: __SORTLIST__
+    tool_version: 1.0.0
+    label: "Sort mzML list by name"
+    in:
+      input: mzml
+    out:
+      - id: output
+        hide: true
+    # Resolved: built-in collection sort. ProteomicsLFQ pairs mzML and id lists
+    # positionally after sorting both by name (see module); sorting both lists
+    # explicitly preserves the source pairing guarantee on unordered list inputs
+    # (ledger decision deterministic-list-order-before-reduce).
+
+  sort_ids:
+    tool_id: __SORTLIST__
+    tool_version: 1.0.0
+    label: "Sort rescored idXML list by name"
+    in:
+      input: psm_rescoring/out
+    out:
+      - id: output
+        hide: true
+    # Resolved: built-in collection sort; see sort_mzml note. Element names derive
+    # from the mzML element names through the map-over, so name-sorting aligns both
+    # lists for the reduce.
+
+  proteomics_lfq:
+    run:
+      class: GalaxyUserTool
+      id: openms_proteomicslfq
+      version: 0.0.1
+      name: Label-free protein quantification with OpenMS ProteomicsLFQ
+      description: Quantify label-free DDA experiments from search results, producing a consensus XML and optional MSstats input.
+      license: Apache-2.0
+      help:
+        format: markdown
+        content: |
+          Runs `ProteomicsLFQ` from the bigbio openms-tools-thirdparty image — the same
+          tool the bigbio/quantms pipeline invokes in its PROTEOMICSLFQ process — over
+          all mzML and corresponding identification files at once (single reduce
+          invocation), with the experimental design TSV (from the sdrf-pipelines
+          conversion) and the (decoyed) protein database FASTA.
+
+          The command mirrors the source module flag for flag:
+
+          - `-in` / `-ids`: all mzML and idXML files (order follows the sorted
+            collections; the workflow sorts both lists by name upstream to preserve the
+            positional pairing).
+          - `-design` / `-fasta`: design TSV and FASTA from the workflow.
+          - `-quantification_method feature_intensity` additionally emits the MSstats
+            input table (`msstats_in.csv`); `spectral_counting` does not.
+          - `-PeptideQuantification:quantify_decoys` when **Quantify decoys** is on.
+          - `-targeted_only false` additionally passes `-feature_without_id_min_score`
+            (match-between-runs style quantification of all proteins).
+          - PSM/protein FDR cutoffs (`-psmFDR`, `-proteinFDR`) and picked-protein FDR
+            (`-picked_proteinFDR`), mass recalibration, seeding algorithm and intensity
+            threshold, protein inference method and protein quantification rule, and
+            alignment order are all bound to workflow inputs.
+
+          The mzTab required by ProteomicsLFQ is generated in the working directory but
+          not declared as an output (same as the source pipeline). Outputs: the
+          consensus XML (`consensus_xml`) consumed by the QPX conversion step, and the
+          optional MSstats CSV (`msstats_csv`).
+      container: ghcr.io/bigbio/openms-tools-thirdparty:2026.07.02
+      shell_command: |-
+        LFQ_ARGS=""
+        if [ "$(inputs.quantification_method)" = "feature_intensity" ]; then LFQ_ARGS="$LFQ_ARGS -out_msstats msstats_in.csv"; fi
+        if $(inputs.quantify_decoys); then LFQ_ARGS="$LFQ_ARGS -PeptideQuantification:quantify_decoys"; fi
+        if ! $(inputs.targeted_only); then LFQ_ARGS="$LFQ_ARGS -feature_without_id_min_score $(inputs.feature_without_id_min_score)"; fi
+        ProteomicsLFQ -threads $GALAXY_SLOTS \
+          -in $(inputs.mzmls.map((input) => `'${input.path}'`).join(" ")) \
+          -ids $(inputs.ids.map((input) => `'${input.path}'`).join(" ")) \
+          -design "$(inputs.design.path)" \
+          -fasta "$(inputs.fasta.path)" \
+          -protein_inference $(inputs.protein_inference_method) \
+          -quantification_method "$(inputs.quantification_method)" \
+          -targeted_only $(inputs.targeted_only) \
+          -feature_with_id_min_score $(inputs.feature_with_id_min_score) \
+          -mass_recalibration $(inputs.mass_recalibration) \
+          -Seeding:algorithm $(inputs.seeding_algorithm) \
+          -Seeding:intThreshold $(inputs.intensity_threshold) \
+          -protein_quantification $(inputs.protein_quant) \
+          -alignment_order $(inputs.alignment_order) \
+          -psmFDR $(inputs.psm_fdr) \
+          -proteinFDR $(inputs.protein_fdr) \
+          -picked_proteinFDR $(inputs.picked_protein_fdr) \
+          -out_cxml openms.consensusXML \
+          -out openms.mzTab \
+          -out_qpx qpx_output \
+          $LFQ_ARGS
+      inputs:
+        - name: mzmls
+          type: data
+          format: [mzml]
+          multiple: true
+          label: mzML files
+          help: |-
+            All peak-picked mzML files of the experiment (list; order matches the ids
+            list).
+        - name: ids
+          type: data
+          format: [idxml]
+          multiple: true
+          label: Identification files (idXML)
+          help: |-
+            All rescored/search idXML files of the experiment (list; positionally paired
+            with the mzML list).
+        - name: design
+          type: data
+          format: [tsv]
+          label: Experimental design file
+          help: |-
+            OpenMS experimental design TSV produced by the SDRF conversion step
+            (columns Run, Condition, ...).
+        - name: fasta
+          type: data
+          format: [fasta]
+          label: Protein database FASTA
+          help: Original or decoy-appended protein database FASTA.
+        - name: quantification_method
+          type: select
+          options:
+            - label: feature_intensity
+              value: feature_intensity
+              selected: true
+            - label: spectral_counting
+              value: spectral_counting
+          label: Quantification method
+          help: |-
+            feature_intensity also emits the MSstats input CSV; spectral_counting does
+            not (params.quantification_method).
+        - name: quantify_decoys
+          type: boolean
+          value: false
+          label: Quantify decoys
+          help: Pass -PeptideQuantification:quantify_decoys (params.quantify_decoys).
+        - name: targeted_only
+          type: boolean
+          value: true
+          label: Targeted only
+          help: |-
+            When true, quantify only targeted (identified) features; when false, MBR is
+            applied and -feature_without_id_min_score is passed (params.targeted_only).
+        - name: feature_with_id_min_score
+          type: float
+          value: 0.10
+          label: Minimum feature-with-id score
+          help: Min score for features that have an ID (params.feature_with_id_min_score).
+        - name: feature_without_id_min_score
+          type: float
+          value: 0.75
+          label: Minimum feature-without-id score
+          help: |-
+            Min score for features without an ID; only used when targeted_only is off
+            (params.feature_without_id_min_score).
+        - name: mass_recalibration
+          type: boolean
+          value: false
+          label: Mass recalibration
+          help: Enable mass recalibration (params.mass_recalibration).
+        - name: seeding_algorithm
+          type: select
+          options:
+            - label: biosaur2
+              value: biosaur2
+              selected: true
+            - label: multiplex
+              value: multiplex
+          label: Feature seeding algorithm
+          help: Seeding algorithm for feature detection (params.lfq_seeding_algorithm).
+        - name: intensity_threshold
+          type: integer
+          value: 1000
+          label: Intensity threshold
+          help: Seeding intensity threshold for features (params.lfq_intensity_threshold).
+        - name: protein_inference_method
+          type: select
+          options:
+            - label: aggregation
+              value: aggregation
+              selected: true
+            - label: greedy
+              value: greedy
+            - label: ilp
+              value: ilp
+            - label: simple
+              value: simple
+          label: Protein inference method
+          help: Method used for protein inference (params.protein_inference_method).
+        - name: protein_quant
+          type: select
+          options:
+            - label: unique_peptides
+              value: unique_peptides
+              selected: true
+            - label: all_peptides
+              value: all_peptides
+            - label: representative
+              value: representative
+          label: Protein quantification rule
+          help: Peptide-to-protein quantification rule (params.protein_quant).
+        - name: alignment_order
+          type: select
+          options:
+            - label: star
+              value: star
+              selected: true
+            - label: pairwise
+              value: pairwise
+          label: Alignment order
+          help: Retention-time alignment order (params.alignment_order).
+        - name: psm_fdr
+          type: float
+          value: 0.01
+          label: PSM-level FDR cutoff
+          help: PSM FDR applied during quantification (params.psm_level_fdr_cutoff).
+        - name: protein_fdr
+          type: float
+          value: 0.01
+          label: Protein-level FDR cutoff
+          help: Protein FDR applied during quantification (params.protein_level_fdr_cutoff).
+        - name: picked_protein_fdr
+          type: boolean
+          value: true
+          label: Picked protein FDR
+          help: Enable picked-protein FDR (params.picked_fdr).
+      outputs:
+        - name: consensus_xml
+          type: data
+          format: consensusxml
+          from_work_dir: openms.consensusXML
+          label: Consensus XML (ProteomicsLFQ output)
+        - name: msstats_csv
+          type: data
+          format: csv
+          from_work_dir: '*msstats_in.csv'
+          label: MSstats input table (CSV)
+      requirements:
+        - type: resource
+          cores_min: 2
+    label: "Label-free quantification (ProteomicsLFQ, reduce)"
+    in:
+      mzmls: sort_mzml/output
+      ids: sort_ids/output
+      design: experimental_design/design_tsv
+      fasta: database_merge/data_param
+      quantification_method: quantification_method
+      quantify_decoys: quantify_decoys
+      psm_fdr: psm_level_fdr_cutoff
+      protein_fdr: protein_level_fdr_cutoff
+    out:
+      - id: consensus_xml
+      - id: msstats_csv
+    tool_state:
+      targeted_only: true
+      feature_with_id_min_score: "0.1"
+      feature_without_id_min_score: "0.75"
+      mass_recalibration: false
+      seeding_algorithm: biosaur2
+      intensity_threshold: 1000
+      protein_inference_method: aggregation
+      protein_quant: unique_peptides
+      alignment_order: star
+      picked_protein_fdr: true
+    # Resolved: authored GalaxyUserTool openms_proteomicslfq 0.0.1 (no Tool Shed
+    # wrapper exists - galaxyp openms suite has 161 tools, ProteomicsLFQ not among
+    # them). Mirrors source modules/local/openms/proteomicslfq: single reduce
+    # invocation over the sorted mzML/id lists (deterministic-list-order-before-
+    # reduce), -out required but undeclared, -out_msstats only for feature_intensity,
+    # quantify_decoys driven by workflow input. Wired data ports: mzmls/ids/design/
+    # fasta; connected scalars: quantification_method, quantify_decoys, psm/protein
+    # FDR; remaining knobs pinned to params defaults in tool_state.
+
+  qpx:
+    run:
+      class: GalaxyUserTool
+      id: bigbio_qpx_openmsconsensus
+      version: 0.0.1
+      name: Convert OpenMS consensus XML to QPX dataset and MuData (qpx)
+      description: Build the QPX quantification dataset and MuData file from a ProteomicsLFQ consensus XML and the SDRF.
+      license: Apache-2.0
+      help:
+        format: markdown
+        content: |
+          Runs the bigbio qpx CLI plus the qpx mudata builder — the same conversion the
+          bigbio/quantms pipeline performs in QPX_OPENMSCONSENSUS (ghcr.io/bigbio/qpx:1.1.2):
+
+          1. `qpxc convert openms-consensus --consensusxml <consensusXML> --sdrf-file <sdrf>
+             [--project-accession <accession>] --output-folder qpx_output
+             --output-prefix <prefix> --compression zstd` produces the normalized QPX
+             parquet dataset in `qpx_output/`.
+          2. A short python snippet loads the dataset with `qpx.dataset.Dataset`, builds the
+             MuData with `qpx.mudata.build_mudata`, and writes `<prefix>.h5mu` — the
+             published quantification artifact (`final_result` workflow output).
+
+          The output prefix defaults to `openms` when no project accession is given, as in
+          the source pipeline.
+      container: ghcr.io/bigbio/qpx:1.1.2
+      shell_command: |-
+        PREFIX=$(inputs.project_accession ? inputs.project_accession : "openms")
+        qpxc convert openms-consensus \
+          --consensusxml "$(inputs.consensus_xml.path)" \
+          --sdrf-file "$(inputs.sdrf.path)" \
+          --output-folder qpx_output \
+          --output-prefix "$PREFIX" \
+          --compression zstd
+        python -c "
+        from qpx.dataset import Dataset
+        from qpx.mudata import build_mudata
+        ds = Dataset('qpx_output')
+        mdata = build_mudata(ds)
+        mdata.write('$PREFIX.h5mu')
+        ds.close()
+        "
+      inputs:
+        - name: consensus_xml
+          type: data
+          format: [consensusxml]
+          label: Consensus XML
+          help: |-
+            ProteomicsLFQ consensus XML (openms.consensusXML) describing the quantified
+            features and protein groups of the experiment.
+        - name: sdrf
+          type: data
+          format: [tsv]
+          label: SDRF samplesheet file
+          help: |-
+            The experiment's SDRF TSV; used by QPX for sample/factor provenance (the
+            literal samplesheet, not the converted OpenMS design file).
+        - name: project_accession
+          type: text
+          value: ''
+          label: Project accession
+          help: |-
+            Optional PRIDE project accession; used as the QPX output prefix and written
+            into the dataset metadata. Empty means the default `openms` prefix
+            (params.accession).
+      outputs:
+        - name: mudata
+          type: data
+          format: h5mu
+          from_work_dir: '*.h5mu'
+          label: MuData quantification dataset (h5mu)
+      requirements:
+        - type: resource
+          cores_min: 1
+    label: "Build QPX dataset + MuData from consensus (qpx)"
+    in:
+      consensus_xml: proteomics_lfq/consensus_xml
+      sdrf: sdrf
+      project_accession: accession
+    out:
+      - id: mudata
+    tool_state:
+      project_accession: ''
+    # Resolved: authored GalaxyUserTool bigbio_qpx_openmsconsensus 0.0.1 (no Tool Shed
+    # wrapper exists - qpx absent from the full shed inventory). Mirrors source
+    # QPX_OPENMSCONSENSUS: qpxc convert openms-consensus with the literal SDRF and
+    # optional accession (default prefix openms), then python mudata build. The
+    # qpx_output/* parquet intermediates are not exposed; h5mu is the deliverable
+    # (workflow output final_result).
+
+  mzml_stats:
+    run:
+      class: GalaxyUserTool
+      id: quantms_utils_mzmlstats
+      version: 0.0.1
+      name: MS1/MS2 and feature statistics per mzML (quantms-utils)
+      description: Compute MS1/MS2 scan counts and optional feature detection statistics from an mzML file.
+      license: Apache-2.0
+      help:
+        format: markdown
+        content: |
+          Runs `quantmsutilsc mzmlstats` from quantms-utils (the same utility the
+          bigbio/quantms pipeline invokes in its FILE_PREPARATION mzml_statistics
+          step) to produce per-run statistics:
+
+          - `*_ms_info.parquet` — MS-level scan statistics (always emitted)
+          - `*_ms2_info.parquet` — MS2-level scan statistics (emitted when
+            **Enable MS2 statistics** is on)
+          - `*_feature_info.parquet` — MS1 feature detection statistics (emitted
+            when **Enable feature detection** is on)
+
+          The parquet tables feed the pmultiqc quantms report.
+      container: quay.io/biocontainers/quantms-utils:0.0.25--pyh106432d_0
+      shell_command: |-
+        quantmsutilsc mzmlstats --ms_path "$(inputs.ms_file.path)" --ms2_file --feature_detection
+      inputs:
+        - name: ms_file
+          type: data
+          format: [mzml]
+          label: mzML file
+          help: A single peak-picked mzML file (mapped over the mzML collection).
+        - name: ms2_file
+          type: boolean
+          value: true
+          label: Enable MS2 statistics
+          help: |-
+            Emit MS2-level scan statistics (*_ms2_info.parquet). Matches the v1
+            workflow gate (mzml_features); source sets --ms2_file when id_only or
+            mzml_features is enabled.
+        - name: feature_detection
+          type: boolean
+          value: true
+          label: Enable feature detection
+          help: |-
+            Emit MS1 feature statistics (*_feature_info.parquet). Source sets
+            --feature_detection when mzml_features is enabled; the v1 step is
+            gated on that workflow input.
+      outputs:
+        - name: ms_info
+          type: data
+          format: data
+          from_work_dir: '*_ms_info.parquet'
+          label: MS statistics (parquet)
+        - name: ms2_info
+          type: data
+          format: data
+          from_work_dir: '*_ms2_info.parquet'
+          label: MS2 statistics (parquet)
+        - name: feature_info
+          type: data
+          format: data
+          from_work_dir: '*_feature_info.parquet'
+          label: Feature statistics (parquet)
+      requirements:
+        - type: resource
+          cores_min: 1
+    when: $(inputs.when)
+    label: "Per-sample MS1 feature statistics (mzmlstats, map, optional)"
+    in:
+      ms_file: mzml
+      when: mzml_features
+    out:
+      - id: ms_info
+      - id: feature_info
+    state:
+      ms2_file: true
+      feature_detection: true
+    # Resolved: authored GalaxyUserTool quantms_utils_mzmlstats 0.0.1 (no Tool Shed
+    # wrapper exists for quantms-utils). Source process modules/local/utils/mzml_statistics
+    # runs quantmsutilsc mzmlstats gated by params.mzml_statistics, with --ms2_file/
+    # --feature_detection driven by params.mzml_features; the v1 interface folds both
+    # params into the single workflow input mzml_features (default false), so the step
+    # is `when`-gated off by default. Only ms_info (the pmultiqc statistics input) and
+    # feature_info are listed as outputs; ms2_info is emitted by the tool but unused.
+
+  pmultiqc:
+    run:
+      class: GalaxyUserTool
+      id: pmultiqc_report
+      version: 0.0.1
+      name: MultiQC quantms plugin report (pmultiqc)
+      description: Generate the multi-sample quantms QC and quantification report with MultiQC and the pmultiqc plugin.
+      license: Apache-2.0
+      help:
+        format: markdown
+        content: |
+          Runs the quantms MultiQC plugin (pmultiqc, biocontainers/pmultiqc:0.0.47) over the
+          workflow's quantification inputs — the same way the bigbio/quantms pipeline's
+          SUMMARY_PIPELINE does:
+
+          - Inputs are staged flat under `results/` with canonical names, mirroring the
+            pipeline's `ch_multiqc_files` staging: `openms_design.tsv` (design),
+            `msstats_in.csv` (MSstats table), `consensus.consensusXML` (staged but not
+            matched by any plugin pattern), and every per-sample `*_ms_info.parquet`
+            statistics file.
+          - A `multiqc_config.yml` recreates the pipeline asset's `sp:` search patterns
+            (exp_design `*_design.tsv`, ms_info `*_ms_info.parquet`, msstats
+            `*msstats_in.csv`, ...) plus `disable_version_detection`, so the plugin finds
+            the staged inputs by filename.
+          - Command: `multiqc -f --quantms-plugin --ignored-idxml
+            --contaminant-affix CONT --config results/multiqc_config.yml
+            --quantification-method <method> results -o .` — the ext.args defaults from
+            conf/modules/shared.config (summary_pipeline). `--ignored-idxml` (default true)
+            and the CONT contaminant affix are pinned defaults; `--quantification-method`
+            follows the workflow's quantification method input.
+
+          The report HTML is emitted as `multiqc_report.html` (workflow output
+          `multiqc_report`). Because the galaxy v1 identifications are idXML rather than
+          `.idparquet` and are skipped by default, the report covers the experimental
+          design, per-sample statistics and the MSstats table.
+      container: biocontainers/pmultiqc:0.0.47--pyhdfd78af_0
+      shell_command: |-
+        mkdir -p results
+        cp "$(inputs.design.path)" results/openms_design.tsv
+        cp "$(inputs.msstats.path)" results/msstats_in.csv
+        cp "$(inputs.consensus.path)" results/consensus.consensusXML
+        cp $(inputs.feature_stats.map((input) => `'${input.path}'`).join(" ")) results/
+        cat > results/multiqc_config.yml <<'CFG'
+        report_comment: >
+          This report has been generated by the bigbio/quantms analysis pipeline.
+        thousandsSep_format: ","
+        custom_data: {}
+        sp:
+          total_ion_chromatograms:
+            fn: "tic_*"
+          base_peak_chromatograms:
+            fn: "bpc_*"
+          number_of_peaks:
+            fn: "ms1_peaks_*"
+          general_stats:
+            fn: "general_stats.tsv"
+          pmultiqc/exp_design:
+            fn: "*_design.tsv"
+          pmultiqc/sdrf:
+            fn: "*.sdrf.tsv"
+          pmultiqc/mztab:
+            fn: "*.mzTab"
+            num_lines: 0
+          pmultiqc/mzML:
+            fn: "*.mzML"
+            num_lines: 0
+          pmultiqc/ms_info:
+            fn: "*_ms_info.parquet"
+            num_lines: 0
+          pmultiqc/idXML:
+            fn: "*.idparquet"
+            num_lines: 0
+          pmultiqc/msstats:
+            fn: "*msstats_in.csv"
+            num_lines: 0
+          pmultiqc/diann_report_tsv:
+            fn: "*report.tsv"
+            num_lines: 0
+          pmultiqc/diann_report_parquet:
+            fn: "diann_report.parquet"
+            num_lines: 0
+        disable_version_detection: true
+        CFG
+        multiqc -f \
+          --quantms-plugin \
+          --ignored-idxml \
+          --contaminant-affix CONT \
+          --config results/multiqc_config.yml \
+          --quantification-method "$(inputs.quantification_method)" \
+          results \
+          -o .
+      inputs:
+        - name: design
+          type: data
+          format: [tsv]
+          label: Experimental design file
+          help: |-
+            OpenMS design TSV (staged as openms_design.tsv; matched by the plugin's
+            exp_design pattern *_design.tsv).
+        - name: msstats
+          type: data
+          format: [csv]
+          label: MSstats input table (CSV)
+          help: |-
+            MSstats quantification table from ProteomicsLFQ (staged as msstats_in.csv;
+            matched by *msstats_in.csv). Only exists for feature_intensity quantification.
+        - name: consensus
+          type: data
+          format: [consensusxml]
+          label: Consensus XML
+          help: |-
+            ProteomicsLFQ consensus XML. Staged for completeness; no quantms-plugin search
+            pattern matches consensusXML.
+        - name: feature_stats
+          type: data
+          format: [parquet]
+          multiple: true
+          label: Per-sample MS statistics (parquet)
+          help: |-
+            One *_ms_info.parquet per sample from the mzML statistics step (matched by
+            pmultiqc/ms_info). Files are copied into results/ keeping their names, so they
+            must end in _ms_info.parquet.
+        - name: quantification_method
+          type: select
+          options:
+            - label: feature_intensity
+              value: feature_intensity
+              selected: true
+            - label: spectral_counting
+              value: spectral_counting
+          label: Quantification method
+          help: Passed as --quantification-method (params.quantification_method).
+      outputs:
+        - name: report_html
+          type: data
+          format: html
+          from_work_dir: multiqc_report.html
+          label: MultiQC quantms report (HTML)
+      requirements:
+        - type: resource
+          cores_min: 1
+    label: "MultiQC (pmultiqc) report"
+    in:
+      design: experimental_design/design_tsv
+      msstats: proteomics_lfq/msstats_csv
+      consensus: proteomics_lfq/consensus_xml
+      feature_stats: mzml_stats/ms_info
+      quantification_method: quantification_method
+    out:
+      - id: report_html
+    tool_state:
+      quantification_method: feature_intensity
+    # Resolved: authored GalaxyUserTool pmultiqc_report 0.0.1 (no shed wrapper ships the
+    # quantms plugin). Mirrors source SUMMARY_PIPELINE ext.args defaults
+    # (--quantms-plugin --ignored-idxml --contaminant-affix CONT --config
+    # results/multiqc_config.yml) with an embedded sp: config and canonical staging
+    # names. --quantification-method bound to the workflow input; enable_pmultiqc /
+    # skip_table_plots / contaminant_string pinned to their pipeline defaults (true /
+    # false / CONT). idXML section lost (v1 ids are idXML not .idparquet).
+

@@ -1,0 +1,29 @@
+{
+  "query": "mzmlstatistics",
+  "step": "mzml_stats",
+  "date": "2026-11-27",
+  "search_results": [
+    {
+      "term": "mzmlstatistics",
+      "hits": []
+    },
+    {
+      "term": "mzml statistics",
+      "hits": ["pyprophet_export (galaxyp/pyprophet_export) - unrelated", "dimspy_* - metabolomics unrelated", "msstats (galaxyp/msstats) - unrelated"]
+    },
+    {
+      "term": "full shed repo inventory (8224 repos)",
+      "hits": {
+        "galaxyp~openms_mzmlstatistics~MzMLStatistics": "absent from /api/repositories inventory",
+        "openms suite tree (galaxyproteomics/tools-galaxyp tools/openms, 161 tools)": "no MzMLStatistics.xml; no ProteomicsLFQ.xml; no ExperimentalDesign.xml",
+        "quantms-utils wrapper": "absent (no quantms*, no sdrf*, no qpx, no pmultiqc repo in shed inventory)"
+      },
+      "notes": "TRS tool-versions lookups for galaxyp~openms_mzmlstatistics~MzMLStatistics return 500 for every version probed (2.8/3.0/3.1+galaxy0); consistent with repo genuinely absent from the main Tool Shed."
+    }
+  ],
+  "verdict": "miss",
+  "reason": "No Tool Shed wrapper exists for the source executable. The draft's semantic hint assumed OpenMS MzMLStatistics, but the real source process modules/local/utils/mzml_statistics/main.nf runs 'quantmsutilsc mzmlstats --ms_path <mzml> [--ms2_file] [--feature_detection]' from the quantms-utils package (biocontainers/quantms-utils:0.0.25). quantms-utils has no Galaxy wrapper anywhere; galaxyp's OpenMS suite has no MzMLStatistics tool wrapper. Fall through to author-galaxy-tool-wrapper.",
+  "source_executable": "quantmsutilsc mzmlstats",
+  "source_container": "quay.io/biocontainers/quantms-utils:0.0.25--pyh106432d_0",
+  "source_module": "modules/local/utils/mzml_statistics/main.nf"
+}

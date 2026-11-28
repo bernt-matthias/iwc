@@ -1,0 +1,28 @@
+{
+  "query": "sdrf / experimental design",
+  "step": "experimental_design",
+  "date": "2026-11-27",
+  "search_results": [
+    {
+      "term": "experimental design",
+      "hits": []
+    },
+    {
+      "term": "sdrf",
+      "hits": []
+    },
+    {
+      "term": "full shed repo inventory (8224 repos)",
+      "hits": {
+        "galaxyp~openms ExperimentalDesign wrapper": "absent from tools/openms suite (161 tools)",
+        "sdrf-pipelines wrapper": "absent",
+        "parse_sdrf wrapper": "absent"
+      }
+    }
+  ],
+  "verdict": "miss",
+  "reason": "The source process modules/local/sdrf_parsing/main.nf runs 'parse_sdrf convert-openms -t2 -l --extension_convert raw:mzML,... -s <sdrf>' from sdrf-pipelines (biocontainers/sdrf-pipelines:0.0.33). No Tool Shed repo wraps sdrf-pipelines, and the galaxyp OpenMS suite has no ExperimentalDesign wrapper (existing openms_suite ExperimentalDesign predates SDRF input format; OpenMS SDRF support removed). Fall through to author-galaxy-tool-wrapper.",
+  "source_executable": "parse_sdrf convert-openms",
+  "source_container": "quay.io/biocontainers/sdrf-pipelines:0.0.33--pyhdfd78af_0",
+  "source_module": "modules/local/sdrf_parsing/main.nf"
+}

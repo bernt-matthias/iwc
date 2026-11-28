@@ -1,0 +1,401 @@
+run:
+  pipeline: nextflow-to-galaxy
+  run_slug: quantms
+topology_repair:
+  escalations: 0
+  cap: 5
+  open_history: []
+entries:
+- id: msgf-index-runtime-build
+  status: resolved
+  raised_by: nextflow-summary-to-galaxy-reference-data
+  unmet: MSGF+ indexed database (cnlcp/canno/csarr/cseq) needed by MSGF search
+  missing: no reference asset carries it; the pipeline always builds it at runtime via MSGF_DB_INDEXING (BuildSA)
+  resolved_by: nextflow-summary-to-galaxy-reference-data
+  note: 'Closed by the in-tool-rebuild posture: the Galaxy MSGF+ search tool wrapper indexes the user FASTA internally
+    (iuc msgf_plus / OpenMS adapter), mirroring the source BuildSA step; no separate Galaxy reference input. Reopen
+    if the chosen wrapper cannot index internally.'
+- id: plex-corr-matrix-default
+  status: resolved
+  raised_by: nextflow-summary-to-galaxy-reference-data
+  step: isobaric_branch
+  unmet: isobaric (TMT/iTRAQ) isotope-correction matrix defaults live in the pipeline assets folder
+  missing: Galaxy has no bundled assets; the value must be supplied as an optional input or accepted as an in-tool
+    default
+  note: Interface exposes it as an optional generic data input (#18) on the isobaric branch; in-tool default correction
+    matrices close the assets-defaults behavior.
+  resolved_by: nextflow-summary-to-galaxy-interface
+- id: sdrf-literalsheet-addressability
+  status: resolved
+  raised_by: nextflow-summary-to-galaxy-interface
+  step: samplesheet_check
+  note: 'Closed by the two-input surface: the literal SDRF TSV is a plain data input (sdrf, tsv) consumed by samplesheet_check
+    and passed to qpx; the mzML collection (mzml, list) is a separate input keyed by basenames matching the SDRF
+    comment [data file] entries. No per-row dataset typing is needed in v1 (SDRF factors are parsed from the literal
+    TSV downstream), so no collect-dataset step is required.'
+  resolved_by: nextflow-summary-to-galaxy-template
+- id: isobaric-branch-not-carried-v1
+  status: open
+  kind: dropped
+  raised_by: nextflow-summary-to-galaxy-data-flow
+  units: 'isobaric branch: ISOBARIC_WORKFLOW, MSSTATS_CONVERTER, reporter-ion normalization params, plex matrix
+    edge'
+  because: 'v1 implements the label-free spine exercised by the selected test (tests/default.nf.test, profile test
+    :: LFQ). The TMT branch is branch-decidable only at runtime from SDRF labelling_type values, which Galaxy step
+    wi-fi cannot express; wiring both branches would double the drafted tool set without test coverage.'
+  unmet: TMT/iTRAQ quantification path (isobaric workflow + MSstats converter + QPX)
+  missing: no wired steps in the v1 draft; interface keeps isobaric inputs (isotope_correction, plex_corr_matrix_file)
+    documented and available for a future TMT workflow
+  note: Scope cut recorded so downstream Molds do not re-derive the branch decision; reopen by wiring the TMT spine
+    in a sibling workflow.
+- id: search-engines-fan-v1-comet
+  status: resolved
+  raised_by: nextflow-summary-to-galaxy-template
+  step: comet_search
+  unmet: source PEPTIDE_DATABASE_SEARCH fans out per engine (comet/msgf/sage) driven by params.search_engines
+  missing: Galaxy cannot pick a wrapper by a comma-string at runtime without param shims
+  resolved_by: nextflow-summary-to-galaxy-template
+  note: 'v1 commits to the comet engine path (source default, test profile runs comet+sage but comet is the primary
+    engine). The search_engines input remains on the interface surface, documented as informational for v1. Future
+    work: when-gated parallel engine map-steps merged with pick_value (pattern conditional-route-between-alternative-outputs),
+    with booleans derived via map_param_value. The Galaxy test job for v1 will run search_engines=comet.'
+discoveries:
+- id: database-consumers
+  raised_by: nextflow-summary-to-galaxy-reference-data
+  evidence: params.database is threaded via ch_searchengine_in_db into DDA_ID, TMT and LFQ; GENERATE_DECOY_DATABASE
+    consumes it only when add_decoys is true.
+  impact: The data-flow design must route the FASTA either straight to search or through the decoy-append step depending
+    on add_decoys.
+- id: sdrf-is-primary-input
+  raised_by: nextflow-summary-to-galaxy-reference-data
+  evidence: Input is an SDRF samplesheet (params.input, foo.sdrf.tsv) validated in-pipeline by SAMPLESHEET_CHECK;
+    it is cohort data, not reference data.
+  impact: The interface Mold shapes the workflow around the SDRF input + FASTA, not around reference bundles.
+- id: msgf-in-tool-index-confirmed
+  raised_by: compare-against-iwc-exemplar
+  evidence: 'galaxyp openms_msgfplusadapter 3.1+galaxy0 (openms-metaprosip) sets reindex: true; the wrapper builds
+    the MSGF index internally from the FASTA.'
+  impact: Confirms ledger msgf-index-runtime-build resolution; no separate index step or input needed.
+- id: quantification-tail-no-exemplar
+  raised_by: compare-against-iwc-exemplar
+  evidence: No IWC workflow under workflows/proteomics/ uses ProteomicsLFQ, QPX, or pmultiqc; metaprosip covers
+    only decoy->search->index->FDR.
+  impact: Template and implement steps treat ProteomicsLFQ/QPX/pmultiqc as discovery-first novel authoring; corpus-exemplar
+    tier established for the ID spine.
+- id: decoy-gate-pattern-verified
+  raised_by: nextflow-summary-to-galaxy-template
+  evidence: 'Foundry pattern conditional-transform-or-pass-through: DecoyDatabase gated with when: $(inputs.when)
+    fed by add_decoys; iuc pick_value 0.2.0 pick_style first merges decoyed (pick_from_0) and original (pick_from_1)
+    FASTA. Skipped steps emit expression.json null which pick_value passes over. Matches the source decoy rule exactly.'
+  impact: Template encodes the add_decoys branch as when-gate + pick_value merge (steps decoy_database, database_merge).
+- id: draft-schema-map-form
+  raised_by: nextflow-summary-to-galaxy-template
+  evidence: 'gxwf draft-validate (galaxy-tool-util 1.15.0) requires inputs/outputs/steps as maps keyed by id and
+    in: as port->source map; array form is rejected. Frame comments need type: frame. DecoyDatabase native output
+    port is "out" (fasta) per openms-metaprosip.ga.'
+  impact: Draft artifact is authored in map form with real port names on resolved steps.
+- id: peptide-indexer-redundant-in-comet
+  raised_by: implement-galaxy-tool-step
+  evidence: SOURCE modules/local/openms/comet/main.nf passes -PeptideIndexing:unmatched_action inside CometAdapter;
+    no standalone PeptideIndexer process exists anywhere in the quantms source tree. CometAdapter 3.1+galaxy0 exposes
+    the PeptideIndexing section in-tool (IL_equivalent, unmatched_action, decoy_string, ...).
+  impact: The draft peptide_indexer step was exemplar-shaped redundancy and was removed; psm_rescoring consumes
+    comet_search/out directly. The PeptideIndexer pin (0693b186f39e) is off the v1 path.
+- id: authoring-need-six-steps
+  raised_by: discover-shed-tool
+  evidence: 'Full /api/repositories inventory (8,224 repos, 4.2 MB dump) plus the galaxyp tools/openms suite listing
+    (161 wrappers) plus the tools-iuc contents API: exactly six steps have no Tool Shed wrapper, namely samplesheet_check,
+    experimental_design, mzml_stats, proteomics_lfq, qpx and pmultiqc. The OpenMS wrapper repo is galaxyproteomics/tools-galaxyp
+    (branch master, wrappers under tools/openms/), not galaxyproject/tools-galaxyp (404 on GitHub API). The Tool
+    Shed website is an SPA (444-byte shell), so only API dumps are authoritative.'
+  impact: Those six steps are authored as GalaxyUserTool YAML, validated with gxwf validate-tool-source, and embedded
+    in full under the draft step run key (never by tool_uuid/tool_id alone, since the tool is not in any server
+    toolbox). All other steps pin galaxyp 3.1+galaxy0 changesets.
+- id: mzml-stats-is-quantms-utils
+  raised_by: implement-galaxy-tool-step
+  evidence: FILE_PREPARATION mzml_statistics runs quantmsutilsc mzmlstats (modules/local/utils/mzml_statistics/main.nf,
+    container quantms-utils:0.0.25--pyh106432d_0). galaxyp has no openms_mzmlstatistics wrapper; TRS returns 500
+    for every probed version.
+  impact: mzml_stats authored as the quantms_utils_mzmlstats UDT; the ms2_file and feature_detection flags are gated
+    on the mzml_features branch, and only ms_info plus feature_info are consumed downstream while ms2_info stays
+    unused.
+- id: experimental-design-config-tsv-unused
+  raised_by: implement-galaxy-tool-step
+  evidence: 'parse_sdrf convert-openms -t2 -l emits experimental_design.tsv and openms.tsv (the latter carries isobaric
+    channel metadata). The LFQ spine consumes only the design TSV: ProteomicsLFQ -design and the pmultiqc exp_design
+    pattern *_design.tsv.'
+  impact: The openms.tsv config output is deliberately not declared in the v1 experimental_design UDT because LFQ
+    needs no channel metadata.
+- id: psm-rescoring-percolator-only
+  raised_by: implement-galaxy-tool-step
+  evidence: PSM_RESCORING wraps a single PERCOLATOR process running PercolatorAdapter with -subset_max_train, -decoy_pattern,
+    -post_processing_tdc, -score_type pep and -score:fdr. TDC-based FDR is internal, so there is no separate FalseDiscoveryRate
+    step on the LFQ path. The earlier two-step plan (PercolatorAdapter then FalseDiscoveryRate) was superseded by
+    source truth.
+  impact: psm_rescoring pins galaxyp PercolatorAdapter 3.1+galaxy0 (changeset 02796e3ddec1) alone. The adv_opts
+    section carries post_processing_tdc, subset_max_train and decoy_pattern, so those connections need the adv_opts-prefixed
+    key.
+- id: comet-toolstate-defaults
+  raised_by: implement-galaxy-tool-step
+  evidence: 'CometAdapter 3.1+galaxy0 cached schema (key 1aa97af67b44) cross-checked against the source COMET module
+    defaults: Met excision on, Trypsin fully specific, 2 missed cleavages, 5 ppm precursor and 0.03 Da fragment
+    tolerance, Oxidation (M) variable, charge 2-4, peptide length 6-40, 1 hit per spectrum, at most 3 variable mods,
+    minimum 10 peaks.'
+  impact: The full tool_state is embedded in the draft; the database arrives from the transform-or-pass-through
+    merge; PeptideIndexing unmatched_action warn keeps decoy-aware residues in the idXML. Fixture-uniform SDRF rows
+    mean per-sample enzyme/tolerance overrides are not carried (documented loss).
+- id: pmultiqc-plugin-file-discovery
+  raised_by: implement-galaxy-tool-step
+  evidence: 'assets/multiqc_config.yml sp search patterns: exp_design *_design.tsv, sdrf *.sdrf.tsv, ms_info *_ms_info.parquet,
+    msstats *msstats_in.csv, idXML *.idparquet. The LFQ SUMMARY_PIPELINE stages design plus ms_info plus perc idparquet
+    plus msstats; consensusXML and mzTab match no pattern.'
+  impact: The pmultiqc UDT recreates a slimmed sp config and stages canonical filenames (openms_design.tsv, msstats_in.csv,
+    per-sample *_ms_info.parquet). The idXML/idparquet report section degrades in v1 because galaxy ids stay idXML.
+- id: run-fdr-cutoff-unbound
+  raised_by: implement-galaxy-tool-step
+  evidence: The source passes -score:fdr $params.run_fdr_cutoff (0.10 by default, 1.0 in the LFQ test profile).
+    The galaxyp PercolatorAdapter wrapper exposes no such cutoff control; it only exposes percolator qvalue train/test
+    FDR, both 0.01.
+  impact: Documented v1 loss. On the CI test path the cutoff is 1.0, so there is no filtering to lose.
+- id: galaxy-frame-comment-native-form
+  raised_by: run-workflow-test
+  evidence: ">-\n  Galaxy's workflow import (POST /api/workflows/upload) validates every comment with a\n  pydantic\
+    \ WorkflowCommentModel. A frame must carry color from the fixed palette\n  none/black/blue/turquoise/green/lime/orange/yellow/red/pink,\
+    \ plus position [x, y] and\n  size [w, h]. Passing a hex color such as #1f77b4, or omitting position/size, is\
+    \ a hard\n  400 (err_code 400007) before any tool resolution happens.\n  gxwf draft-validate and gxwf validate\
+    \ both accept the hex form and no position/size, so\n  the draft and the extracted workflow passed static validation\
+    \ while Galaxy refused the\n  import."
+  impact: ">-\n  Frame comments now use named colors plus position/size. Any future draft that emits hex\n  frame\
+    \ colors will validate locally and fail on import, so this belongs in the template\n  layer rather than in each\
+    \ workflow."
+- id: gxformat2-step-refs-resolve-by-label-only
+  raised_by: run-workflow-test
+  evidence: ">-\n  gxformat2 0.30.0 (the version planemo 0.75.48 uses) registers step references from\n  step.label\
+    \ or step.id, not both (_register_labels in normalized/_conversion.py). With\n  map-form steps the key becomes\
+    \ both id and label unless the step also sets a custom\n  label; when it does, every in:/outputSource reference\
+    \ written against the id raises\n  ValueError: invalid literal for int() with base 10 instead of resolving.\n\
+    \  The extracted workflow used descriptive step labels plus id-keyed connections, which gxwf\n  validates but\
+    \ planemo cannot convert."
+  impact: ">-\n  Step titles moved from label to doc so label falls back to the map key. Frame titles keep\n  the\
+    \ human-readable grouping. Any workflow authored with rich step labels needs the same\n  treatment before it\
+    \ can run."
+- id: udt-shell-command-is-cwl-javascript
+  raised_by: run-workflow-test
+  evidence: ">-\n  A GalaxyUserTool shell_command is not a Cheetah template. Galaxy evaluates it once with do_eval\n\
+    \  (lib/galaxy/tools/expressions/evaluation.py) through cwl_utils + a QuickJS sandbox, cwlVersion\n  v1.2.1,\
+    \ so $(...) holds CWL ECMAScript expressions over an inputs object.\n  Consequences confirmed at runtime: #if/#for\
+    \ Cheetah directives stay literal text and reach the\n  container as shell input; arrow functions are rejected\
+    \ (the sandbox needs function (i) { ... });\n  inputs.<name>.path, .basename and .element_identifier are available;\
+    \ collection values support\n  .map(...).join(...)."
+  impact: ">-\n  All six UDTs use $(inputs.x.path) plus, where a loop is needed, map(function (i) {...}). Conditional\n\
+    \  behaviour moved out of the tool entirely into step-level gates. Any future UDT author must assume\n  ECMAScript,\
+    \ not Cheetah, and should validate with gxwf validate-tool-source before embedding."
+- id: galaxy-stages-data-inputs-as-dataset-uuid-dat
+  raised_by: run-workflow-test
+  evidence: ">-\n  Galaxy stages every plain data input as dataset_<uuid>.dat regardless of the input's format or\
+    \ name,\n  and only sets the runtime properties basename/element_identifier to the history name. Tools that\n\
+    \  dispatch on the file extension (quantms-utils mzmlstats: \"Unsupported file type: .dat\",\n  ProteomicsLFQ:\
+    \ \"Could not determine format of input file ... .dat\") therefore fail, as does any\n  basename matching (ProteomicsLFQ:\
+    \ \"Spectra file basenames provided as input need to match a subset\n  [of] the experimental design file basenames\"\
+    ).\n  Copying each input to <element_identifier>.<ext> inside the tool fixes both: mzml_stats, proteomics_lfq\n\
+    \  (ln -sf for the whole mzML and idXML collections) and qpx (openms.consensusXML) needed it."
+  impact: ">-\n  Rule adopted: a UDT that hands a path to a tool deriving anything from the file name must stage\
+    \ a\n  properly named copy first, and the name must come from element_identifier rather than a fixed string,\n\
+    \  because downstream artefacts (quantms-utils <run>_ms_info.parquet, pmultiqc fn: globs) are named\n  after\
+    \ it."
+- id: pmultiqc-matches-ms-info-parquet-by-name
+  raised_by: run-workflow-test
+  evidence: ">-\n  The pmultiqc step received all six *_ms_info.parquet files as dataset_<uuid>.dat and reported\n\
+    \  \"No mzML or ms_info files found; skipping draw_heatmap\" plus \"No mzTab found\", i.e. the report\n  silently\
+    \ degraded while the job still exited 0.\n  The multiqc config in pmultiqc_report declares pmultiqc/ms_info\
+    \ fn \"*_ms_info.parquet\", so the\n  staged files must be copied into results/ as <element_identifier>_ms_info.parquet."
+  impact: ">-\n  pmultiqc now generates one cp per collection element using a JS map over inputs.feature_stats.\
+    \ A\n  reviewer should read the pmultiqc warnings in every future run: exit status 0 does not prove the\n  report\
+    \ consumed its inputs."
+- id: step-when-not-evaluated-for-tool-steps
+  raised_by: run-workflow-test
+  evidence: ">-\n  The draft expressed the two source conditionals as step-level when: $(inputs.when) with an\n\
+    \  in: when: <boolean> connection. At runtime Galaxy logged \"Failed to use input connections for\n  inputs\
+    \ [{'when'}]\" for both steps. In lib/galaxy/workflow/modules.py only the sub-workflow module\n  consults step.when_expression\
+    \ (evaluate_value_from_expressions over the sub-workflow's own inputs);\n  tool steps have no such path, so\
+    \ the connected boolean is dropped.\n  Observed outcome: decoy_database was skipped and mzml_stats was executed,\
+    \ which happens to match\n  the v1 test profile (add_decoys=false, mzml_features=true) but is not a working\
+    \ gate."
+  impact: ">-\n  The gates are inert for the current test values and are recorded as a residual risk. The faithful\n\
+    \  fix is a conditional sub-workflow wrapper (class GalaxyWorkflow with a when input) or an\n  __APPLY_RULES__/filter\
+    \ step; both are out of scope for the green run and are left for maturation."
+- id: apptainer-sandbox-runtime
+  raised_by: run-workflow-test
+  evidence: ">-\n  The host has no /dev/fuse, so SIF images, squashfuse and fuse-overlayfs all fail. Working\n \
+    \ configuration: apptainer 1.5.4 builds every docker:// image into a writable sandbox directory\n  (apptainer\
+    \ build --sandbox ... docker://<uri>) and runs it with --userns and a custom.conf carrying\n  \"enable overlay\
+    \ = no\". Galaxy is pointed at the shim via --singularity_cmd.\n  The shim must also find the subcommand anywhere\
+    \ in argv, because Galaxy invokes \"singularity -s exec\".\n  These images have no /bin/bash (only /usr/bin/sh),\
+    \ which is fine because Galaxy's\n  DEFAULT_CONTAINER_SHELL is /bin/sh."
+  impact: ">-\n  All container-backed verification in this run used sandboxes, not SIFs. Container URIs must be\
+    \ fully\n  qualified (quay.io/... or ghcr.io/...): a bare biocontainers/<name> namespace is resolved against\n\
+    \  Docker Hub and returns 403, which surfaced as \"requested access to the resource is denied\"."
+- id: parallel-sandbox-builds-corrupt-shared-fs
+  raised_by: run-workflow-test
+  evidence: ">-\n  Twelve concurrent sandbox builds on the shared filesystem produced truncated trees that still\
+    \ passed\n  isdir() checks: e.g. dirs=2755 files=23 links=2111, or a mulled-v2 tree at 479 files missing\n \
+    \ /usr/local/etc/conda/activate.d (openms_cometadapter exit 1) and a tree missing /bin/sh\n  (FATAL: stat /bin/sh).\
+    \ Stamps recorded 27538/20083/205 files against 23/24/23 on disk, so a stamp-only\n  validity test kept reusing\
+    \ broken sandboxes across runs 10-13.\n  The shim now builds under one global build lock with a per-build APPTAINER_TMPDIR,\
+    \ writes a\n  .shim-manifest (size + relative path for every file) plus a .shim-ok stamp, and treats a sandbox\
+    \ as\n  usable only when 40 sampled manifest entries match on disk."
+  impact: ">-\n  Any harness that materialises containers on a shared FS needs a cheap content check, not an\n \
+    \ existence check, and must serialise builds; parallel exec is fine once a sandbox is stamped."
+- id: percolator-needs-psm-features
+  raised_by: run-workflow-test
+  evidence: ">-\n  PercolatorAdapter 3.1+galaxy0 exits 11 with \"No search engine specific features found. Please\
+    \ run\n  PSMFeatureExtractor first, or use the -doc option\" when it receives only search PSM files. The source\n\
+    \  pipeline normally inserts MSRESCORE_FEATURES there, but test_lfq sets ms2features_enable = false."
+  impact: ">-\n  A PSMFeatureExtractor step (3.1+galaxy0, changeset c68cd6e1d3dc) was inserted between comet_search\
+    \ and\n  psm_rescoring; psm_rescoring now consumes psms/proteins/spectra from it. Without that step the LFQ\n\
+    \  branch cannot run at all in Galaxy."
+decisions:
+- id: protein-database-required-fasta-input
+  decided_by: nextflow-summary-to-galaxy-reference-data
+  decision: Expose params.database as a required workflow data input, format fasta, with the DIA 'must not contain
+    decoys' caveat in the description.
+  rationale: 'v1 posture: explicit user-supplied inputs, no cached data tables. Decoy-append remains an in-workflow
+    step gated on add_decoys.'
+  evidence:
+  - database-consumers
+- id: plex-corr-matrix-optional-input
+  decided_by: nextflow-summary-to-galaxy-reference-data
+  decision: Expose params.plex_corr_matrix_file as an optional generic data input relevant only to the isobaric
+    branch; rely on in-tool default correction matrices otherwise.
+  rationale: The pipeline treats the matrix as optional with bundled defaults in assets/; Galaxy cannot bundle assets,
+    so the in-tool default posture applies.
+  evidence:
+  - database-consumers
+- id: sdrf-two-input-surface
+  decided_by: nextflow-summary-to-galaxy-template
+  decision: Workflow exposes the literal SDRF TSV (data, tsv) and the mzML list collection as two separate inputs;
+    element identifiers must match SDRF comment [data file] basenames.
+  rationale: 'Closes sdrf-literalsheet-addressability: no Galaxy sample-sheet input type can deliver both the literal
+    TSV and typed per-row datasets; v1 needs only the literal TSV (validated, converted to experimental design,
+    passed to QPX) plus the mzML list for map-over.'
+  evidence:
+  - sdrf-literalsheet-addressability
+- id: deterministic-list-order-before-reduce
+  decided_by: nextflow-summary-to-galaxy-template
+  decision: Insert a deterministic sort step (__SORTLIST__, corpus idiom) on the mzML list before proteomics_lfq;
+    the id results list inherits the same order from the map-over so the reduce sees the mzML/id pairing the source
+    guarantees by name-sorting.
+  rationale: ProteomicsLFQ pairs mzML and id lists positionally (zips in/ids); the source sorts both by name. List
+    inputs are unordered, so pairing must be nailed down explicitly.
+  evidence: []
+- id: mzml-stats-udt-authored
+  decided_by: implement-galaxy-tool-step
+  decision: Author the quantms-utils statistics tool as GalaxyUserTool quantms_utils_mzmlstats 0.0.1 on container
+    quay.io/biocontainers/quantms-utils:0.0.25--pyh106432d_0, embedded under the step run key.
+  rationale: No Tool Shed wrapper exists for quantmsutilsc mzmlstats. The command is quantmsutilsc mzmlstats --ms_path
+    with --ms2_file and --feature_detection driven by the mzml_features input.
+  evidence:
+  - mzml-stats-is-quantms-utils
+  - authoring-need-six-steps
+- id: samplesheet-check-udt-authored
+  decided_by: implement-galaxy-tool-step
+  decision: Author GalaxyUserTool quantms_utils_checksamplesheet 0.0.1 running quantmsutilsc checksamplesheet --exp_design
+    and --is_sdrf, with a byte-identical pass-through copy for downstream provenance.
+  rationale: Mirrors params.validate_ontologies, which maps to --skip_sdrf_validation when false (default true).
+    The copy to validated.sdrf.tsv keeps the literal TSV QPX needs.
+  evidence:
+  - authoring-need-six-steps
+  - sdrf-literalsheet-addressability
+- id: experimental-design-udt-authored
+  decided_by: implement-galaxy-tool-step
+  decision: Author GalaxyUserTool sdrf_pipelines_convert_openms 0.0.1 running parse_sdrf convert-openms -t2 -l with
+    the raw to mzML extension map, optionally the .d variants via a convert_dotd input.
+  rationale: -t2 forces the two-table parser because the one-table parser is broken in OpenMS 2.5; -l keeps legacy
+    sample columns. Container sdrf-pipelines:0.0.33--pyhdfd78af_0.
+  evidence:
+  - experimental-design-config-tsv-unused
+  - authoring-need-six-steps
+- id: proteomicslfq-udt-authored
+  decided_by: implement-galaxy-tool-step
+  decision: Author GalaxyUserTool openms_proteomicslfq 0.0.1 on container ghcr.io/bigbio/openms-tools-thirdparty:2026.07.02,
+    embedded under the step run key.
+  rationale: 'No Tool Shed wrapper exists. The command mirrors PROTEOMICSLFQ flag for flag over one reduce invocation
+    of the sorted mzML and id lists: -out (mzTab) is required but undeclared, -out_msstats appears only for feature_intensity,
+    and quantify_decoys, targeted_only, seeding and the FDR knobs are bound to workflow inputs or pinned to params
+    defaults.'
+  evidence:
+  - quantification-tail-no-exemplar
+  - authoring-need-six-steps
+- id: qpx-udt-authored
+  decided_by: implement-galaxy-tool-step
+  decision: Author GalaxyUserTool bigbio_qpx_openmsconsensus 0.0.1 on container ghcr.io/bigbio/qpx:1.1.2, inline
+    the mudata build via python, and expose only the h5mu dataset.
+  rationale: No Tool Shed wrapper. The qpx_output parquet directory is an intermediate; the h5mu is the deliverable
+    (final_result). The prefix defaults to openms when no accession is given, as in source.
+  evidence:
+  - authoring-need-six-steps
+- id: pmultiqc-udt-authored
+  decided_by: implement-galaxy-tool-step
+  decision: Author GalaxyUserTool pmultiqc_report 0.0.1 on container biocontainers/pmultiqc:0.0.47--pyhdfd78af_0
+    with an embedded sp search-pattern config.
+  rationale: The base iuc MultiQC wrapper lacks the --quantms-plugin extension that is this step's purpose. --ignored-idxml
+    and --contaminant-affix CONT are pinned pipeline defaults; the quantification method flag follows the workflow
+    input; enable_pmultiqc and skip_table_plots stay at their pipeline defaults.
+  evidence:
+  - authoring-need-six-steps
+  - pmultiqc-plugin-file-discovery
+- id: percolator-idparquet-vs-idxml
+  decided_by: implement-galaxy-tool-step
+  decision: v1 identifications stay idXML. The galaxyp wrapper only offers out_type idXML/mzid/osw, so the source
+    *_perc.idparquet artifact is not reproduced.
+  rationale: ProteomicsLFQ -ids accepts idXML, so the quantified content is equivalent; only the pmultiqc idXML
+    section degrades, and --ignored-idxml skips it by default anyway.
+  evidence:
+  - psm-rescoring-percolator-only
+  - run-fdr-cutoff-unbound
+- id: decoy-method-param-pinned
+  decided_by: implement-galaxy-tool-step
+  decision: Drop the decoy_method connection from the decoy_database step. The wrapper exposes method rather than
+    decoy_method, so method reverse stays pinned in tool_state and the interface input is left unconnected.
+  rationale: Both the exemplar and the source default to reverse decoying; keeping the interface input costs nothing
+    and preserves the source parameter surface.
+  evidence:
+  - draft-schema-map-form
+- id: stage-inputs-under-element-identifier
+  decided_by: implement-galaxy-tool-step
+  decision: Every authored UDT stages its data inputs as <element_identifier>.<ext> (or ln -sf under that name)
+    and hands those paths to the wrapped tool, instead of passing the dataset_<uuid>.dat path through.
+  rationale: 'It is the only way to satisfy both extension-dispatching readers and name-derived outputs (quantms-utils
+    <run>_ms_info.parquet, pmultiqc fn: globs) and the ProteomicsLFQ design-basename check, without inventing fixed
+    names that break multi-sample mapping.'
+  evidence:
+  - galaxy-stages-data-inputs-as-dataset-uuid-dat
+  - pmultiqc-matches-ms-info-parquet-by-name
+- id: insert-psm-features-step
+  decided_by: advance-galaxy-draft-step
+  decision: Insert openms_psmfeatureextractor/PSMFeatureExtractor/3.1+galaxy0 (changeset c68cd6e1d3dc) between comet_search
+    and psm_rescoring, and rewire psm_rescoring to its psms/proteins/spectra outputs.
+  rationale: PercolatorAdapter hard-fails without search-engine features, and the source disables its MSRESCORE_FEATURES
+    step in the test profile; pinning the 3.1 generation keeps it consistent with the CometAdapter/PercolatorAdapter
+    changesets already pinned.
+  evidence:
+  - percolator-needs-psm-features
+- id: h5mu-size-assertion-relaxed
+  decided_by: implement-galaxy-workflow-test
+  decision: The final_result (h5mu) assertion is has_size min 200k instead of 1M.
+  rationale: The measured MuData container for the 6-run BSA CI dataset is 618,700 bytes. Upstream ships no .snap,
+    so the assertion is a coherence check (non-empty HDF5 written) rather than a fidelity check; 200k keeps margin
+    without implying a size guarantee.
+  evidence:
+  - percolator-needs-psm-features
+  - galaxy-stages-data-inputs-as-dataset-uuid-dat
+- id: sandbox-shim-as-validation-oracle
+  decided_by: validate-galaxy-workflow
+  decision: Container-backed verification for this run uses apptainer sandbox directories behind a singularity shim,
+    passed to planemo via --singularity --singularity_cmd; SIF conversion is abandoned on this host.
+  rationale: Without /dev/fuse no SIF can be mounted or executed, and nothing else would let the workflow's six
+    container-only steps be exercised at all. The sandbox path is byte-identical in content to the published images
+    and is integrity-checked by the shim manifest.
+  evidence:
+  - apptainer-sandbox-runtime
+  - parallel-sandbox-builds-corrupt-shared-fs

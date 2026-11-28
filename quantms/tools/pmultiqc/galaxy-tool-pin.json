@@ -1,0 +1,14 @@
+{
+  "status": "miss",
+  "candidate": null,
+  "alternates": [
+    "iuc~multiqc~MultiQC (base wrapper only; lacks the quantms --quantms-plugin extension that this step exists for)"
+  ],
+  "rationale": "No Tool Shed wrapper ships the quantms MultiQC plugin (pmultiqc 0.0.47). Source SUMMARY_PIPELINE runs the plain multiqc CLI against a flat results/ staging with ext.args from conf/modules/shared.config (--quantms-plugin --disable-table --ignored-idxml --config ./results/multiqc_config.yml --quantification-method ...) and the sp: file-discovery config from assets/multiqc_config.yml. Fall through to author-galaxy-tool-wrapper.",
+  "warnings": [
+    "The quantms-plugin finds inputs by filename patterns from multiqc_config.yml (sp: exp_design *_design.tsv, sdrf *.sdrf.tsv, ms_info *_ms_info.parquet, msstats *msstats_in.csv, idXML *.idparquet). The UDT recreates a slimmed config and stages inputs under canonical matching names.",
+    "Source LFQ pmultiqc effectively consumes exp_design + ms_info parquet + idparquet + msstats csv; the report's idXML/idparquet section degrades in Galaxy v1 because the wrapper emits idXML rather than .idparquet (galaxyp PercolatorAdapter out_type idXML) - recorded as conversion loss.",
+    "Custom logo and methods-description sections depend on pipeline asset files not carried into the workflow; stripped from the embedded config.",
+    "mztab and mzML patterns exist in the source config but the LFQ path never stages those files; harmless."
+  ]
+}

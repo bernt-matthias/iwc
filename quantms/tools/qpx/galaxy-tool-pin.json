@@ -1,0 +1,10 @@
+{
+  "status": "miss",
+  "candidate": null,
+  "alternates": [],
+  "rationale": "QPX has no Tool Shed wrapper (absent from the full 8224-repo inventory; TRS 500). Source module modules/bigbio/qpx/openmsconsensus/main.nf runs 'qpxc convert openms-consensus' with consensusXML + SDRF + optional accession from ghcr.io/bigbio/qpx:1.1.2 and then builds the .h5mu via the qpx Dataset/mudata python API. Fall through to author-galaxy-tool-wrapper.",
+  "warnings": [
+    "In quantms the qpx_output/* parquet intermediates are also emitted; the Galaxy v1 workflow consumes only the h5mu (final_result output), so the parquet directory is not declared as an output.",
+    "The source writes the h5mu with a quoted heredoc ('${prefix}.h5mu'); the UDT substitutes the shell variable instead to get the real filename."
+  ]
+}

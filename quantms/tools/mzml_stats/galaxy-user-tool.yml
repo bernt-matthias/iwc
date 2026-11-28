@@ -1,0 +1,54 @@
+class: GalaxyUserTool
+id: quantms_utils_mzmlstats
+version: 0.0.1
+name: MS1/MS2 and feature statistics per mzML (quantms-utils)
+description: Compute MS1/MS2 scan counts and optional feature detection statistics from an mzML file.
+license: Apache-2.0
+help:
+  format: markdown
+  content: |
+    Runs `quantmsutilsc mzmlstats` from quantms-utils (the same utility the
+    bigbio/quantms pipeline invokes in its FILE_PREPARATION mzml_statistics
+    step) to produce per-run statistics:
+
+    - `*_ms_info.parquet` — MS-level scan statistics (always emitted)
+    - `*_ms2_info.parquet` — MS2-level scan statistics
+    - `*_feature_info.parquet` — MS1 feature detection statistics
+
+    The parquet tables feed the pmultiqc quantms report. The utility dispatches
+    on the file extension, so the input is staged as `input.mzML` before the
+    call. `--ms2_file` and `--feature_detection` are always passed: the workflow
+    step itself is gated on `mzml_features`, matching the source's gate.
+container: quay.io/biocontainers/quantms-utils:0.0.25--pyh106432d_0
+shell_command: |-
+  # The utility dispatches on the file extension and derives its output names
+  # from the input stem, so stage the dataset under its element identifier (the
+  # SDRF data-file name) instead of Galaxy's dataset_<uuid>.dat.
+  STAGE=$(inputs.ms_file.element_identifier.toLowerCase().slice(-5) == ".mzml" ? inputs.ms_file.element_identifier : inputs.ms_file.element_identifier + ".mzML")
+  cp "$(inputs.ms_file.path)" "./$STAGE"
+  quantmsutilsc mzmlstats --ms_path "./$STAGE" --ms2_file --feature_detection
+inputs:
+  - name: ms_file
+    type: data
+    format: [mzml]
+    label: mzML file
+    help: A single peak-picked mzML file (mapped over the mzML collection).
+outputs:
+  - name: ms_info
+    type: data
+    format: data
+    from_work_dir: '*_ms_info.parquet'
+    label: MS statistics (parquet)
+  - name: ms2_info
+    type: data
+    format: data
+    from_work_dir: '*_ms2_info.parquet'
+    label: MS2 statistics (parquet)
+  - name: feature_info
+    type: data
+    format: data
+    from_work_dir: '*_feature_info.parquet'
+    label: Feature statistics (parquet)
+requirements:
+  - type: resource
+    cores_min: 1

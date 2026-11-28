@@ -1,0 +1,416 @@
+plan_version: "1"
+
+source:
+  kind: nextflow
+  name: bigbio/quantms 1.10.0 - nf-test profile 'test' (tests/default.nf.test, conf/tests/test_lfq.config)
+  derived_from: test-evidence
+  notes: >-
+    Translated from the pipeline's sole primary nf-test case ("-profile test", scope
+    primary, execution_mode real) which the summary selected unambiguously
+    (test_selection.status = selected). The case asserts only workflow.success plus a
+    snapshot of three captures: the MultiQC versions YAML, all stable output paths, and
+    all stable output file contents pruned by tests/.nftignore and
+    pipeline_info/*.{html,json,txt}. No .snap file is committed to the source
+    repository (nf-test writes it on first run), so no concrete expected values exist
+    upstream; assertion intent below is fixture-derived or intent unless noted.
+
+workflow:
+  title: quantms label-free quantitative proteomics (LFQ) - bigbio/quantms to Galaxy
+  label_source: draft
+  notes: >-
+    Labels read from the concrete extracted workflow quantms/galaxy-workflow.gxwf.yml
+    (class GalaxyWorkflow, 17 inputs, 4 outputs, 12 steps), promoted by gxwf
+    draft-extract from the validated draft. All job-input and expected-output labels
+    below are resolved against that file.
+
+test_cases:
+  - id: lfq_bsa_comet
+    doc: >-
+      Label-free DDA proteomics on the BSA CI dataset: six BSA mzML runs through SDRF
+      validation, experimental-design generation, decoy-aware Comet search, Percolator
+      rescoring, a single ProteomicsLFQ quantification over the whole experiment, QPX
+      dataset build and the MultiQC quantms report.
+    derived_from: mixed
+    provenance: >-
+      tests/default.nf.test "Test pipeline / -profile test" with parameters from
+      conf/tests/test_lfq.config; fixtures are that profile's declared input and
+      database plus the six mzML files its SDRF enumerates.
+    job_inputs:
+      - workflow_label: sdrf
+        label_status: resolved
+        description: >-
+          The BSA SDRF experimental design (7 lines: header + 6 assays in 22 columns).
+          Validated by samplesheet_check, converted to the OpenMS design TSV, and passed
+          literally to QPX.
+        collection_shape: null
+        datatype: tsv
+        fixture:
+          storage: remote-url
+          location: https://raw.githubusercontent.com/bigbio/quantms-test-datasets/refs/heads/quantms/testdata/lfq_ci/BSA/BSA_design.sdrf.tsv
+          checksum: "SHA-1:af19c9580da885684165ac71b87c47d20e63602d"
+          provenance: params.input of conf/tests/test_lfq.config (declared test fixture, role samplesheet)
+      - workflow_label: mzml
+        label_status: resolved
+        description: >-
+          List collection of the six BSA mzML runs the SDRF enumerates, one element per
+          assay. Element identifiers are the SDRF assay names so they read as the
+          comment[data file] basenames the design conversion emits.
+        collection_shape: list
+        datatype: mzml
+        fixture:
+          storage: remote-url
+          location: https://raw.githubusercontent.com/bigbio/quantms-test-datasets/refs/heads/quantms/testdata/lfq_ci/BSA/BSA1_F1.mzML
+          checksum: "SHA-1:ce02b0744755a8d026f11ece3c5f9b76efcd87f8"
+          provenance: >-
+            Enumerated by the SDRF comment[file uri] column (one URL per assay) under
+            the same quantms-test-datasets branch as the declared samplesheet. Element
+            fixtures are recorded in test-data-refs.json.
+      - workflow_label: database
+        label_status: resolved
+        description: >-
+          Target-decoy protein FASTA (18878 sequences, 'rev'-prefixed decoys). Because
+          the FASTA already carries decoys the add_decoys gate stays off and the
+          DecoyDatabase step is skipped, exactly as the source profile does.
+        collection_shape: null
+        datatype: fasta
+        fixture:
+          storage: remote-url
+          location: https://raw.githubusercontent.com/bigbio/quantms-test-datasets/quantms/testdata/lfq_ci/BSA/18Protein_SoCe_Tr_detergents_trace_target_decoy.fasta
+          checksum: "SHA-1:f350d3319ce9fe62088f74565e8a3f65050b7158"
+          provenance: params.database of conf/tests/test_lfq.config (declared test fixture, role database)
+      - workflow_label: search_engines
+        label_status: resolved
+        description: >-
+          Source profile sets "comet,sage"; the workflow carries the string parameter
+          but only the Comet search step exists in v1, so the value is set to "comet".
+        collection_shape: null
+        datatype: null
+        fixture:
+          storage: null
+          location: null
+          checksum: null
+          provenance: params.search_engines of conf/tests/test_lfq.config, narrowed to the v1 search engine
+      - workflow_label: add_decoys
+        label_status: resolved
+        description: Gate from params.add_decoys; false for this fixture because the FASTA is already target-decoy.
+        collection_shape: null
+        datatype: null
+        fixture:
+          storage: null
+          location: null
+          checksum: null
+          provenance: params.add_decoys default (false) of nextflow.config; required false by the target-decoy test FASTA
+      - workflow_label: decoy_string
+        label_status: resolved
+        description: Decoy prefix of the test FASTA, passed to PercolatorAdapter as its decoy pattern.
+        collection_shape: null
+        datatype: null
+        fixture:
+          storage: null
+          location: null
+          checksum: null
+          provenance: params.decoy_string = "rev" of conf/tests/test_lfq.config
+      - workflow_label: decoy_method
+        label_status: resolved
+        description: >-
+          Declared on the interface but unconnected in v1 (the galaxyp DecoyDatabase
+          wrapper exposes method rather than decoy_method); harmless here because
+          add_decoys is false.
+        collection_shape: null
+        datatype: null
+        fixture:
+          storage: null
+          location: null
+          checksum: null
+          provenance: params default (reverse) of nextflow.config
+      - workflow_label: quantification_method
+        label_status: resolved
+        description: feature_intensity so ProteomicsLFQ also emits the MSstats input table.
+        collection_shape: null
+        datatype: null
+        fixture:
+          storage: null
+          location: null
+          checksum: null
+          provenance: params.quantification_method = "feature_intensity" of nextflow.config
+      - workflow_label: instrument
+        label_status: resolved
+        description: Instrument label for the search step; the SDRF declares an LTQ Orbitrap Velos.
+        collection_shape: null
+        datatype: null
+        fixture:
+          storage: null
+          location: null
+          checksum: null
+          provenance: "SDRF comment[instrument] NT=LTQ Orbitrap Velos;AC=MS:1001742"
+      - workflow_label: best_per_spectrum_only
+        label_status: resolved
+        description: >-
+          Source default true; the setting is not exposed by the galaxyp PercolatorAdapter
+          wrapper, so the tool keeps one identification per spectrum regardless.
+        collection_shape: null
+        datatype: null
+        fixture:
+          storage: null
+          location: null
+          checksum: null
+          provenance: params.best_per_spectrum_only default of nextflow.config
+      - workflow_label: psm_level_fdr_cutoff
+        label_status: resolved
+        description: PSM FDR cutoff bound to ProteomicsLFQ -psmFDR; 1.0 in the test profile (no filtering).
+        collection_shape: null
+        datatype: null
+        fixture:
+          storage: null
+          location: null
+          checksum: null
+          provenance: params.psm_level_fdr_cutoff = 1.0 of conf/tests/test_lfq.config
+      - workflow_label: protein_level_fdr_cutoff
+        label_status: resolved
+        description: Protein FDR cutoff bound to ProteomicsLFQ -proteinFDR; 1.0 in the test profile (no filtering).
+        collection_shape: null
+        datatype: null
+        fixture:
+          storage: null
+          location: null
+          checksum: null
+          provenance: params.protein_level_fdr_cutoff = 1.0 of conf/tests/test_lfq.config
+      - workflow_label: quantify_decoys
+        label_status: resolved
+        description: Quantify decoys during ProteomicsLFQ (source profile enables it).
+        collection_shape: null
+        datatype: null
+        fixture:
+          storage: null
+          location: null
+          checksum: null
+          provenance: params.quantify_decoys = true of conf/tests/test_lfq.config
+      - workflow_label: mzml_features
+        label_status: resolved
+        description: Enables the per-sample mzML statistics step feeding the MultiQC report.
+        collection_shape: null
+        datatype: null
+        fixture:
+          storage: null
+          location: null
+          checksum: null
+          provenance: params.mzml_features = true of conf/tests/test_lfq.config
+      - workflow_label: min_peptide_length
+        label_status: resolved
+        description: Search peptide length floor; source COMET module default 6.
+        collection_shape: null
+        datatype: null
+        fixture:
+          storage: null
+          location: null
+          checksum: null
+          provenance: modules/local/openms/comet/main.nf default (6)
+      - workflow_label: max_peptide_length
+        label_status: resolved
+        description: Search peptide length ceiling; source COMET module default 40.
+        collection_shape: null
+        datatype: null
+        fixture:
+          storage: null
+          location: null
+          checksum: null
+          provenance: modules/local/openms/comet/main.nf default (40)
+      - workflow_label: accession
+        label_status: resolved
+        description: >-
+          Optional PRIDE accession. Empty, so the QPX output prefix falls back to
+          "openms" as in the source (params.accession defaults to null).
+        collection_shape: null
+        datatype: null
+        fixture:
+          storage: null
+          location: null
+          checksum: null
+          provenance: params.accession default (null) of nextflow.config
+
+    expected_outputs:
+      - workflow_label: final_result
+        label_status: resolved
+        description: >-
+          The published QPX MuData quantification dataset (h5mu) built from the
+          ProteomicsLFQ consensus XML plus the SDRF. Primary scientific deliverable of
+          the LFQ branch.
+        output_kind: dataset
+        collection_shape: null
+        assertion_intent:
+          - family: has_size
+            intent: >-
+              Existence and plausible bulk for the MuData file: a non-empty HDF5
+              container holding the quantified psm/feature/protein-group tables of a
+              six-run BSA experiment. Tolerance is deliberately loose because the exact
+              byte size depends on the HDF5 writer and on the number of quantified
+              features, neither of which is pinned upstream.
+            expected_value: null
+            tolerance:
+              kind: delta_frac
+              magnitude: 0.95
+              rationale: >-
+                No upstream size is known (no committed .snap); only "wrote a coherent
+                h5mu" is asserted, so the band is close to existence-only.
+            element_identifier: null
+            evidence: intent
+            confidence: low
+      - workflow_label: msstats_in
+        label_status: resolved
+        description: >-
+          The MSstats input table ProteomicsLFQ writes for feature_intensity
+          quantification; downstream statistical consumers need exactly this header.
+        output_kind: dataset
+        collection_shape: null
+        assertion_intent:
+          - family: has_text
+            intent: The MSstats long-format header must contain the ProteinName column.
+            expected_value: ProteinName
+            tolerance: null
+            element_identifier: null
+            evidence: intent
+            confidence: high
+          - family: has_text
+            intent: The header must also contain the run and condition columns that make the table MSstats-valid.
+            expected_value: BioReplicate
+            tolerance: null
+            element_identifier: null
+            evidence: intent
+            confidence: medium
+      - workflow_label: multiqc_report
+        label_status: resolved
+        description: >-
+          The MultiQC HTML report produced by the quantms plugin. This is the one output
+          the source nf-test names explicitly (multiqc/multiqc_report.html), though its
+          contents are pruned by tests/.nftignore.
+        output_kind: dataset
+        collection_shape: null
+        assertion_intent:
+          - family: has_text
+            intent: The report is a rendered MultiQC document rather than an empty or error page.
+            expected_value: multiqc
+            tolerance: null
+            element_identifier: null
+            evidence: intent
+            confidence: medium
+      - workflow_label: idresults
+        label_status: resolved
+        description: >-
+          Checkpoint output: one rescored idXML per input run. Promoted for tests and
+          downstream collection consumption, so it carries the map-over cardinality.
+        output_kind: collection
+        collection_shape: list
+        assertion_intent:
+          - family: element_count
+            intent: One rescored identification file per input mzML, i.e. the map-over keeps cardinality.
+            expected_value: 6
+            tolerance: null
+            element_identifier: null
+            evidence: fixture-derived
+            confidence: high
+          - family: ftype
+            intent: The rescored identifications are idXML as the PercolatorAdapter out_type is set to idXML.
+            expected_value: idxml
+            tolerance: null
+            element_identifier: BSA1_F1
+            evidence: intent
+            confidence: medium
+
+unresolved:
+  - kind: other
+    description: >-
+      File-name case between the staged mzML collection and the design TSV. Galaxy
+      stages collection elements with the datatype extension, so ProteomicsLFQ -in
+      likely sees BSA1_F1.mzml while parse_sdrf emits the SDRF's literal
+      comment[data file] value BSA1_F1.mzML in the design's Run column (the SDRF
+      already says .mzML, so the raw-to-mzML extension map is a no-op). ProteomicsLFQ
+      matches design runs against -in file names, so a case difference is fatal.
+    blocking: true
+    suggested_resolution: >-
+      Run the test and read the actual staged names; if they differ, normalize the Run
+      column extension to lowercase in the experimental_design UDT (a Galaxy staging
+      adaptation, recorded in the ledger as proteomicslfq-design-run-name-case).
+  - kind: fixture
+    description: >-
+      The six mzML files are not declared as first-class test_candidate inputs; they are
+      discovered from the SDRF's comment[file uri] column. Their SHA-1s in
+      test-data-refs.json were computed here, so they are not upstream-verified.
+    blocking: false
+    suggested_resolution: >-
+      Treat the checksums as local integrity pins; if quantms-test-datasets revises the
+      branch, recompute rather than trusting the plan.
+  - kind: assertion
+    description: >-
+      No nf-test snapshot is committed (.snap is generated on first run), so there are no
+      upstream expected values to translate into test-evidence assertions.
+    blocking: false
+    suggested_resolution: >-
+      Keep the fixture-derived and intent assertions above; revisit after the first green
+      Galaxy run, when real output sizes and the h5mu key set can be pinned.
+
+omissions:
+  - target: multqc_report and multiqc_data file contents
+    reason: >-
+      The source profile prunes multiqc_report.html and the multiqc_data/* reports via
+      tests/.nftignore, so upstream has no stable expected content for them either; only
+      the report's presence and title are asserted here.
+    category: nondeterministic
+  - target: pipeline_info/nf_core_quantms_software_mqc_versions.yml
+    reason: >-
+      The MultiQC software-versions YAML has no Galaxy counterpart - Galaxy records tool
+      versions in the invocation, not as a published dataset - so the snapshot capture
+      "versions_yml" (with removeNextflowVersion applied) cannot be translated.
+    category: out-of-scope
+  - target: qpx_output parquet dataset and mzml_stats ms2_info parquet
+    reason: >-
+      Both are intermediates in the Galaxy workflow: the QPX parquet directory is folded
+      into the h5mu deliverable and the MS2 statistics file is produced but unconsumed, so
+      neither is exposed as a workflow output.
+    category: no-stable-checkpoint
+  - target: stable_paths / stable_content snapshot captures
+    reason: >-
+      The nf-test captures all output paths and all output contents relative to the
+      Nextflow outdir, a layout with no Galaxy equivalent; translated intent is carried by
+      the per-output assertions and the idresults element count instead.
+    category: out-of-scope
+  - target: isobaric (TMT) branch behaviour
+    reason: >-
+      The selected case exercises the LFQ branch only; the TMT branch is out of v1 scope
+      (ledger isobaric-branch-not-carried-v1) and has no test coverage in the source either.
+    category: out-of-scope
+  - target: sage search engine
+    reason: >-
+      The profile configures search_engines "comet,sage"; v1 carries Comet only, so the
+      dual-engine fan-out is unexercised and the parameter is pinned to "comet".
+    category: out-of-scope
+  - target: percolator -score:fdr cutoff
+    reason: >-
+      The galaxyp PercolatorAdapter wrapper exposes no equivalent of -score:fdr (ledger
+      run-fdr-cutoff-unbound). The test profile's 1.0 means no filtering either way.
+    category: weak-output
+
+warnings:
+  - code: no-upstream-expected-outputs
+    message: >-
+      tests/default.nf.test asserts only workflow.success plus a snapshot whose .snap file
+      is not committed, so no test-evidence expected values exist; every assertion in this
+      plan is fixture-derived or intent.
+    path: tests/default.nf.test
+  - code: untranslatable-snapshot
+    message: >-
+      Three snapshot captures (versions_yml, stable_paths, stable_content) operate on the
+      Nextflow output layout and on a versions YAML; both are Nextflow-specific and are
+      recorded as omissions instead of being translated.
+    path: tests/default.nf.test
+  - code: fixture-derived-shape
+    message: >-
+      The mzml list shape (6 elements, identifiers from the SDRF assay names) is derived
+      from the samplesheet's comment[data file] column rather than declared as a
+      test_candidate input, so its cardinality is fixture-derived, not test-evidence.
+    path: conf/tests/test_lfq.config
+  - code: lossy-branch
+    message: >-
+      v1 drops the isobaric branch, the sage engine and the idparquet identification
+      format relative to the source pipeline; the translated test therefore covers the
+      LFQ/Comet/idXML spine only.
+    path: null

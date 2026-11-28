@@ -1,0 +1,9 @@
+{
+  "status": "miss",
+  "candidate": null,
+  "alternates": [],
+  "rationale": "No Tool Shed wrapper exists for sdrf-pipelines; galaxyp's OpenMS suite has no ExperimentalDesign wrapper usable for SDRF input. Source module modules/local/sdrf_parsing/main.nf runs 'parse_sdrf convert-openms -t2 -l --extension_convert raw:mzML,<exts> -s <sdrf>' then renames experimental_design.tsv and openms.tsv. Fall through to author-galaxy-tool-wrapper.",
+  "warnings": [
+    "In quantms the config.tsv (openms.tsv) is only used to derive Nextflow channel meta (labelling_type branching) that decides isobaric vs LFQ; Galaxy v1 keeps the LFQ branch, so the config file is not wired downstream and is not declared as an output."
+  ]
+}

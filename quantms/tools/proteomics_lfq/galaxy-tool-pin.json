@@ -1,0 +1,11 @@
+{
+  "status": "miss",
+  "candidate": null,
+  "alternates": [],
+  "rationale": "ProteomicsLFQ has no Tool Shed wrapper: absent from the 8224-repo inventory, absent from the galaxyp tools/openms suite (161 tools), TRS probes 500. Source module modules/local/openms/proteomicslfq/main.nf runs ProteomicsLFQ over name-sorted mzML and id lists with design + fasta. Fall through to author-galaxy-tool-wrapper.",
+  "warnings": [
+    "In quantms the mzML/id lists are sorted by name inside the process before positional pairing; the Galaxy draft replicates the guarantee with explicit sort_mzml/sort_ids __SORTLIST__ steps feeding the reduce (ledger decision deterministic-list-order-before-reduce).",
+    "The module requires -out (mzTab) but deliberately does not declare it; the UDT likewise passes -out but does not declare an mzTab output.",
+    "-out_msstats is only emitted when quantification_method == feature_intensity (quantification_method is a workflow input; when spectral_counting is chosen the msstats_in workflow output goes missing - recorded as a workflow-level validation loss)."
+  ]
+}
