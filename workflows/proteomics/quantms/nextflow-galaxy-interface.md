@@ -15,14 +15,14 @@ the LFQ branch. All inputs below are workflow-level; branch-routing is data-flow
 |---|---|---|---|---|---|
 | 1 | `input` — SDRF samplesheet file | `type: collection`, `collection_type: sample_sheet:record`, `optional: false`, `column_definitions` (below) | `params.input` (schema: file-path, required; matches `*.sdrf.tsv`) | `sample_sheets[0]` ad-hoc (no nf-schema `schema:` key; validated in-pipeline by SAMPLESHEET_CHECK). Row-structured with two data columns (`comment[data file]`, `comment[file uri]`) → `sample_sheet:record`. The literal TSV is consumed by SAMPLESHEET_CHECK, sdrf-pipelines → OpenMS design, and QPX. Via Galaxy sample-sheet semantics the underlying dataset stays addressable. | Medium |
 | 2 | `database` — protein FASTA | `type: data`, `format: fasta` (`auto_compressed_types: gz,bz2`), `optional: false` | `params.database` | Reference-data brief (required, no default). Same asset also feeds decoy-append branch. | High (pinned by reference brief) |
-| 3 | `search_engines` | `type: string`, `default: "comet"` | `params.search_engines` | Comma-separated subset of {comet, msgf, sage}; plain string (restrictions cannot express arbitrary comma-lists); help text carries the valid set. Selects search-tool subgraph (DDA_ID branch). | High |
+| 3 | ~~`search_engines`~~ **dropped** | — | `params.search_engines` | Not carried as a workflow input: no Galaxy port can select a search-tool subgraph, so v1 fixes the engine to Comet (the source default and `test_lfq` value). Re-introducing it requires a per-engine sub-workflow fan (msgf/sage) — ledger decision `search-engines-fan-v1-comet`. | High |
 | 4 | `quantification_method` | `type: string`, `enum: ["feature_intensity","spectral_counting"]` (restrictions), `default: "feature_intensity"` | `params.quantification_method` | Enum-backed scalar, mode switch into PROTEOMICSLFQ. | High |
 | 5 | `instrument` | `type: string`, optional, restrictions `["low_res","high_res"]` | `params.instrument` | Optional; passed to Comet/MSGF tool args. | Medium |
 | 6 | `add_decoys` | `type: boolean`, `default: false` | `params.add_decoys` | Config default false; gates GENERATE_DECOY_DATABASE branch (structural). | High |
 | 7 | `decoy_string` | `type: string`, `default: "DECOY_"` | `params.decoy_string` | Default per schema. | High |
-| 8 | `decoy_method` | `type: string`, restrictions `["reverse","shuffle"]`, `default: "reverse"` | `params.decoy_method` | Enum-backed. | High |
+| 8 | `decoy_method` | `type: string`, restrictions `["reverse","shuffle"]`, `default: "reverse"` | `params.decoy_method` | Enum-backed; wired to DecoyDatabase `method`. | High |
 | 9 | `id_only` | `type: boolean`, `default: false` | `params.id_only` | Gates running ID subworkflow only (feedback into quantification step feeds `ch_ids_pmultiqc` anyway). | Medium |
-| 10 | `best_per_spectrum_only` | `type: boolean`, `default: true` | `params.best_per_spectrum_only` | FDR post-processing toggle. | High |
+| 10 | `best_per_spectrum_only` | `type: boolean`, `default: true` | `params.best_per_spectrum_only` | Wired to PercolatorAdapter `adv_opts.train_best_positive` ("at most one PSM per spectrum in the positive set"), the same behaviour as the source `-best_per_spectrum_only` flag. | High |
 | 11 | `psm_level_fdr_cutoff` | `type: float`, `default: 0.01` | `params.psm_level_fdr_cutoff` | | High |
 | 12 | `protein_level_fdr_cutoff` | `type: float`, `default: 0.01` | `params.protein_level_fdr_cutoff` | | High |
 | 13 | `min_peptide_length` | `type: int`, `default: 6` | `params.min_peptide_length` | | High |
@@ -104,6 +104,20 @@ embedded in tool steps rather than inputs; listed for audit): `num_enzyme_termin
 `subset_max_train`, `description_correct_features`, `export_decoy_psm`, `top`, `average`,
 `best_charge_and_fraction`. Diminishing return; restore on demand — the Galaxy design fixes
 sensible defaults in tool wrappers instead of exposing 168 knobs.
+
+## Implementation resolution
+
+Wiring completed after the first Galaxy import of the workflow (all three inputs that were
+previously carried but unconnected are now resolved):
+
+| Input | Resolution |
+|---|---|
+| `decoy_method` | connected to DecoyDatabase `method` |
+| `best_per_spectrum_only` | connected to PercolatorAdapter `adv_opts.train_best_positive` |
+| `search_engines` | removed from the workflow surface (v1 is Comet-only); the interface row above stays as the design record |
+
+Every remaining input is consumed by at least one step; `scripts/check-workflow.py` enforces
+this (check `unconnected`).
 
 ## Open questions / call-outs
 

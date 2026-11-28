@@ -4,8 +4,10 @@ import os
 import re
 import sys
 
-WF = os.path.join(os.path.dirname(os.path.abspath(__file__)), "quantms.gxwf.yml")
-TOOLS = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+WF = os.path.join(ROOT, "quantms.gxwf.yml")
+TOOLS = os.path.join(ROOT, "tools")
 
 STEPS = {
     "samplesheet_check": "samplesheet_check",
@@ -18,7 +20,7 @@ STEPS = {
 
 
 def udt_lines(tool):
-    path = os.path.join(TOOLS, "tools", tool, "galaxy-user-tool.yml")
+    path = os.path.join(TOOLS, tool, "galaxy-user-tool.yml")
     with open(path) as fh:
         body = fh.read().rstrip("\n").splitlines()
     return ["      " + line if line.strip() else "" for line in body]

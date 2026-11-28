@@ -1,8 +1,11 @@
 tool_test_output.html
 tool_test_output.json
+plnmotmptestjob*.json
 .DS_Store
 workflow_manifest.json
 .vscode
 *_diagrams.md
 website/public/data
 playwright-report/
+.scratch/
+rebuild.log

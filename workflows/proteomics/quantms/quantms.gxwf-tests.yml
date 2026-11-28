@@ -69,7 +69,6 @@
       hashes:
       - hash_function: SHA-1
         hash_value: f350d3319ce9fe62088f74565e8a3f65050b7158
-    search_engines: comet
     add_decoys: false
     decoy_string: rev
     decoy_method: reverse

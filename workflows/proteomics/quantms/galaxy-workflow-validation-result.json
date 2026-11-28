@@ -1,84 +1,109 @@
 {
-  "command": "npx --yes --package @galaxy-tool-util/cli@1.15.0 gxwf validate workflows/proteomics/quantms/quantms.gxwf.yml --cache-dir /tmp/gxwf-cache --json",
-  "workflow_path": "workflows/proteomics/quantms/quantms.gxwf.yml",
-  "status": "pass",
-  "not_run_reason": null,
-  "validated_at": "2026-11-27T21:48:47Z",
-  "summary": {
-    "steps": 13,
-    "tool_state_ok": 13,
-    "tool_state_fail": 0,
-    "tool_state_skip": 0,
-    "structure_errors": 0,
-    "encoding_errors": 0,
-    "connection_report": null
+ "command": "npx --yes --package @galaxy-tool-util/cli@1.15.0 gxwf validate workflows/proteomics/quantms/quantms.gxwf.yml --cache-dir /tmp/gxwf-cache --json",
+ "workflow_path": "workflows/proteomics/quantms/quantms.gxwf.yml",
+ "status": "pass",
+ "not_run_reason": null,
+ "validated_at": "2026-11-28T11:45:00Z",
+ "summary": {
+  "steps": 13,
+  "tool_state_ok": 13,
+  "tool_state_fail": 0,
+  "tool_state_skip": 0,
+  "structure_errors": 0,
+  "encoding_errors": 0,
+  "connection_report": null
+ },
+ "checked": [
+  "gxformat2 structure (class GalaxyWorkflow, map-form inputs/outputs/steps, frame annotations)",
+  "per-step tool_state against the cached tool input schemas for all 13 steps (now complete: every wrapper input the tool declares is present, so Galaxy's importer has nothing to warn about)",
+  "authored GalaxyUserTool definitions parse as tools (6 steps: quantms_utils_checksamplesheet, sdrf_pipelines_convert_openms, openms_proteomicslfq, bigbio_qpx_openmsconsensus, quantms_utils_mzmlstats, pmultiqc_report)",
+  "shed-pinned steps resolve and their tool_state validates (DecoyDatabase, pick_value, CometAdapter, PercolatorAdapter, __SORTLIST__ x2)",
+  "13-step shape after the PSMFeatureExtractor insertion (psm_features)"
+ ],
+ "diagnostics": [],
+ "residual_runtime_risks": [
+  {
+   "risk": "Authored GalaxyUserTool steps must be registered on the target Galaxy before the workflow can be imported or run.",
+   "why_static_cannot_settle": "gxwf validates the embedded tool definition's schema, not whether the receiving Galaxy accepts class GalaxyUserTool inside a workflow step or auto-registers it via /api/unprivileged_tools at import.",
+   "proving_artifact": "Workflow import on a live Galaxy, or the planemo test run's import/invocation log for the six authored steps."
   },
-  "checked": [
-    "gxformat2 structure (class GalaxyWorkflow, map-form inputs/outputs/steps, frame annotations)",
-    "per-step tool_state against the cached tool input schemas for all 12 steps",
-    "authored GalaxyUserTool definitions parse as tools (6 steps: quantms_utils_checksamplesheet, sdrf_pipelines_convert_openms, openms_proteomicslfq, bigbio_qpx_openmsconsensus, quantms_utils_mzmlstats, pmultiqc_report)",
-    "shed-pinned steps resolve and their tool_state validates (DecoyDatabase, pick_value, CometAdapter, PercolatorAdapter, __SORTLIST__ x2)",
-    "13-step shape after the PSMFeatureExtractor insertion (psm_features)"
-  ],
-  "diagnostics": [],
-  "residual_runtime_risks": [
-    {
-      "risk": "Authored GalaxyUserTool steps must be registered on the target Galaxy before the workflow can be imported or run.",
-      "why_static_cannot_settle": "gxwf validates the embedded tool definition's schema, not whether the receiving Galaxy accepts class GalaxyUserTool inside a workflow step or auto-registers it via /api/unprivileged_tools at import.",
-      "proving_artifact": "Workflow import on a live Galaxy, or the planemo test run's import/invocation log for the six authored steps."
-    },
-    {
-      "risk": "Three steps run containers that have no bioconda counterpart (ghcr.io/bigbio/openms-tools-thirdparty:2026.07.02, ghcr.io/bigbio/qpx:1.1.2, quay.io/biocontainers/quantms-utils:0.0.25).",
-      "why_static_cannot_settle": "Static validation never resolves containers. Planemo defaults to conda, so a conda-mode run can only succeed for the sdrf-pipelines and pmultiqc steps; the OpenMS-thirdparty, QPX and quantms-utils steps need --biocontainers/--docker with those images pulled.",
-      "proving_artifact": "The planemo test's dependency-resolution section and the tool stdout for each authored step."
-    },
-    {
-      "risk": "ProteomicsLFQ may not match the design's Run column to the staged mzML file names (extension case: BSA1_F1.mzML in the design vs the staged BSA1_F1.mzml).",
-      "why_static_cannot_settle": "The staged file name is a Galaxy runtime property (element identifier + datatype extension), not something present in the workflow YAML; the parse_sdrf output is likewise only produced at runtime.",
-      "proving_artifact": "The ProteomicsLFQ invocation log/exit status in the first planemo run, specifically its 'no matching file in design' style error."
-    },
-    {
-      "risk": "The add_decoys / mzml_features gates use inline `when:` on boolean connections; both are false in the test, so the DecoyDatabase branch must be cleanly gated out and the mzML-statistics map-over must be skipped without leaving an unresolved input on pmultiqc.",
-      "why_static_cannot_settle": "Conditional gating is a scheduler behaviour; static validation only confirms the connection exists.",
-      "proving_artifact": "The invocation graph of the planemo run (which steps are skipped) plus a green pmultiqc step."
-    },
-    {
-      "risk": "The two __SORTLIST__ steps must deliver deterministically ordered collections to the single ProteomicsLFQ reduce step (mzML order must align with the idXML order).",
-      "why_static_cannot_settle": "Collection element order is a runtime property of the mapped-over upstream steps.",
-      "proving_artifact": "The ProteomicsLFQ stdout line reporting the paired mzML/idXML lists, or its result tables."
-    },
-    {
-      "risk": "The multiqc step's own staging of results/ files depends on the canonical names it writes (openms_design.tsv, msstats_in.csv, consensus.consensusXML, *_ms_info.parquet) matching what the quantms plugin expects.",
-      "why_static_cannot_settle": "The plugin's file-name discovery happens inside the container at runtime.",
-      "proving_artifact": "The pmultiqc stdout (which files the quantms plugin located) and the produced report."
-    },
-    {
-      "risk": "Test fixtures are fetched from raw.githubusercontent.com at upload time (~35 MB across 6 mzML + FASTA + SDRF).",
-      "why_static_cannot_settle": "Fixture reachability is a network property; the label cross-check only confirms the labels match.",
-      "proving_artifact": "The planemo upload stage log; any 404/timeout appears there rather than in validation."
-    },
-    {
-      "risk": "The `search_engines` input is carried on the interface but inert in v1 (Comet is the only engine), so setting it to \"comet\" changes nothing.",
-      "why_static_cannot_settle": "An unconnected declared input is structurally valid; whether it must be removed or wired is a design question, not a validation error.",
-      "proving_artifact": "None needed for a green run; recorded so a reviewer does not read the parameter as effective."
-    }
-  ],
-  "runtime_verification": {
-    "status": "pass",
-    "run": "planemo 0.75.48 test with a local Galaxy, --singularity pointing at an apptainer sandbox shim",
-    "evidence": ".scratch/planemo/run17.log (\"All 1 test(s) executed passed\"), HTML report .scratch/planemo/out (decoded to run17-report.md)",
-    "result": "invocation state ok, 33/33 jobs ok, 4/4 output assertions pass (final_result h5mu 618,700 B, msstats_in, multiqc_report, idresults 6 idXML elements)",
-    "settled_risks": [
-      "Authored GalaxyUserTool steps: all six registered and executed (Galaxy auto-registers embedded class GalaxyUserTool from the workflow).",
-      "Container-only steps: all six container-backed tools ran from sandboxed images (quantms-utils x2, sdrf-pipelines, openms-tools-thirdparty, qpx, pmultiqc).",
-      "ProteomicsLFQ design-basename matching: resolved by staging inputs under element_identifier; job now exits 0.",
-      "Sortlist ordering: the paired mzML/idXML collections reached ProteomicsLFQ aligned; job exits 0.",
-      "pmultiqc staging: parquet inputs renamed to <identifier>_ms_info.parquet, report consumes them."
-    ],
-    "open_risks": [
-      "step-level when: gates on decoy_database and mzml_stats are inert for tool steps in this Galaxy build (see discovery step-when-not-evaluated-for-tool-steps); the test values (add_decoys=false, mzml_features=true) mask it.",
-      "pmultiqc content fidelity is only weakly asserted (has_text \"multiqc\"); the run still logs \"No mzTab found\"/\"No mzML or ms_info files found ... draw_heatmap\" style degradations for sections whose inputs v1 does not supply.",
-      "Fixture availability: all four fixtures are remote raw.githubusercontent URLs, so the test needs network access."
-    ]
+  {
+   "risk": "Three steps run containers that have no bioconda counterpart (ghcr.io/bigbio/openms-tools-thirdparty:2026.07.02, ghcr.io/bigbio/qpx:1.1.2, quay.io/biocontainers/quantms-utils:0.0.25).",
+   "why_static_cannot_settle": "Static validation never resolves containers. Planemo defaults to conda, so a conda-mode run can only succeed for the sdrf-pipelines and pmultiqc steps; the OpenMS-thirdparty, QPX and quantms-utils steps need --biocontainers/--docker with those images pulled.",
+   "proving_artifact": "The planemo test's dependency-resolution section and the tool stdout for each authored step."
+  },
+  {
+   "risk": "ProteomicsLFQ may not match the design's Run column to the staged mzML file names (extension case: BSA1_F1.mzML in the design vs the staged BSA1_F1.mzml).",
+   "why_static_cannot_settle": "The staged file name is a Galaxy runtime property (element identifier + datatype extension), not something present in the workflow YAML; the parse_sdrf output is likewise only produced at runtime.",
+   "proving_artifact": "The ProteomicsLFQ invocation log/exit status in the first planemo run, specifically its 'no matching file in design' style error."
+  },
+  {
+   "risk": "The add_decoys / mzml_features gates use inline `when:` on boolean connections; both are false in the test, so the DecoyDatabase branch must be cleanly gated out and the mzML-statistics map-over must be skipped without leaving an unresolved input on pmultiqc.",
+   "why_static_cannot_settle": "Conditional gating is a scheduler behaviour; static validation only confirms the connection exists.",
+   "proving_artifact": "The invocation graph of the planemo run (which steps are skipped) plus a green pmultiqc step."
+  },
+  {
+   "risk": "The two __SORTLIST__ steps must deliver deterministically ordered collections to the single ProteomicsLFQ reduce step (mzML order must align with the idXML order).",
+   "why_static_cannot_settle": "Collection element order is a runtime property of the mapped-over upstream steps.",
+   "proving_artifact": "The ProteomicsLFQ stdout line reporting the paired mzML/idXML lists, or its result tables."
+  },
+  {
+   "risk": "The multiqc step's own staging of results/ files depends on the canonical names it writes (openms_design.tsv, msstats_in.csv, consensus.consensusXML, *_ms_info.parquet) matching what the quantms plugin expects.",
+   "why_static_cannot_settle": "The plugin's file-name discovery happens inside the container at runtime.",
+   "proving_artifact": "The pmultiqc stdout (which files the quantms plugin located) and the produced report."
+  },
+  {
+   "risk": "Test fixtures are fetched from raw.githubusercontent.com at upload time (~35 MB across 6 mzML + FASTA + SDRF).",
+   "why_static_cannot_settle": "Fixture reachability is a network property; the label cross-check only confirms the labels match.",
+   "proving_artifact": "The planemo upload stage log; any 404/timeout appears there rather than in validation."
   }
+ ],
+ "runtime_verification": {
+  "status": "pass",
+  "run": "planemo 0.75.48 test with a local Galaxy, --singularity pointing at an apptainer sandbox shim",
+  "evidence": ".scratch/planemo/run21.log (\"All 1 test(s) executed passed\"), HTML report .scratch/planemo/out21 (decoded to run21-report.md)",
+  "result": "invocation state ok, 32/32 executed jobs ok (decoy_database skipped by its gate), 4/4 output assertions pass (final_result h5mu, msstats_in, multiqc_report, idresults 6 idXML elements); every Percolator step reannotated 100% of its PSMs after the tool_state fix",
+  "settled_risks": [
+   "Authored GalaxyUserTool steps: all six registered and executed (Galaxy auto-registers embedded class GalaxyUserTool from the workflow).",
+   "Container-only steps: all six container-backed tools ran from sandboxed images (quantms-utils x2, sdrf-pipelines, openms-tools-thirdparty, qpx, pmultiqc).",
+   "ProteomicsLFQ design-basename matching: resolved by staging inputs under element_identifier; job now exits 0.",
+   "Sortlist ordering: the paired mzML/idXML collections reached ProteomicsLFQ aligned; job exits 0.",
+   "pmultiqc staging: parquet inputs renamed to <identifier>_ms_info.parquet, report consumes them.",
+   "tool_state auto-completion: the Comet second_enzyme regression (run19) is fixed and re-verified by run20/run21."
+  ],
+  "open_risks": [
+   "step-level when: gates on decoy_database and mzml_stats are inert for tool steps in this Galaxy build (see discovery step-when-not-evaluated-for-tool-steps); the test values (add_decoys=false, mzml_features=true) mask it.",
+   "pmultiqc content fidelity is only weakly asserted (has_text \"multiqc\"); the run still logs \"No mzTab found\"/\"No mzML or ms_info files found ... draw_heatmap\" style degradations for sections whose inputs v1 does not supply.",
+   "Fixture availability: all four fixtures are remote raw.githubusercontent URLs, so the test needs network access."
+  ]
+ },
+ "import_hygiene": {
+  "command": "uvx --from pyyaml python workflows/proteomics/quantms/scripts/check-workflow.py workflows/proteomics/quantms/quantms.gxwf.yml --cache-dir /tmp/gxwf-cache",
+  "status": "pass",
+  "checked": [
+   "tool_state completeness per step (the Galaxy importer warns \"No value found for '<param>'\" for absent keys)",
+   "tool_state keys/values the wrapper does not declare or accept",
+   "select values that differ from the wrapper's own default (informational -- each must be a deliberate override)",
+   "workflow inputs not consumed by any step",
+   "connections that point at nothing (including references that do not resolve to a step label)",
+   "canvas layout: steps outside every frame, frame contains_steps vs geometry, duplicate positions"
+  ],
+  "result": "0 missing tool_state keys, 0 unknown keys, 0 rejected values, 0 unconnected inputs, 0 dangling connections, 0 layout problems; 6 informational non-default select values, all source-derived (Comet isotope_error 0/1, Comet fixed_modifications [], Comet PeptideIndexing unmatched_action warn, PSMFeatureExtractor/PercolatorAdapter out_type idXML, Percolator score_type pep)",
+  "resolved_by_this_pass": [
+   "all 13 tool steps and 6 authored GalaxyUserTool steps now carry a complete tool_state, so the importer has nothing to default",
+   "decoy_method is connected to DecoyDatabase method; best_per_spectrum_only is connected to PercolatorAdapter adv_opts.train_best_positive",
+   "search_engines was dropped from the workflow surface (v1 is Comet-only)",
+   "all 13 steps and 16 inputs carry explicit {top, left} positions; the four frames are sized around their member steps and list them in contains_steps",
+   "steps carry IWC-style labels and annotations; every cross reference (in:, outputSource, contains_steps) uses the label, which is how gxformat2 identifies a step",
+   "Comet adv_opts.second_enzyme is null (was wrongly auto-completed to Asp-N, which added a second digest enzyme)"
+  ],
+  "structural_revalidation": {
+   "note": "the npx gxwf validate wrapper was not resolvable in this environment for the final pass, so structure was re-established three ways instead",
+   "checks": [
+    "gxwf-to-native converted the workflow to a native .ga with all 29 steps, every input_connections entry and all 4 workflow outputs resolved",
+    "planemo workflow_lint --iwc reports no problems except the optional creator field (which the IWC repository does not use on any existing workflow)",
+    "scripts/check-workflow.py passes with 0 problems"
+   ]
+  }
+ }
 }

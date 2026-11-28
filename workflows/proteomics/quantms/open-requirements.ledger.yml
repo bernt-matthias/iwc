@@ -254,6 +254,83 @@ discoveries:
   impact: ">-\n  A PSMFeatureExtractor step (3.1+galaxy0, changeset c68cd6e1d3dc) was inserted between comet_search\
     \ and\n  psm_rescoring; psm_rescoring now consumes psms/proteins/spectra from it. Without that step the LFQ\n\
     \  branch cannot run at all in Galaxy."
+- id: import-warns-on-absent-tool-state-keys
+  raised_by: user-report
+  evidence: >-
+    Importing the workflow into a Galaxy instance reports "No value found for '<param>'. Using default: <x>" for
+    every wrapper input that is absent from the step's tool_state (galaxy.tools.parameters.visit_input_values sets
+    the error when input.name is not in input_values; a key present with a null value does not warn). planemo hides
+    the effect because its gxformat2 conversion fills wrapper defaults from the tool schema before upload, so a green
+    planemo run does not prove the imported workflow is warning-free.
+  impact: >-
+    decoy_database, comet_search, psm_features and psm_rescoring were authored with partial tool_state dicts (only
+    the parameters that differ from the wrapper default). Each was completed from the wrapper schema -- every declared
+    input present, conditionals carrying __current_case__, sections nested, multi-selects as lists -- so the workflow
+    now imports silently. scripts/check-workflow.py re-runs the same key-presence check offline.
+- id: auto-layout-overlaps-frames
+  raised_by: user-report
+  evidence: >-
+    Steps without an explicit position are auto-laid-out by the Galaxy editor in a single left column, so every node
+    lands inside the frame drawn at the top-left and the remaining frames render empty. gxformat2 accepts a step
+    position as an object ({top, left}) -- not the [x, y] array used by comment frames -- and workflow inputs take the
+    same object form.
+  impact: >-
+    All 16 inputs, all 13 steps and the four frames now carry explicit geometry: inputs in a left column, each frame
+    sized around its member steps, contains_steps matching the geometry.
+- id: percolator-train-best-positive-maps-best-per-spectrum
+  raised_by: user-report
+  evidence: >-
+    The galaxyp PercolatorAdapter 3.1 wrapper exposes adv_opts.train_best_positive ("Enforce that, for each spectrum,
+    at most one PSM is included in the positive set during each training iteration"), the same behaviour as the
+    source pipeline's -best_per_spectrum_only flag; DecoyDatabase exposes method (reverse|shuffle) for
+    params.decoy_method.
+  impact: >-
+    best_per_spectrum_only and decoy_method became real, consumed inputs; only search_engines stayed unconnectable and
+    was dropped from the workflow surface.
+
+- id: optional-selects-have-no-default-option
+  raised_by: run-workflow-test
+  evidence: >-
+    Schema-driven tool_state auto-completion turned the planemo run red (run19: ProteomicsLFQ exit 13,
+    PeptideIndexer 273/395 peptides unmatched, "rejected by enzyme filter: 300"). The galaxyp CometAdapter
+    adv_opts.second_enzyme is an *optional* select whose option list marks nothing selected, so the "default"
+    is no value at all; the filler instead took options[0] (Asp-N), which made Comet digest with a second
+    enzyme and produced non-tryptic peptides that the downstream PeptideIndexer could not map. The
+    wrapper's own default is expressed by option/@selected, and a param with no selected option must be
+    null -- not the first option.
+  impact: >-
+    adv_opts.second_enzyme is null; fill_tool_state.py now returns null for selects with no selected
+    option, and scripts/check-workflow.py reports every select value that differs from the wrapper default
+    as an informational "non-default select values" line (the six remaining deviations -- Comet
+    isotope_error 0/1, fixed_modifications [], PeptideIndexing unmatched_action warn, PSMFeatureExtractor /
+    PercolatorAdapter out_type idXML, Percolator score_type pep -- are all deliberate source-derived
+    overrides).
+
+- id: step-label-is-the-step-id
+  raised_by: validate-galaxy-workflow
+  evidence: >-
+    Adding human-readable `label:` entries to the 13 steps made every cross reference fail at once
+    ("Output 'final_result' references step 'qpx' ... but no step with that label exists",
+    FrameReferenceNotFound for all 13 contains_steps entries). gxformat2 identifies a step by
+    `step.label or step.id` (normalized/_conversion.py), so a labelled step is *only* addressable by
+    its label. The step annotation field is `doc:`; `annotation:` is the native .ga name and is
+    rejected by the strict Format2 schema.
+  impact: >-
+    All 45 cross references (in: values, outputSource, contains_steps) now use the label, and
+    scripts/check-workflow.py resolves connections the same way (step_id = label or key) so a stale
+    reference is still caught statically. planemo workflow_lint --iwc then reports nothing but the
+    optional creator field.
+- id: creator-field-left-unset
+  raised_by: validate-galaxy-workflow
+  evidence: >-
+    planemo workflow_lint --iwc (0.75.48) warns "Workflow does not specify a creator." for this
+    workflow, but also for every existing IWC workflow checked (e.g.
+    workflows/VGP-assembly-v2/Mitogenome-assembly-VGP0), which exit non-zero as well -- the version
+    of the linter used in the repository CI is older and does not require the field.
+  impact: >-
+    No creator is fabricated: the field carries a name plus (ideally) an ORCID, which only the
+    submitting author can supply. README records the omission so it is filled during review.
+
 decisions:
 - id: protein-database-required-fasta-input
   decided_by: nextflow-summary-to-galaxy-reference-data
@@ -399,3 +476,57 @@ decisions:
   evidence:
   - apptainer-sandbox-runtime
   - parallel-sandbox-builds-corrupt-shared-fs
+- id: complete-tool-state-from-wrapper-schema
+  decided_by: advance-galaxy-draft-step
+  decision: >-
+    Author tool_state for shed tool steps as the complete wrapper state (every declared input, wrapper defaults where
+    the source fixes nothing) instead of only the non-default parameters.
+  rationale: >-
+    Galaxy's importer warns for every absent key, and the warning is invisible to planemo because its gxformat2
+    conversion refills defaults. Completeness is what makes the published workflow import silently, and it also makes
+    the diff against the wrapper schema reviewable.
+  evidence:
+  - import-warns-on-absent-tool-state-keys
+- id: layout-frames-explicit-geometry
+  decided_by: validate-galaxy-workflow
+  decision: >-
+    Pin explicit {top, left} positions for all inputs and steps and size each frame around its member steps, keeping
+    contains_steps in sync.
+  rationale: >-
+    Without positions the editor packs every node into the first frame, which reads as a broken layout to a reviewer
+    even though the graph is correct.
+  evidence:
+  - auto-layout-overlaps-frames
+- id: search-engines-dropped-from-surface
+  decided_by: nextflow-summary-to-galaxy-interface
+  decision: >-
+    Drop the search_engines workflow input; v1 is Comet-only, so a carried-but-unconnected string would be a lie in
+    the interface. The design record stays in nextflow-galaxy-interface.md.
+  rationale: >-
+    Galaxy cannot select a search-tool subgraph from a string scalar, so the parameter has no honest binding until the
+    msgf/sage fan is built (entry search-engines-fan-v1-comet).
+  evidence:
+  - import-warns-on-absent-tool-state-keys
+- id: verify-completion-against-wrapper-defaults
+  decided_by: run-workflow-test
+  decision: >-
+    Any auto-generated tool_state must be diffed against the wrapper's own defaults (option/@selected,
+    param/@value) before it is used, not just against "is every key present".
+  rationale: >-
+    Completeness and correctness are different properties: a completed state can still silently change
+    tool behaviour, and the failure surfaces many steps later (a digest change breaks peptide-to-protein
+    mapping inside ProteomicsLFQ). A cheap static diff catches the whole class.
+  evidence:
+  - optional-selects-have-no-default-option
+- id: labels-not-keys-for-references
+  decided_by: validate-galaxy-workflow
+  decision: >-
+    Keep the IWC-style step labels and rewrite every reference to use them, instead of dropping the
+    labels to keep the short mapping keys as ids.
+  rationale: >-
+    Labels are what a user reads in the editor, they are what the IWC lint asks for, and gxformat2
+    already treats them as ids -- so the short keys were only ever an implementation detail. The
+    rewrite is mechanical and fully checkable offline (native conversion plus the reference check in
+    check-workflow.py), and run21 re-verified the whole workflow afterwards.
+  evidence:
+  - step-label-is-the-step-id

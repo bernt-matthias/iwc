@@ -78,18 +78,6 @@ test_cases:
           location: https://raw.githubusercontent.com/bigbio/quantms-test-datasets/quantms/testdata/lfq_ci/BSA/18Protein_SoCe_Tr_detergents_trace_target_decoy.fasta
           checksum: "SHA-1:f350d3319ce9fe62088f74565e8a3f65050b7158"
           provenance: params.database of conf/tests/test_lfq.config (declared test fixture, role database)
-      - workflow_label: search_engines
-        label_status: resolved
-        description: >-
-          Source profile sets "comet,sage"; the workflow carries the string parameter
-          but only the Comet search step exists in v1, so the value is set to "comet".
-        collection_shape: null
-        datatype: null
-        fixture:
-          storage: null
-          location: null
-          checksum: null
-          provenance: params.search_engines of conf/tests/test_lfq.config, narrowed to the v1 search engine
       - workflow_label: add_decoys
         label_status: resolved
         description: Gate from params.add_decoys; false for this fixture because the FASTA is already target-decoy.
@@ -113,9 +101,9 @@ test_cases:
       - workflow_label: decoy_method
         label_status: resolved
         description: >-
-          Declared on the interface but unconnected in v1 (the galaxyp DecoyDatabase
-          wrapper exposes method rather than decoy_method); harmless here because
-          add_decoys is false.
+          Connected to the galaxyp DecoyDatabase wrapper's method input (the wrapper
+          names it method rather than decoy_method). Inert for this fixture because
+          add_decoys is false and the step is gated off.
         collection_shape: null
         datatype: null
         fixture:
@@ -146,8 +134,8 @@ test_cases:
       - workflow_label: best_per_spectrum_only
         label_status: resolved
         description: >-
-          Source default true; the setting is not exposed by the galaxyp PercolatorAdapter
-          wrapper, so the tool keeps one identification per spectrum regardless.
+          Source default true; connected to PercolatorAdapter adv_opts.train_best_positive,
+          the wrapper's equivalent of the source -best_per_spectrum_only flag.
         collection_shape: null
         datatype: null
         fixture:

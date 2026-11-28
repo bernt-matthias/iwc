@@ -115,6 +115,60 @@ Two side findings inside run 16/17 window:
 - Planemo's stray artefacts (`tool_test_output.json`, `plnmotmptestjob*.json`) moved out of the workflow directory.
 - This log written.
 
+### Turn 5 — import hygiene and canvas layout (2026-11-28, 10:00 → 11:30 UTC)
+
+Triggered by a real import of `quantms.gxwf.yml` into a Galaxy instance (not planemo): three
+separate complaints — unconnected inputs, `No value found for '<param>'. Using default: …` warnings
+on `decoy_database`, `comet_search`, `psm_features` and `psm_rescoring`, and every node rendering
+inside the "SDRF validation" frame while the other three frames stayed empty.
+
+| Complaint | Root cause | Fix |
+|---|---|---|
+| `No value found …` on import | the four shed steps carried *partial* `tool_state` (only non-default params). `galaxy.tools.parameters.visit_input_values` raises that warning for every wrapper input **absent** from the state; planemo never shows it because its gxformat2 conversion refills defaults from the tool schema before upload | regenerated the full wrapper state from the cached tool schemas (`.scratch/fill_tool_state.py`): every declared input present, conditionals carrying `__current_case__`, sections nested, multi-selects as lists, connected ports skipped. `decoy_database` 6→8 keys, `comet_search` 21→24, `psm_features` 3→6, `psm_rescoring` 5→11, with `adv_opts`/`PeptideIndexing`/`Decoy` fully populated |
+| 3 unconnected inputs | `decoy_method`, `best_per_spectrum_only`, `search_engines` were declared on the interface but wired to nothing | `decoy_method` → DecoyDatabase `method`; `best_per_spectrum_only` → PercolatorAdapter `adv_opts.train_best_positive` (the wrapper's name for `-best_per_spectrum_only`); `search_engines` dropped — Galaxy cannot select a search-tool subgraph from a string, and v1 is Comet-only |
+| all nodes in one frame | no step had a `position`, so the editor auto-laid-out every node in a single left column, inside the frame drawn at the origin | explicit `{top, left}` on all 16 inputs (left column) and all 13 steps (laid out per frame); each frame's `position`/`size` sized around its members; `contains_steps` kept in sync; `sort_mzml`/`sort_ids` moved into the Quantification frame. gxformat2 wants an **object** for step/input positions, not the `[x, y]` array comment frames use — `gxwf validate` rejects the array form |
+
+Also normalised the six UDT steps on `tool_state:` (two used the draft spelling `state:`, one
+carried two stale non-input keys), and dropped `search_engines` from the test file and test plan.
+
+New artefact: `scripts/check-workflow.py` — offline reproduction of all four checks
+(tool_state completeness, unknown keys/values, unconnected inputs, dangling connections, canvas
+geometry), so this class of problem is verifiable without a Galaxy instance:
+
+```bash
+npx --yes --package @galaxy-tool-util/cli@1.15.0 gxwf validate quantms.gxwf.yml --cache-dir /tmp/gxwf-cache
+uvx --from pyyaml python scripts/check-workflow.py quantms.gxwf.yml --cache-dir /tmp/gxwf-cache
+# => 0 problems in every category, exit 0
+```
+
+Re-validation after the changes: `gxwf validate` 13/13 ok, `gxwf validate-tests` OK,
+`scripts/check-workflow.py` OK (0 problems).
+
+**Planemo run 19 went red — and it was worth it.** ProteomicsLFQ exited 13: its internal
+PeptideIndexer matched only 126 of 395 peptides, 300 were "rejected by enzyme filter". The cause was in
+my own completion pass: galaxyp's `adv_opts.second_enzyme` is an *optional* select whose option list
+marks nothing `selected`, so the parameter's default really is *no value*; the filler had taken
+`options[0]` (`Asp-N`) instead, adding a second digest enzyme to the Comet search. The resulting
+non-tryptic PSMs then failed protein mapping downstream — two steps and 15 minutes away from the
+mistake. Fixed by writing `null` for selects with nothing selected, `fill_tool_state.py` taught the same
+rule, and `check-workflow.py` now prints every select value that differs from the wrapper's own default
+as an informational line (the six that remain — `isotope_error 0/1`, `fixed_modifications []`,
+`PeptideIndexing.unmatched_action warn`, `out_type idXML` x2, `score_type pep` — are all deliberate
+source-derived overrides). Run 20 re-verified the green state: 32/32 executed jobs ok, 1 skipped
+(decoy_database), 4/4 assertions pass, and every Percolator step now reannotates 100% of its PSMs
+(324/324, 521/521, ...) instead of a partial set.
+
+**Lint pass (IWC preparation).** `planemo workflow_lint --iwc` still flagged the two things a
+submission is judged on: 13 unlabeled, unannotated steps and a missing `release`. Adding labels
+turned every cross reference red at once -- gxformat2 identifies a step by `label or id`, so a
+labelled step is only addressable by its label (ledger discovery `step-label-is-the-step-id`). All
+45 references (`in:`, `outputSource`, `contains_steps`) now use the labels, the step annotation
+field is `doc:` (not the native `annotation:`), and `scripts/check-workflow.py` resolves
+connections the same way so a stale reference is caught offline. `license: MIT` and `release: "0.1"`
+were added; the `creator` field is deliberately left for the submitting author (no ORCID is
+fabricated -- the repository's existing workflows omit it too). Run 21 re-verified the workflow end
+to end after the reference rewrite: 1/1 test passed, 32/32 executed jobs ok.
+
 ---
 
 ## 3. Decisions made (and why)
@@ -132,6 +186,9 @@ Two side findings inside run 16/17 window:
 | `container` URIs always fully qualified | bare `biocontainers/…` resolves against Docker Hub and 403s |
 | Sandboxes + shim, never SIFs | `/dev/fuse` absent on this host |
 | Tool-step `when:` left as-is, recorded as risk | fixing faithfully needs a conditional sub-workflow wrapper — maturation work, not a green-run blocker |
+| Shed `tool_state` is always the **complete** wrapper state | Galaxy's importer warns for every absent key, and planemo hides that by refilling defaults; completeness is the only way the published workflow imports silently |
+| Explicit canvas geometry for inputs, steps and frames | unpositioned nodes collapse into the first frame and read as a broken layout even when the graph is correct |
+| `search_engines` dropped from the surface | a declared-but-unconnectable input misrepresents the interface; the design record stays in `nextflow-galaxy-interface.md` |
 
 ## 4. Open items handed over (not blocking green)
 
@@ -141,6 +198,8 @@ Two side findings inside run 16/17 window:
    because v1 supplies no mzTab/idXML inputs.
 3. Fixtures are remote `raw.githubusercontent.com` URLs → the test needs network access.
 4. TMT/isobaric branch and `--ms2features_enable`-style toggles are out of v1 scope.
+5. `search_engines` has no binding until a per-engine (msgf/sage) sub-workflow fan exists; the
+   design row is kept in `nextflow-galaxy-interface.md`, the input is not in the workflow.
 
 ## 5. Final state of the deliverable
 
@@ -188,6 +247,10 @@ npx --yes --package @galaxy-tool-util/cli@1.15.0 gxwf validate-tool-source \
 uvx --from planemo==0.75.48 planemo test workflows/proteomics/quantms/quantms.gxwf.yml \
     --test_output .scratch/planemo/out \
     --singularity --singularity_cmd /cache/pi-home/apptainer/bin/singularity
+
+# import hygiene + canvas layout (no Galaxy instance needed)
+uvx --from pyyaml python workflows/proteomics/quantms/scripts/check-workflow.py \
+    workflows/proteomics/quantms/quantms.gxwf.yml --cache-dir /tmp/gxwf-cache
 ```
 
 ## 7. Evidence trail (where each claim above comes from)
@@ -198,5 +261,10 @@ uvx --from planemo==0.75.48 planemo test workflows/proteomics/quantms/quantms.gx
 | Ledger entries/discoveries/decisions | `workflows/proteomics/quantms/open-requirements.ledger.yml` |
 | Every failure class and its fix | `.scratch/planemo/run*.log`, decoded report `.scratch/planemo/run17-report.md`, `open-requirements.ledger.yml` discoveries |
 | 33/33 jobs ok, 4/4 assertions | `.scratch/planemo/run17.log`, `.scratch/planemo/run17-tool_test_output.json` |
+| Post-fix green run (labels, full tool_state) | `.scratch/planemo/run20.log`, `.scratch/planemo/run21.log`, decoded reports `run20-report.md`, `run21-report.md`, `tool_test_output.json` |
+| Lint status after the label rewrite | `uvx --from planemo==0.75.48 planemo workflow_lint --iwc ./quantms.gxwf.yml` (only the optional creator warning remains) |
 | Sandbox harness + corruption repair | `/cache/pi-home/apptainer/bin/singularity` (v3, manifest+spot_check), `builds.log`, `rebuild3.sh`, `/cache/pi-home/apptainer/custom.conf` |
 | Galaxy staging / `when:` semantics | Galaxy dev tree `lib/galaxy/workflow/modules.py`, `lib/galaxy/tools/expressions/evaluation.py`, `lib/galaxy/tools/runtime.py` |
+| `No value found` warnings are key-presence, not value | Galaxy dev tree `lib/galaxy/tools/parameters/__init__.py` (`visit_input_values`: `if input.name not in input_values`) |
+| Post-fix import hygiene | `scripts/check-workflow.py` output (0 problems, 6 informational overrides) |
+| Why a labelled step is addressed by its label | gxformat2 `normalized/_conversion.py` (`step_id = raw_label or str(step.id)`) |

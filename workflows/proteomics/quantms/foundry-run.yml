@@ -34,6 +34,16 @@ notes:
   the mzml_stats gate happened to run, i.e. both steps executed their un-gated path. Because both gates
   are behavioural no-ops for the v1 scope (add_decoys=false, mzml_features=true) the run is green, but the
   gates are recorded as a residual risk in galaxy-workflow-validation-result.json.'
+- 'Post-run amendment (2026-11-28): a Galaxy import of the published workflow surfaced three defects that
+  planemo cannot see. (a) Galaxy warns "No value found for <param>; using default" for every wrapper input
+  absent from a step tool_state; planemo hides it because its gxformat2 conversion refills defaults from the
+  tool schema. All four shed steps now carry the complete wrapper state. (b) decoy_method,
+  best_per_spectrum_only and search_engines were declared but unconnected; the first two are now wired
+  (DecoyDatabase method, PercolatorAdapter adv_opts.train_best_positive) and search_engines was dropped as
+  v1 is Comet-only. (c) no step carried a position, so the editor collapsed every node into the first
+  frame; all 16 inputs and 13 steps now have explicit {top, left} geometry and the four frames are sized
+  around their members. scripts/check-workflow.py was added to make these four failure classes an offline
+  0/1 gate, and planemo was re-run green afterwards.'
 phases:
 - n: 1
   kind: mold
