@@ -41,7 +41,7 @@ phases:
   status: done
   artifacts:
   - id: summary-nextflow
-    file: quantms/summary-nextflow.json
+    file: workflows/proteomics/quantms/summary-nextflow.json
     at: 2026-11-27 12:58:00+00:00
 - n: 2
   kind: mold
@@ -49,10 +49,10 @@ phases:
   status: done
   artifacts:
   - id: nextflow-galaxy-reference-data
-    file: quantms/nextflow-galaxy-reference-data.md
+    file: workflows/proteomics/quantms/nextflow-galaxy-reference-data.md
     at: 2026-11-27 13:05:00+00:00
   - id: open-requirements-ledger
-    file: quantms/open-requirements.ledger.yml
+    file: workflows/proteomics/quantms/open-requirements.ledger.yml
     at: 2026-11-27 13:05:00+00:00
 - n: 3
   kind: mold
@@ -60,7 +60,7 @@ phases:
   status: done
   artifacts:
   - id: nextflow-galaxy-interface
-    file: quantms/nextflow-galaxy-interface.md
+    file: workflows/proteomics/quantms/nextflow-galaxy-interface.md
     at: 2026-11-27 13:20:00+00:00
 - n: 4
   kind: mold
@@ -68,7 +68,7 @@ phases:
   status: done
   artifacts:
   - id: nextflow-galaxy-data-flow
-    file: quantms/nextflow-galaxy-data-flow.md
+    file: workflows/proteomics/quantms/nextflow-galaxy-data-flow.md
     at: 2026-11-27 13:30:00+00:00
 - n: 5
   kind: mold
@@ -76,10 +76,10 @@ phases:
   status: done
   artifacts:
   - id: iwc-comparison-notes
-    file: quantms/iwc-comparison-notes.md
+    file: workflows/proteomics/quantms/iwc-comparison-notes.md
     at: 2026-11-27 13:45:00+00:00
   - id: iwc-exemplar-gxformat2
-    file: quantms/iwc-exemplar.gxwf.yml
+    file: workflows/proteomics/quantms/iwc-exemplar.gxwf.yml
     at: 2026-11-27 13:45:00+00:00
 - n: 6
   kind: mold
@@ -87,10 +87,10 @@ phases:
   status: done
   artifacts:
   - id: galaxy-workflow-draft
-    file: quantms/galaxy-workflow-draft.gxwf.yml
+    file: workflows/proteomics/quantms/galaxy-workflow-draft.gxwf.yml
     at: 2026-11-27 14:20:00+00:00
   - id: open-requirements-ledger-update
-    file: quantms/open-requirements.ledger.yml
+    file: workflows/proteomics/quantms/open-requirements.ledger.yml
     at: 2026-11-27 14:20:00+00:00
 - n: 7
   kind: mold
@@ -98,16 +98,16 @@ phases:
   status: done
   artifacts:
   - id: galaxy-workflow-draft
-    file: quantms/galaxy-workflow-draft.gxwf.yml
+    file: workflows/proteomics/quantms/galaxy-workflow-draft.gxwf.yml
     at: '2026-11-27T16:05:00Z'
   - id: galaxy-workflow
-    file: quantms/galaxy-workflow.gxwf.yml
+    file: workflows/proteomics/quantms/quantms.gxwf.yml
     at: '2026-11-27T16:05:00Z'
   - id: authored-user-tools
-    file: quantms/tools/
+    file: workflows/proteomics/quantms/tools/
     at: '2026-11-27T16:05:00Z'
   - id: open-requirements-ledger-update
-    file: quantms/open-requirements.ledger.yml
+    file: workflows/proteomics/quantms/open-requirements.ledger.yml
     at: '2026-11-27T16:05:00Z'
 - n: 8
   kind: branch
@@ -115,7 +115,7 @@ phases:
   status: done
   artifacts:
   - id: test-data-refs
-    file: quantms/test-data-refs.json
+    file: workflows/proteomics/quantms/test-data-refs.json
     at: '2026-11-27T16:20:00Z'
   notes: Resolved entirely from the pipeline's own declared fixtures (nextflow-to-test-data leg succeeded;
     find-test-data fallback not needed). zero unresolved refs.
@@ -125,7 +125,7 @@ phases:
   status: done
   artifacts:
   - id: galaxy-test-plan
-    file: quantms/galaxy-test-plan.yml
+    file: workflows/proteomics/quantms/galaxy-test-plan.yml
     at: '2026-11-27T16:40:00Z'
   notes: 1 test case (lfq_bsa_comet) translated from the sole selected nf-test profile. 17 job inputs
     all label-resolved against the concrete workflow, 4 expected outputs with assertion intent. No committed
@@ -137,7 +137,7 @@ phases:
   status: done
   artifacts:
   - id: galaxy-workflow-test
-    file: quantms/galaxy-workflow.gxwf-tests.yml
+    file: workflows/proteomics/quantms/quantms.gxwf-tests.yml
     at: '2026-11-27T16:55:00Z'
   notes: '1 test authored from the plan: 17 job inputs (3 data via remote-URL-first, 14 scalars), 4 output
     assertions. gxwf validate-tests --workflow: OK (schema + label cross-check, 0 missing labels).'
@@ -147,7 +147,7 @@ phases:
   status: done
   artifacts:
   - id: galaxy-workflow-validation-result
-    file: quantms/galaxy-workflow-validation-result.json
+    file: workflows/proteomics/quantms/galaxy-workflow-validation-result.json
     at: '2026-11-27T17:05:00Z'
   notes: 'gxwf validate --cache-dir /tmp/gxwf-cache: status pass. 12/12 tool states ok, 0 structure errors,
     0 encoding errors. 8 residual runtime risks recorded (UDT registration, 3 container-only steps, design/staged
@@ -169,7 +169,7 @@ phases:
   status: done
   artifacts:
   - id: galaxy-workflow-validation-result
-    file: quantms/galaxy-workflow-validation-result.json
+    file: workflows/proteomics/quantms/galaxy-workflow-validation-result.json
     at: 2026-11-27T21:47:31Z
   notes: 'Six failure classes triaged and repaired across run7-run17: (1) toolshed tool not installed for
     iuc pick_value/map_param_value - added explicit tool_shed_repository pins; (2) PercolatorAdapter exit 11

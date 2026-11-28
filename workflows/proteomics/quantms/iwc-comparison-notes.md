@@ -67,7 +67,7 @@ Divergences (no exemplar coverage → template guidance + discovery):
 
 Abstract IWC workflow: `proteomics/openms-metaprosip` (metaprosip.ga). Slice covering the
 decoy → search → index → FDR spine the quantms DDA_ID branch pattern-matches against.
-Full view: `quantms/iwc-exemplar.gxwf.yml`.
+Full view: `iwc-exemplar.gxwf.yml`.
 
 ```yaml
 inputs:

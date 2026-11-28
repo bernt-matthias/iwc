@@ -1,7 +1,7 @@
 # Data flow — bigbio/quantms → Galaxy (DDA LFQ spine, v1)
 
-Source: `quantms/summary-nextflow.json`, `quantms/nextflow-galaxy-interface.md`,
-`quantms/nextflow-galaxy-reference-data.md`.
+Source: `summary-nextflow.json`, `nextflow-galaxy-interface.md`,
+`nextflow-galaxy-reference-data.md`.
 Consumers: nextflow-summary-to-galaxy-template, advance-galaxy-draft-step,
 implement-galaxy-tool-step.
 

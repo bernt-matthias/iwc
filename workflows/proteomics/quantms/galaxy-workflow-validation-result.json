@@ -1,6 +1,6 @@
 {
-  "command": "npx --yes --package @galaxy-tool-util/cli@1.15.0 gxwf validate quantms/galaxy-workflow.gxwf.yml --cache-dir /tmp/gxwf-cache --json",
-  "workflow_path": "quantms/galaxy-workflow.gxwf.yml",
+  "command": "npx --yes --package @galaxy-tool-util/cli@1.15.0 gxwf validate workflows/proteomics/quantms/quantms.gxwf.yml --cache-dir /tmp/gxwf-cache --json",
+  "workflow_path": "workflows/proteomics/quantms/quantms.gxwf.yml",
   "status": "pass",
   "not_run_reason": null,
   "validated_at": "2026-11-27T21:48:47Z",
@@ -66,7 +66,7 @@
   "runtime_verification": {
     "status": "pass",
     "run": "planemo 0.75.48 test with a local Galaxy, --singularity pointing at an apptainer sandbox shim",
-    "evidence": ".scratch/planemo/run17.log (\"All 1 test(s) executed passed\"), HTML report .scratch/planemo/out (decoded to out.md)",
+    "evidence": ".scratch/planemo/run17.log (\"All 1 test(s) executed passed\"), HTML report .scratch/planemo/out (decoded to run17-report.md)",
     "result": "invocation state ok, 33/33 jobs ok, 4/4 output assertions pass (final_result h5mu 618,700 B, msstats_in, multiqc_report, idresults 6 idXML elements)",
     "settled_risks": [
       "Authored GalaxyUserTool steps: all six registered and executed (Galaxy auto-registers embedded class GalaxyUserTool from the workflow).",

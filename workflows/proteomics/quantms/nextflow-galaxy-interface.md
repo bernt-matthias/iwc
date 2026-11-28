@@ -1,6 +1,6 @@
 # Interface — bigbio/quantms → Galaxy (DDA LFQ branch)
 
-Source: `quantms/summary-nextflow.json` + `quantms/nextflow-galaxy-reference-data.md`.
+Source: `summary-nextflow.json` + `nextflow-galaxy-reference-data.md`.
 Consumers: nextflow-summary-to-galaxy-data-flow, nextflow-summary-to-galaxy-template, test-plan work.
 
 ## Scope note

@@ -1,7 +1,7 @@
 # Interaction Log — nextflow → Galaxy conversion of `bigbio/quantms`
 
 **Session:** 2026-11-27, 12:53 UTC → 21:47 UTC (≈9 h wall clock, 17 workflow test runs)
-**Working directory:** `/work/berntm/projects/iwc` (IWC repo checkout); deliverable in `quantms/`
+**Working directory:** `/work/berntm/projects/iwc` (IWC repo checkout); deliverable in `workflows/proteomics/quantms/`
 **Source:** [`bigbio/quantms`](https://github.com/bigbio/quantms) @ `1.10.0` (commit `6a721f0`), shallow clone at `.scratch/quantms-src`
 **Skill/harness:** Foundry `pipeline-nextflow-to-galaxy` (13 phases), foundry 0.4.0 as validation oracle
 **Outcome:** workflow green — `planemo test` → *All 1 test(s) executed passed* (33/33 jobs ok, 4/4 output assertions)
@@ -64,14 +64,14 @@ Key scoping calls made here (all ledger-recorded): single workflow, **LFQ (label
   (`06cca574e337`), `iuc/pick_value/0.2.0` (`b19e21af9c52`), `openms_cometadapter/CometAdapter/3.1+galaxy0`
   (`df0c77da6c87`), `openms_psmfeatureextractor/PSMFeatureExtractor/3.1+galaxy0` (`c68cd6e1d3dc`),
   `openms_percolatoradapter/PercolatorAdapter/3.1+galaxy0` (`02796e3ddec1`), `__SORTLIST__` ×2.
-- `draft-extract` promoted the draft to `galaxy-workflow.gxwf.yml` (`class: GalaxyWorkflow`).
+- `draft-extract` promoted the draft to `quantms.gxwf.yml` (`class: GalaxyWorkflow`).
 
 ### Phases 8–11 — test data, test plan, test, static validation (15:58 → 17:05 UTC)
 
 - `test-data-refs.json`: 3 data refs resolved **remote-URL-first with SHA-1** (sdrf, database, and a
   6-element mzML list), all on branch `quantms` of `bigbio/quantms-test-datasets`; `find-test-data` not
   needed (no gaps).
-- `galaxy-test-plan.yml`, then `galaxy-workflow.gxwf-tests.yml` (17 job inputs, 4 output assertions,
+- `galaxy-test-plan.yml`, then `quantms.gxwf-tests.yml` (17 job inputs, 4 output assertions,
   `gxwf validate-tests --workflow` → OK).
 - `galaxy-workflow-validation-result.json`: `gxwf validate` pass, 13/13 tool states ok, 8 residual
   runtime risks recorded.
@@ -112,7 +112,7 @@ Two side findings inside run 16/17 window:
 - Run record closed (`status: complete`, phases 12/13 filled in, 8 notes).
 - Ledger grown to **23 discoveries / 16 decisions**.
 - `galaxy-workflow-validation-result.json` gained a `runtime_verification` block (settled vs open risks).
-- Planemo's stray artefacts (`tool_test_output.json`, `plnmotmptestjob*.json`) moved out of `quantms/`.
+- Planemo's stray artefacts (`tool_test_output.json`, `plnmotmptestjob*.json`) moved out of the workflow directory.
 - This log written.
 
 ---
@@ -145,7 +145,7 @@ Two side findings inside run 16/17 window:
 ## 5. Final state of the deliverable
 
 ```
-quantms/
+workflows/proteomics/quantms/
 ├── foundry-run.yml                     # 13/13 phases done, status: complete
 ├── summary-nextflow.json               # 26 processes
 ├── nextflow-galaxy-reference-data.md
@@ -155,10 +155,10 @@ quantms/
 ├── iwc-exemplar.gxwf.yml
 ├── open-requirements.ledger.yml        # 5 entries, 23 discoveries, 16 decisions
 ├── galaxy-workflow-draft.gxwf.yml      # class: GalaxyWorkflowDraft
-├── galaxy-workflow.gxwf.yml            # 13 steps, 6 embedded UDTs, 974 lines
+├── quantms.gxwf.yml                    # 13 steps, 6 embedded UDTs, 974 lines
 ├── test-data-refs.json                 # 3 refs, SHA-1, remote-first
 ├── galaxy-test-plan.yml
-├── galaxy-workflow.gxwf-tests.yml      # 1 test, 17 inputs, 4 output assertions
+├── quantms.gxwf-tests.yml              # 1 test, 17 inputs, 4 output assertions
 ├── galaxy-workflow-validation-result.json
 ├── interaction-log.md                  # this file
 └── tools/{samplesheet_check,experimental_design,mzml_stats,proteomics_lfq,qpx,pmultiqc}/
@@ -173,19 +173,19 @@ Steps: `samplesheet_check`, `experimental_design`, `decoy_database`, `database_m
 
 ```bash
 # structure + tool states (13/13 ok)
-npx --yes --package @galaxy-tool-util/cli@1.15.0 gxwf validate quantms/galaxy-workflow.gxwf.yml \
+npx --yes --package @galaxy-tool-util/cli@1.15.0 gxwf validate workflows/proteomics/quantms/quantms.gxwf.yml \
     --cache-dir /tmp/gxwf-cache --json
 
 # test file against workflow labels
 npx --yes --package @galaxy-tool-util/cli@1.15.0 gxwf validate-tests \
-    quantms/galaxy-workflow.gxwf-tests.yml --workflow quantms/galaxy-workflow.gxwf.yml
+    workflows/proteomics/quantms/quantms.gxwf-tests.yml --workflow workflows/proteomics/quantms/quantms.gxwf.yml
 
 # authored wrapper schema
 npx --yes --package @galaxy-tool-util/cli@1.15.0 gxwf validate-tool-source \
-    quantms/tools/<step>/galaxy-user-tool.yml
+    workflows/proteomics/quantms/tools/<step>/galaxy-user-tool.yml
 
 # the run that went green
-uvx --from planemo==0.75.48 planemo test quantms/galaxy-workflow.gxwf.yml \
+uvx --from planemo==0.75.48 planemo test workflows/proteomics/quantms/quantms.gxwf.yml \
     --test_output .scratch/planemo/out \
     --singularity --singularity_cmd /cache/pi-home/apptainer/bin/singularity
 ```
@@ -194,8 +194,8 @@ uvx --from planemo==0.75.48 planemo test quantms/galaxy-workflow.gxwf.yml \
 
 | Claim | Evidence |
 |---|---|
-| Phases 1–11 done, with timestamps | `quantms/foundry-run.yml` |
-| Ledger entries/discoveries/decisions | `quantms/open-requirements.ledger.yml` |
+| Phases 1–11 done, with timestamps | `workflows/proteomics/quantms/foundry-run.yml` |
+| Ledger entries/discoveries/decisions | `workflows/proteomics/quantms/open-requirements.ledger.yml` |
 | Every failure class and its fix | `.scratch/planemo/run*.log`, decoded report `.scratch/planemo/run17-report.md`, `open-requirements.ledger.yml` discoveries |
 | 33/33 jobs ok, 4/4 assertions | `.scratch/planemo/run17.log`, `.scratch/planemo/run17-tool_test_output.json` |
 | Sandbox harness + corruption repair | `/cache/pi-home/apptainer/bin/singularity` (v3, manifest+spot_check), `builds.log`, `rebuild3.sh`, `/cache/pi-home/apptainer/custom.conf` |

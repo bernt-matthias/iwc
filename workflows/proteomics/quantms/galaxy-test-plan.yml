@@ -18,7 +18,7 @@ workflow:
   title: quantms label-free quantitative proteomics (LFQ) - bigbio/quantms to Galaxy
   label_source: draft
   notes: >-
-    Labels read from the concrete extracted workflow quantms/galaxy-workflow.gxwf.yml
+    Labels read from the concrete extracted workflow `quantms.gxwf.yml`
     (class GalaxyWorkflow, 17 inputs, 4 outputs, 12 steps), promoted by gxwf
     draft-extract from the validated draft. All job-input and expected-output labels
     below are resolved against that file.
