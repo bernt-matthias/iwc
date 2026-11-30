@@ -20,8 +20,9 @@ help:
 
     Produces the OpenMS experimental design file (`openms_design.tsv`) that
     ProteomicsLFQ and QPX consume. `-t2` emits the design file at
-    `experimental_design.tsv`; the config file `openms.tsv` is generated but not
-    exposed (the v1 LFQ-only workflow does not need the channel metadata).
+    `experimental_design.tsv`; the config file `openms.tsv` is exposed as
+    `sdrf_config.tsv` (upstream publishes it as `<prefix>_sdrf_config.tsv`;
+    the v1 LFQ-only workflow does not consume the channel metadata).
 container: quay.io/biocontainers/sdrf-pipelines:0.0.33--pyhdfd78af_0
 shell_command: |-
   if $(inputs.convert_dotd); then EXT=",.d.gz:.mzML,.d.tar.gz:.mzML,d.tar:.mzML,.d.zip:.mzML,.d:.mzML"; else EXT=",.gz:,.tar.gz:,.tar:,.zip:"; fi
@@ -49,6 +50,11 @@ outputs:
     format: tsv
     from_work_dir: openms_design.tsv
     label: OpenMS experimental design file
+  - name: sdrf_config
+    type: data
+    format: tsv
+    from_work_dir: sdrf_config.tsv
+    label: OpenMS SDRF config file
 requirements:
   - type: resource
     cores_min: 1

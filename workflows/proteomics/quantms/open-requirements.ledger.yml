@@ -331,6 +331,66 @@ discoveries:
     No creator is fabricated: the field carries a name plus (ideally) an ORCID, which only the
     submitting author can supply. README records the omission so it is filled during review.
 
+- id: lfq-when-gate-not-connected
+  raised_by: run-workflow-test
+  evidence: >-
+    The first 3.6+galaxy0 test run executed all 30 jobs green and then failed at the workflow level:
+    the invocation state was 'failed' with {"reason": "when_not_boolean", "workflow_step_id": 27,
+    "details": "Type is: NoneType"}. Fetching the imported workflow via /api/workflows/<id> showed
+    exactly three steps carrying when: $(inputs.when) and only two of them (decoy_database,
+    mzml_stats) also listing 'when' in input_steps; the replacement ProteomicsLFQ wrapper has no when
+    parameter, so the expression resolved to None and the invocation could not be scheduled.
+  impact: >-
+    Removed the gate from the proteomics_lfq step. planemo then reports 'All 1 test(s) executed
+    passed' and the invocation state is 'completed' with every output populated. planemo
+    workflow_lint does not catch this, so 'clean lint + all jobs green + failed invocation' is the
+    signature to look for.
+- id: lfq-comet-fixed-mod-gap
+  raised_by: run-workflow-test vs nf-reference run 34121966406
+  evidence: >-
+    With the FDR gate working the workflow produced 32 PSMs / 22 features / 10 protein groups
+    against the reference run's 55 / 41 / 22. The source takes fixed and variable modifications from
+    the SDRF (comment[modification parameters] carries NT=Carbamidomethyl;TA=C;MT=fixed and
+    NT=Oxidation;MT=Variable;TA=M) and passes them to CometAdapter; the Galaxy step had
+    fixed_modifications: [] while the variable modification was pinned, so every cysteine-containing
+    peptide was searched with the wrong precursor mass.
+  impact: >-
+    Setting fixed_modifications to ['Carbamidomethyl (C)'] lifted the run to 66 PSMs / 45 features /
+    26 protein groups / 44 MSstats rows, i.e. into the reference's q-value regime (2 decoy PSMs in
+    both runs).
+- id: lfq-percolator-fdr-defaults
+  raised_by: nextflow-summary-to-galaxy-data-flow
+  evidence: >-
+    The source PERCOLATOR module passes -subset_max_train, -decoy_pattern, -post_processing_tdc,
+    -score_type pep and -score:fdr only; -trainFDR/-testFDR therefore fall back to the OpenMS CLI
+    defaults 0.05/0.05, while the Galaxy wrapper defaults to 0.01/0.01.
+  impact: >-
+    trainFDR/testFDR are pinned to 0.05 in the psm_rescoring tool_state so the SVM positive-example
+    definition matches the source.
+- id: lfq-qpx-parquet-typing
+  raised_by: run-workflow-test
+  evidence: >-
+    The QPX UDT's parquet_dataset list collection discovered the eight tables correctly but stamped
+    them file_ext=data because the output declared no format. Galaxy 26.1 registers a parquet
+    datatype (galaxy.datatypes.binary:Parquet, with a parquet_to_csv converter), so declaring
+    format: parquet on the collection is enough for the discovered elements to be typed.
+  impact: >-
+    After re-embedding the UDT the planemo run reports file_ext=parquet for all eight elements
+    (openms.{dataset,feature,ontology,pg,provenance,psm,run,sample}.parquet), which makes the tests'
+    ftype assertions literal.
+- id: lfq-quantitative-parity
+  raised_by: run-workflow-test vs nf-reference run 34121966406
+  evidence: >-
+    End-to-end comparison against the Nextflow reference run (bigbio/quantms CI run 34121966406,
+    same BSA fixtures, run_fdr_cutoff 0.1, psm/protein FDR 1.0): psm 55 (53T/2D) vs 66 (64T/2D),
+    feature 41 vs 45, protein groups 22 vs 26, msstats rows 40 vs 44, h5mu 103,632 vs 105,144 bytes.
+    Decoy counts and archive size agree, so the identification regime matches; the remaining delta is
+    the extra PSMFeatureExtractor feature block this workflow runs before Percolator (the 2026 source
+    feeds CometAdapter features directly) and a single search engine (comet) versus comet+sage.
+  impact: >-
+    The quantified PSM-FDR gap that motivated the 3.6+galaxy0 bump is closed: the earlier 3.1 chain
+    produced 2,199 PSMs / 1,723 features / 1,879 protein groups (no -score:fdr available), the 3.6
+    chain lands within ~20% of the source pipeline at the same 0.1 q-value cutoff.
 decisions:
 - id: protein-database-required-fasta-input
   decided_by: nextflow-summary-to-galaxy-reference-data
@@ -530,3 +590,143 @@ decisions:
     check-workflow.py), and run21 re-verified the whole workflow afterwards.
   evidence:
   - step-label-is-the-step-id
+
+- id: version-bump-openms-tools-to-3.6
+  decided_by: pipeline-nextflow-to-galaxy (phase 12/13)
+  decision: >-
+    Bump all five OpenMS tool steps to the galaxyp 3.6+galaxy0 revisions and replace the authored
+    proteomics_lfq UDT with the published ProteomicsLFQ/3.6+galaxy0 wrapper. Revision map:
+    DecoyDatabase 17:3e0fdec1b948, CometAdapter 10:cd045b45b80a, PSMFeatureExtractor
+    12:28828e8d9045, PercolatorAdapter 10:ebeb62fdfb30, ProteomicsLFQ 0:88dc3dbdcaed.
+  rationale: >-
+    The 3.1 PercolatorAdapter exposes no -score:fdr, so the run_fdr_cutoff input was a no-op and the
+    test produced ~2200 PSMs instead of the ~55 the upstream pipeline reports at 0.1 FDR. The 3.6
+    wrapper exposes score.fdr (default 1.0, score_type default q-value), which replicates upstream
+    -post_processing_tdc -score_type pep -score:fdr $params.run_fdr_cutoff.
+  evidence:
+  - perc3.1-no-score-fdr
+  - shed-3.6-revisions-published
+- id: proteomicslfq-udt-replaced-by-shed-wrapper
+  decided_by: "user (explicit preference: bump ToolShed wrappers over authoring new UDTs)"
+  decision: >-
+    Drop the authored ProteomicsLFQ GalaxyUserTool from the workflow and use galaxyp ProteomicsLFQ
+    3.6+galaxy0 with a fully-specified tool_state. The UDT source stays in tools/proteomics_lfq/
+    (not embedded, no longer referenced by the workflow).
+  rationale: >-
+    A real wrapper carries the OpenMS command wiring (ctd/ini, staging, OPTIONAL_OUTPUTS gating,
+    output naming) that a hand-written UDT would have to re-implement and maintain; the published
+    wrapper is drop-in compatible for the inputs we consume.
+  evidence:
+  - proteomicslfq-3.6-interface-mapped
+- id: full-tool-state-from-wrapper-xml-defaults
+  decided_by: check-workflow.py + gxwf validate
+  decision: >-
+    Generate tool_state for ProteomicsLFQ by walking the wrapper XML (parameter/@value,
+    option/@selected, conditional cases) so every declared input is present, then override only the
+    keys the source pipeline actually changes (Seeding algorithm biosaur2, Seeding intThreshold 1000,
+    adv_opts protein_inference aggregation, protein_quantification unique_peptides,
+    feature_with_id_min_score 0.1, alignment_order star, mass_recalibration false, targeted_only
+    true, FDR_type PSM, picked_proteinFDR true, OPTIONAL_OUTPUTS [out_cxml_FLAG, out_msstats_FLAG])
+    and drop the keys that are connected instead (design, fasta, psmFDR, proteinFDR,
+    quantification_method, in_cond.in, ids_cond.ids, PeptideQuantification.quantify_decoys).
+  rationale: >-
+    A partially specified tool_state leaves conditional branches unset, which the strict gxwf
+    validator rejects; deriving the defaults first keeps every conditional case consistent and makes
+    the non-default values visible in review.
+  evidence:
+  - lfq-tool-state-defaults-walk
+- id: qpx-parquet-and-sdrf-outputs
+  decided_by: "user (explicit preference: add qpx parquet + sdrf outputs)"
+  decision: >-
+    Publish qpx_parquet (the eight QPX tables as a list collection), validated_sdrf, sdrf_config and
+    openms_design as workflow outputs alongside final_result, msstats_in, multiqc_report and
+    idresults, matching the source's published tree.
+  rationale: >-
+    The source publishes qpx/ and sdrf/ next to the quantification tables; consumers (and IWC review)
+    expect the QPX parquet set and the experimental-design/SDRF artifacts to be addressable.
+  evidence:
+  - upstream-published-tree-sdrf-qpx
+- id: run-fdr-cutoff-input
+  decided_by: nextflow.config params.run_fdr_cutoff
+  decision: >-
+    Add workflow input run_fdr_cutoff (float, default 0.1, position 535) connected to Percolator
+    score.fdr; the test sets 0.1.
+  rationale: >-
+    Upstream applies -score:fdr at PSM level before PSMFeatureExtractor; the corresponding switch on
+    the 3.6 wrapper is PercolatorAdapter adv_opts score.fdr, default 1.0 (no cutoff).
+  evidence:
+  - lfq-test-fdr-profile
+- id: shed-rate-limit-429-backoff
+  decided_by: run-workflow-test
+  decision: >-
+    The ToolShed answers with 429/403 under planemo's bursty version probes; retry probes with a
+    cache-key aware fill script that sleeps 75 s between calls, and accept that planemo workflow_lint
+    may need repeated attempts before all 'most recent version' probes succeed.
+  rationale: >-
+    The probes are informational for lint; the gxwf validate and check-workflow.py passes do not hit
+    the shed at all thanks to the /tmp/gxwf-cache. planemo test itself retries installs.
+  evidence:
+  - toolshed-429-during-lint
+- id: when-input-not-connected-blocks-invocation
+  decided_by: run-workflow-test
+  decision: >-
+    Drop the inert 'when: $(inputs.when)' gate from the proteomics_lfq step. Gates stay only on the
+    steps that also connect a when input (decoy_database, mzml_stats).
+  rationale: >-
+    On the 3.6+galaxy0 run Galaxy rejected the whole invocation with
+    {"reason": "when_not_boolean", "workflow_step_id": 27, "details": "Type is: NoneType"} because
+    the step's when expression referenced inputs.when while no such input was bound (the replacement
+    galaxyp ProteomicsLFQ wrapper has no when parameter, unlike the retired authored UDT). All 30
+    jobs otherwise ran green. LFQ runs unconditionally in the source LFQ branch, so removing the
+    gate is also the faithful translation.
+  evidence:
+  - lfq-when-gate-not-connected
+- id: comet-fixed-modifications-from-sdrf
+  decided_by: sdrf comment[modification parameters] MT=fixed
+  decision: >-
+    Set CometAdapter fixed_modifications to ['Carbamidomethyl (C)'] in the step tool_state (variable
+    modifications stay ['Oxidation (M)']).
+  rationale: >-
+    quantms takes fixed modifications from the SDRF row metadata (NT=Carbamidomethyl;TA=C;MT=fixed
+    for the BSA CI dataset) and passes them to CometAdapter; the workflow had an empty
+    fixed-modification list, which cost ~40% of the identifications (32 vs 55 PSMs at q<=0.1). The
+    workflow interface has no fixed-modification input, mirroring the likewise hardcoded variable
+    modification, so the value is pinned in the tool_state and documented in the step doc.
+  evidence:
+  - lfq-comet-fixed-mod-gap
+- id: percolator-train-test-fdr-wrapper-default
+  decided_by: OpenMS CLI default vs Galaxy wrapper default
+  decision: >-
+    Set PercolatorAdapter adv_opts trainFDR/testFDR to 0.05 in the step tool_state.
+  rationale: >-
+    The source pipeline passes neither -trainFDR nor -testFDR, so OpenMS CLI defaults (0.05/0.05)
+    apply; the Galaxy wrapper defaults to 0.01/0.01, a stricter positive-example definition for the
+    SVM. Pinning 0.05 reproduces the source behaviour.
+  evidence:
+  - lfq-percolator-fdr-defaults
+- id: qpx-parquet-typed-collection
+  decided_by: galaxy parquet datatype availability
+  decision: >-
+    Declare format: parquet on the qpx parquet_dataset collection output so the eight tables are
+    typed 'parquet' instead of generic 'data'.
+  rationale: >-
+    Galaxy ships a parquet datatype (galaxy.datatypes.binary:Parquet with a parquet_to_csv
+    converter), so the published QPX table set can carry a real type and the tests' ftype assertions
+    become literal; verified in a planemo run where all 8 elements report file_ext=parquet.
+  evidence:
+  - lfq-qpx-parquet-typing
+- id: fdr-gap-closed-against-upstream
+  decided_by: run-workflow-test vs nf-reference run 34121966406
+  decision: >-
+    Accept the 3.6+galaxy0 chain as quantitatively equivalent to the source run; keep the
+    PSMFeatureExtractor step rather than deleting it to mirror the 2026 source topology exactly.
+  rationale: >-
+    With the run_fdr_cutoff gate in place the workflow yields 66 PSMs (64 target / 2 decoy), 45
+    features, 26 protein groups, 44 MSstats rows and a 105,144-byte h5mu; the reference Nextflow run
+    publishes 55 PSMs (53/2), 41 features, 22 protein groups, 40 rows and a 103,632-byte h5mu. Decoy
+    counts and archive size match, so the run is in the same q-value regime; the residual ~20% more
+    targets is attributable to the extra PSMFeatureExtractor feature block feeding Percolator (the
+    2026 source feeds raw CometAdapter features straight into Percolator) and to Comet alone versus
+    comet+sage upstream.
+  evidence:
+  - lfq-quantitative-parity

@@ -75,6 +75,7 @@
     quantification_method: feature_intensity
     instrument: high_res
     best_per_spectrum_only: true
+    run_fdr_cutoff: 0.1
     psm_level_fdr_cutoff: 1.0
     protein_level_fdr_cutoff: 1.0
     min_peptide_length: 6
@@ -85,15 +86,41 @@
   outputs:
     final_result:
       class: File
-      # No upstream size is known (the source nf-test ships no .snap); the BSA CI
-      # dataset yields a ~600 kB HDF5 MuData container, so assert only that a
-      # coherent, non-empty container was written.
+      # PercolatorAdapter -score:fdr 0.1 filters the rescored PSMs before
+      # quantification. The reference CI artifact (unfiltered run of the same
+      # data) is ~104 kB, so assert a coherent, non-empty MuData container.
       asserts:
       - that: has_size
-        min: 200k
+        min: 50k
+    qpx_parquet:
+      class: Collection
+      collection_type: list
+      element_count: 8
+      element_tests:
+        openms.dataset.parquet:
+          ftype: parquet
+        openms.psm.parquet:
+          ftype: parquet
+    validated_sdrf:
+      class: File
+      asserts:
+      - that: has_text
+        text: comment[data file]
+    sdrf_config:
+      class: File
+      asserts:
+      - that: has_size
+        min: 1k
+    openms_design:
+      class: File
+      asserts:
+      - that: has_text
+        text: Spectra_Filepath
     msstats_in:
       class: File
       asserts:
+      - that: has_size
+        min: 3k
       - that: has_text
         text: ProteinName
       - that: has_text

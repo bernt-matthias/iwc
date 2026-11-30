@@ -268,3 +268,171 @@ uvx --from pyyaml python workflows/proteomics/quantms/scripts/check-workflow.py 
 | `No value found` warnings are key-presence, not value | Galaxy dev tree `lib/galaxy/tools/parameters/__init__.py` (`visit_input_values`: `if input.name not in input_values`) |
 | Post-fix import hygiene | `scripts/check-workflow.py` output (0 problems, 6 informational overrides) |
 | Why a labelled step is addressed by its label | gxformat2 `normalized/_conversion.py` (`step_id = raw_label or str(step.id)`) |
+
+
+---
+
+## 8. OpenMS 3.6+galaxy0 bump, ProteomicsLFQ wrapper swap, qpx/sdrf outputs (phase 12/13 follow-up)
+
+### What changed and why
+
+The previous pass (run21) was green but left a fidelity gap: the FDR-filtered
+numbers did not match the upstream Nextflow run on the same BSA CI dataset.
+Upstream reports ~55 PSMs, ~41 features, ~22 protein groups at 0.1 FDR; our
+run21 (PercolatorAdapter 3.1+galaxy0) reported 2,199 PSMs / 1,723 features /
+1,879 protein groups. Root cause: the 3.1 wrapper exposes no `-score:fdr`
+switch, so `run_fdr_cutoff` was a silent no-op and Percolator q-values were
+never filtered.
+
+Decisions (user-directed), all recorded in `open-requirements.ledger.yml`:
+
+1. **Bump all five OpenMS tool steps to galaxyp 3.6+galaxy0** and pin
+   revisions: DecoyDatabase `17:3e0fdec1b948`, CometAdapter `10:cd045b45b80a`,
+   PSMFeatureExtractor `12:28828e8d9045`, PercolatorAdapter `10:ebeb62fdfb30`,
+   ProteomicsLFQ `0:88dc3dbdcaed`.
+2. **Replace the authored ProteomicsLFQ UDT with the published wrapper** — a
+   real wrapper carries the OpenMS command wiring (ctd/ini, staging,
+   OPTIONAL_OUTPUTS gating, output naming). The UDT source stays in
+   `tools/proteomics_lfq/` but is no longer embedded or referenced.
+3. **Add qpx parquet + sdrf outputs** to mirror the upstream published tree:
+   `qpx_parquet` (list collection of 8 parquet tables), `validated_sdrf`,
+   `sdrf_config`, `openms_design`. The qpx UDT gained `parquet_dataset`
+   (`discover_via: pattern`, `directory: qpx_output`, `pattern: __name__`);
+   experimental_design gained `sdrf_config` (mv `openms.tsv sdrf_config.tsv`,
+   matching upstream `<prefix>_sdrf_config.tsv`).
+
+### New 3.6 wrapper interfaces (mapped from the published XMLs)
+
+- **CometAdapter**: drop-in compatible with the previous 3.1 state.
+- **ProteomicsLFQ**: conditional `in_cond|in` / `ids_cond|ids` (both
+  `_select: no` = joint multi-run), `-Seeding:algorithm` default is `multiplex`
+  and **must be overridden to `biosaur2`** (upstream `lfq_seeding_algorithm`);
+  `-Seeding:intThreshold` default 10000.0 → we set 1000
+  (`lfq_intensity_threshold`); `OPTIONAL_OUTPUTS` gates out_cxml and out_msstats
+  (both needed downstream); defaults already matching the targeted_only=true
+  path (feature_without_id_min_score 0.0, local_rt.enabled true, PipEcho
+  defaults) are left untouched.
+- **PercolatorAdapter**: `score.fdr` default 1.0, `score_type` default q-value.
+  Workflow now connects `score|fdr` ← `run_fdr_cutoff` and sets
+  `score_type: pep` = upstream `-score:fdr $params.run_fdr_cutoff`
+  `-post_processing_tdc`.
+- **PSMFeatureExtractor**: `input_kind` conditional (file vs parquet bundle);
+  we use `input_kind: file`.
+- **DecoyDatabase**: gained `NeighborSearch` section
+  (in_relevant_proteins null, missed_cleavages 0, mz_bin_size 0.05,
+  pc_mass_tolerance 0.01 Da, min_peptide_length 5, min_shared_ion_fraction
+  0.25) and `adv_opts.shuffle_decoy_ratio: 1`.
+
+### tool_state completeness (the "22 missing keys" work)
+
+`check-workflow.py` flagged 22 tool_state keys the importer would warn about.
+Fix policy: **generate the full tool_state from the wrapper XML defaults**
+(param/@value, option/@selected, conditional cases), then (a) override only the
+keys the source pipeline actually changes, (b) drop the keys that are connected
+instead of stored. ProteomicsLFQ tool_state is now ~70 keys generated this way
+(in_cond/ids_cond conditionals, Seeding incl. the 23-param Biosaur2 section,
+Centroiding, PeptideQuantification, Alignment (model sub-sections), Linking,
+ProteinQuantification, PipEcho, adv_opts, OPTIONAL_OUTPUTS). Remaining
+informational deviations from wrapper defaults (8, all deliberate,
+source-derived): Comet isotope_error 0/1 & fixed_modifications [] &
+unmatched_action warn; out_type idXML x2; score_type pep; Seeding biosaur2;
+OPTIONAL_OUTPUTS flags.
+
+### Verification status (this session)
+
+- `scripts/check-workflow.py`: **0 problems** (0 missing keys, 0 unknown keys,
+  0 rejected values, 0 dangling connections, 0 layout problems).
+- `gxwf validate`: **13/13 tool_state OK, 0 skipped** (cache-complete).
+- `planemo workflow_lint --iwc`: checks pass; ToolShed "most recent version"
+  probes intermittently 429 (rate limit) — lint's own checks unaffected.
+- `planemo test`: launched three times; first attempt failed inside Galaxy's
+  shed installer due to a ToolShed 429 burst. See `.scratch/planemo/vup.log`
+  and successive runs (`vup2`, `vup3`) for the outcome.
+
+## 9. Planemo verification against a local Galaxy 26.1 (external engine)
+
+### Why the engine changed
+
+The shed-install phase of a plain `planemo test` kept dying on ToolShed rate
+limits, so the six pinned revisions were installed once into a long-running
+local Galaxy (galaxyp OpenMS 3.6+galaxy0 x5 plus `iuc/pick_value/0.2.0`) with a
+paced bioblend installer, and planemo was pointed at it with
+`--engine external_galaxy ... --no_shed_install` (otherwise planemo re-runs its
+own shed install phase and hangs).
+
+Two Galaxy-side facts worth recording: the booted instance needs
+`User is not allowed to run unprivileged tools` cleared (a real user with the
+`user_tool_execute` role, not just the admin key) before the embedded
+`class: GalaxyUserTool` steps can be imported, and apptainer's cache/tmp must be
+relocated to `/cache` because `/tmp` and `/var/tmp` are 16 MB tmpfs.
+
+### Failure 1: `when_not_boolean` (jobs green, invocation failed)
+
+The first 3.6+galaxy0 run executed all 30 jobs successfully and then the
+*invocation* failed:
+
+```
+{"reason": "when_not_boolean", "workflow_step_id": 27, "details": "Type is: NoneType"}
+```
+
+Step 27 was `ProteomicsLFQ`, which still carried `when: $(inputs.when)` from the
+days when the step was the authored UDT — but the published galaxyp wrapper has
+no `when` parameter and nothing was bound to `inputs.when`, so the expression
+evaluated to `None`. The other two `when: $(inputs.when)` steps
+(`decoy_database`, `mzml_stats`) do bind a `when` input, which is why the two
+looked identical in YAML but only one failed. `planemo workflow_lint` and
+`gxwf validate` both accept the unbound expression; only Galaxy's scheduler
+rejects it. Fixed by dropping the gate from the LFQ step (LFQ is unconditional
+in the source LFQ branch anyway).
+
+### Failure 2: the FDR numbers were still too low (32 PSMs vs 55)
+
+With the gate fixed the run completed green but produced 32 PSMs / 22 features /
+10 protein groups against the reference run's 55 / 41 / 22. The cause was not
+Percolator but Comet: quantms takes the modification set from the SDRF
+(`comment[modification parameters]` = `NT=Carbamidomethyl;TA=C;MT=fixed` and
+`NT=Oxidation;MT=Variable;TA=M`) and passes it to CometAdapter, while the Galaxy
+step had `fixed_modifications: []`. Every cysteine-containing peptide was
+therefore searched with the wrong precursor mass. Setting
+`fixed_modifications: ['Carbamidomethyl (C)']` moved the run to 66 PSMs / 45
+features / 26 protein groups / 44 MSstats rows.
+
+One secondary fidelity fix in the same pass: PercolatorAdapter's Galaxy wrapper
+defaults `trainFDR`/`testFDR` to 0.01, while the source passes neither flag and
+therefore runs with OpenMS' 0.05 defaults; both are now pinned to 0.05.
+
+### Final state
+
+| artefact | Nextflow reference | this workflow |
+| --- | --- | --- |
+| PSMs at 0.1 q-value | 55 (53 T / 2 D) | 66 (64 T / 2 D) |
+| features | 41 | 45 |
+| protein groups | 22 | 26 |
+| MSstats rows | 40 | 44 |
+| h5mu size | 103,632 B | 105,144 B |
+
+Decoy counts are identical and the archive size differs by 1.5%, so the run sits
+in the reference's q-value regime. The remaining delta is structural: this
+workflow keeps a `PSMFeatureExtractor` step (the 2026 source feeds CometAdapter's
+own features straight to Percolator) and runs one search engine (Comet) where the
+source test profile runs `comet,sage`. Both were kept deliberately: the extra
+feature block is what the Galaxy OpenMS wrappers are designed around, and adding
+Sage would add a second engine whose Galaxy wrapper is not part of this port's
+scope.
+
+Also in this pass: Galaxy 26.1 registers a real `parquet` datatype, so the QPX
+UDT collection now declares `format: parquet` and all eight tables
+(`openms.{dataset,feature,ontology,pg,provenance,psm,run,sample}.parquet`) come
+out typed instead of generic `data`; the tests' `ftype: parquet` assertions are
+now literally true. The `final_result` assertion was tightened to `min: 50k` and
+`msstats_in` gained a `min: 3k` size check.
+
+### Verification status (final)
+
+- `scripts/check-workflow.py`: **0 problems** (5 informational non-default
+  selects, all source-derived).
+- `gxwf validate`: **13/13 tool_state OK, 0 skipped**.
+- `planemo workflow_lint --iwc`: no problems except the optional `creator` field.
+- `planemo test` (external engine, `.scratch/planemo/vup7.log`): **All 1 test(s)
+  executed passed** — 30 steps expand to 33 jobs, 32 ok, `decoy_database`
+  skipped by its gate, every output assertion green.

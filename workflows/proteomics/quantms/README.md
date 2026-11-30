@@ -7,6 +7,11 @@ Nextflow pipeline for quantitative mass-spectrometry-based proteomics. This work
 SDRF validation → experimental design → per-sample Comet database search → PSM feature extraction →
 Percolator rescoring → ProteomicsLFQ quantification → QPX dataset → MultiQC report.
 
+The FDR pipeline follows the source pipeline's defaults: Percolator scores PSMs with
+`-score_type pep` and applies `-score:fdr` at the experiment level (`run_fdr_cutoff`, default
+0.1), ProteomicsLFQ quantifies with Seeding=biosaur2 and `targeted_only=true`, and the QPX
+step publishes both the h5mu and the parquet bundle, like upstream.
+
 The isobaric (TMT/iTRAQ) branch, the MSGF+/Sage search engines and the OpenMS `MS2Rescore` feature
 path are deliberately **out of scope** for this workflow (see `open-requirements.ledger.yml`).
 
@@ -29,7 +34,8 @@ path are deliberately **out of scope** for this workflow (see `open-requirements
 | `quantification_method` | `feature_intensity` (also emits the MSstats input table) or `spectral_counting` |
 | `instrument` | Comet instrument class, `high_res` or `low_res` |
 | `best_per_spectrum_only` | Keep only the best-scoring PSM per spectrum after FDR filtering |
-| `psm_level_fdr_cutoff`, `protein_level_fdr_cutoff` | Experiment-wide FDR cutoffs |
+| `psm_level_fdr_cutoff`, `protein_level_fdr_cutoff` | Experiment-wide FDR cutoffs applied inside the quantification step |
+| `run_fdr_cutoff` | Percolator PSM-level FDR cutoff (`-score:fdr`, default 0.1), applied before feature extraction |
 | `min_peptide_length`, `max_peptide_length` | Peptide length window for the search |
 | `quantify_decoys` | Also quantify decoy peptides |
 | `mzml_features` | Compute per-file MS1 statistics for the report |
@@ -54,6 +60,7 @@ the source pipeline.
 02 - Per-sample identification (map over mzML)
 
 - **Comet database search** (`comet_search`): CometAdapter search of every mzML against the database
+  with the modifications the SDRF declares (carbamidomethyl (C) fixed, oxidation (M) variable)
 - **Compute PSM features** (`psm_features`): PSMFeatureExtractor with PeptideIndexer, computes the
   search-engine-specific features Percolator needs
 - **Percolator PSM rescoring** (`psm_rescoring`): PercolatorAdapter (target-decoy FDR, `-score_type pep`)
@@ -75,7 +82,10 @@ the source pipeline.
 ## Outputs
 
 - `final_result`: QPX dataset (h5mu), the published quantification artifact
+- `qpx_parquet`: list collection of the QPX parquet tables (openms.psm, openms.dataset, ...)
 - `msstats_in`: MSstats input table (CSV), for downstream statistical analysis
+- `validated_sdrf` / `sdrf_config` / `openms_design`: SDRF artefacts (validated samplesheet,
+  configuration table, OpenMS design table)
 - `multiqc_report`: MultiQC HTML report
 - `idresults`: the rescored idXML collection (checkpoint, promoted for testing)
 
@@ -83,9 +93,13 @@ the source pipeline.
 
 Six steps are not available on the Tool Shed and are embedded in the workflow as Galaxy
 user-defined tools (full definitions under `tools/<step>/galaxy-user-tool.yml`): `samplesheet_check`
-and `mzml_stats` (quantms-utils), `experimental_design` (sdrf-pipelines), `proteomics_lfq`
-(OpenMS third-party build), `qpx` and `pmultiqc`. The remaining steps use pinned Tool Shed
-revisions (galaxyp OpenMS 3.1 wrappers and iuc collection utilities).
+and `mzml_stats` (quantms-utils), `experimental_design` (sdrf-pipelines), `qpx` (bigbio QPX),
+and `pmultiqc`. The remaining steps use pinned Tool Shed revisions: the galaxyp **OpenMS 3.6+galaxy0**
+wrappers (DecoyDatabase `17:3e0fdec1b948`, CometAdapter `10:cd045b45b80a`, PSMFeatureExtractor
+`12:28828e8d9045`, PercolatorAdapter `10:ebeb62fdfb30`, ProteomicsLFQ `0:88dc3dbdcaed`), the iuc
+`pick_value` utility (`0.2.0`), and the collection sort utility `__SORTLIST__` (`1.0.0`). The
+ProteomicsLFQ step replaced an earlier authored user-defined tool once the published wrapper
+reached the Tool Shed.
 
 ## Testing
 
@@ -94,7 +108,28 @@ planemo test quantms.gxwf.yml --singularity
 ```
 
 The test profile is derived from the source pipeline's `conf/tests/test_lfq.config` and runs the
-BSA/SoCe detergent CI dataset (6 mzML runs). Static checks that do not need a Galaxy instance:
+BSA/SoCe detergent CI dataset (6 mzML runs). It was verified end-to-end against a local Galaxy
+26.1 (`--engine external_galaxy`, singularity enabled) with the six pinned Tool Shed revisions
+installed: the 30 workflow steps expand to 33 jobs (32 ok, `decoy_database` skipped by its gate)
+and every output assertion passes.
+
+The quantified result is in the same regime as the Nextflow reference run (bigbio/quantms CI run
+34121966406, same fixtures, `run_fdr_cutoff` 0.1, PSM/protein FDR 1.0):
+
+| artefact | Nextflow reference | this workflow |
+| --- | --- | --- |
+| PSMs at 0.1 q-value | 55 (53 target / 2 decoy) | 66 (64 / 2) |
+| features | 41 | 45 |
+| protein groups | 22 | 26 |
+| MSstats rows | 40 | 44 |
+| h5mu size | 103,632 B | 105,144 B |
+
+The decoy counts and the archive size agree; the remaining delta comes from the extra
+PSMFeatureExtractor feature block this workflow runs before Percolator (the 2026 source feeds
+CometAdapter features straight into Percolator) and from running a single search engine (Comet)
+where the source test profile runs `comet,sage`.
+
+Static checks that do not need a Galaxy instance:
 
 ```bash
 # downloads and caches the tool schemas that check-workflow.py reads

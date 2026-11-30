@@ -13,7 +13,6 @@ STEPS = {
     "samplesheet_check": "samplesheet_check",
     "experimental_design": "experimental_design",
     "mzml_stats": "mzml_stats",
-    "proteomics_lfq": "proteomics_lfq",
     "qpx": "qpx",
     "pmultiqc": "pmultiqc",
 }

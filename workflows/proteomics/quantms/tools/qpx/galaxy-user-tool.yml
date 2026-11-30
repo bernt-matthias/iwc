@@ -18,8 +18,11 @@ help:
        MuData with `qpx.mudata.build_mudata`, and writes `<prefix>.h5mu` — the
        published quantification artifact (`final_result` workflow output).
 
-    The output prefix defaults to `openms` when no project accession is given, as in
-    the source pipeline.
+    The normalized parquet tables in `qpx_output/` (psm, feature, pg, sample, run,
+    ontology, provenance, dataset) are exposed as the `parquet_dataset` list
+    collection, mirroring the `qpx/` directory the pipeline publishes. The output
+    prefix defaults to `openms` when no project accession is given, as in the source
+    pipeline.
 container: ghcr.io/bigbio/qpx:1.1.2
 shell_command: |-
   PREFIX=$(inputs.project_accession ? inputs.project_accession : "openms")
@@ -68,6 +71,15 @@ outputs:
     format: h5mu
     from_work_dir: '*.h5mu'
     label: MuData quantification dataset (h5mu)
+  - name: parquet_dataset
+    type: collection
+    collection_type: list
+    format: parquet
+    discover_datasets:
+      - discover_via: pattern
+        pattern: __name__
+        directory: qpx_output
+    label: QPX parquet tables (list)
 requirements:
   - type: resource
     cores_min: 1
