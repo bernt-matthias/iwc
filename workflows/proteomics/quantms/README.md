@@ -17,7 +17,7 @@ path are deliberately **out of scope** for this workflow (see `open-requirements
 
 ## Inputs dataset
 
-- `sdrf`: SDRF (Sample and Data Relationship Format) samplesheet, tab-separated, describing the
+- `sdrf`: SDRF (Sample and Data Relationship Format) samplesheet (`sdrf.tsv`), describing the
   experiment, the raw files and the sample metadata
 - `mzml`: collection (list) of peak-picked mzML files, one element per run. Element identifiers
   must match the `comment[data file]` column of the SDRF up to the file extension
@@ -49,7 +49,7 @@ the source pipeline.
 01 - SDRF validation, design, decoy database
 
 - **Check SDRF samplesheet** (`samplesheet_check`): validate the SDRF (required columns, one row
-  per MS run) and pass it through unchanged
+  per MS run) against the `ms-proteomics` template and publish the check report
 - **Generate experimental design** (`experimental_design`): convert the SDRF into the OpenMS
   experimental design plus the OpenMS parameter files
 - **Build decoy protein database** (`decoy_database`): append reversed decoys to the target FASTA,
@@ -72,34 +72,41 @@ the source pipeline.
   identification order matches the spectra order
 - **ProteomicsLFQ label-free quantification** (`proteomics_lfq`): second-pass search, feature
   detection, alignment, linking, protein inference and quantification in one reduce step
-- **Build QPX dataset** (`qpx`): build the QPX (h5mu) quantification dataset
+- **Build QPX dataset** (`qpx`): build the QPX dataset from the consensusXML (h5mu plus the
+  parquet table set)
 
 04 - Reporting
 
 - **mzML statistics** (`mzml_stats`): per-file MS1 statistics (quantms-utils), gated by `mzml_features`
-- **pmultiqc quality-control report** (`pmultiqc`): MultiQC report over the quantification results
+- **pmultiqc quality-control report** (`pmultiqc`): MultiQC report over the quantification results,
+  driven by its `quantms` plugin (ProteomicsLFQ mzTab + OpenMS design + per-file mzML statistics)
 
 ## Outputs
 
 - `final_result`: QPX dataset (h5mu), the published quantification artifact
-- `qpx_parquet`: list collection of the QPX parquet tables (openms.psm, openms.dataset, ...)
+- `qpx_parquet`: list collection of the QPX parquet tables (`qpx.psm`, `qpx.dataset`, `qpx.feature`,
+  `qpx.pg`, `qpx.run`, `qpx.sample`, `qpx.ontology`, `qpx.provenance`)
 - `msstats_in`: MSstats input table (CSV), for downstream statistical analysis
-- `validated_sdrf` / `sdrf_config` / `openms_design`: SDRF artefacts (validated samplesheet,
-  configuration table, OpenMS design table)
+- `sdrf_validation_report` / `sdrf_config` / `openms_design`: SDRF artefacts (samplesheet check
+  report, OpenMS configuration table, OpenMS design table)
 - `multiqc_report`: MultiQC HTML report
 - `idresults`: the rescored idXML collection (checkpoint, promoted for testing)
 
 ## Tool sources
 
-Six steps are not available on the Tool Shed and are embedded in the workflow as Galaxy
-user-defined tools (full definitions under `tools/<step>/galaxy-user-tool.yml`): `samplesheet_check`
-and `mzml_stats` (quantms-utils), `experimental_design` (sdrf-pipelines), `qpx` (bigbio QPX),
-and `pmultiqc`. The remaining steps use pinned Tool Shed revisions: the galaxyp **OpenMS 3.6+galaxy0**
-wrappers (DecoyDatabase `17:3e0fdec1b948`, CometAdapter `10:cd045b45b80a`, PSMFeatureExtractor
-`12:28828e8d9045`, PercolatorAdapter `10:ebeb62fdfb30`, ProteomicsLFQ `0:88dc3dbdcaed`), the iuc
-`pick_value` utility (`0.2.0`), and the collection sort utility `__SORTLIST__` (`1.0.0`). The
-ProteomicsLFQ step replaced an earlier authored user-defined tool once the published wrapper
-reached the Tool Shed.
+Every step comes from a Tool Shed repository pinned to an explicit changeset revision; the workflow
+embeds no user-defined tools. The galaxyp **OpenMS 3.6+galaxy0** wrappers do the mass-spectrometry
+work (DecoyDatabase `17:3e0fdec1b948`, CometAdapter `10:cd045b45b80a`, PSMFeatureExtractor
+`12:28828e8d9045`, PercolatorAdapter `10:ebeb62fdfb30`, ProteomicsLFQ `0:88dc3dbdcaed`), the
+quantms-utils / sdrf-pipelines / QPX / pmultiqc steps the same owner's published wrappers
+(quantmsutils_checksamplesheet `3a9e85677195`, sdrfpipelines_convert_openms `3cb2aea55859`,
+quantmsutils_mzmlstats `d250f3160155`, qpx_convert_openms_consensus `eb807589b9e1`, pmultiqc
+`e984dbc15307`), plus the iuc `pick_value` utility (`1:b19e21af9c52`) and the core `__SORTLIST__`
+collection-sort utility (`1.0.0`).
+
+Because the SDRF-consuming wrappers declare the `sdrf.tsv` format, the workflow needs a Galaxy that
+registers that datatype (`galaxyproject/galaxy` `release_26.1` or newer); the `sdrf` input is
+uploaded with that filetype.
 
 ## Testing
 
@@ -109,7 +116,7 @@ planemo test quantms.gxwf.yml --singularity
 
 The test profile is derived from the source pipeline's `conf/tests/test_lfq.config` and runs the
 BSA/SoCe detergent CI dataset (6 mzML runs). It was verified end-to-end against a local Galaxy
-26.1 (`--engine external_galaxy`, singularity enabled) with the six pinned Tool Shed revisions
+26.1 (`--engine external_galaxy`, singularity enabled) with the eleven pinned Tool Shed revisions
 installed: the 30 workflow steps expand to 33 jobs (32 ok, `decoy_database` skipped by its gate)
 and every output assertion passes.
 
@@ -119,15 +126,22 @@ The quantified result is in the same regime as the Nextflow reference run (bigbi
 | artefact | Nextflow reference | this workflow |
 | --- | --- | --- |
 | PSMs at 0.1 q-value | 55 (53 target / 2 decoy) | 66 (64 / 2) |
+| peptides | – | 37 |
 | features | 41 | 45 |
 | protein groups | 22 | 26 |
 | MSstats rows | 40 | 44 |
-| h5mu size | 103,632 B | 105,144 B |
+| QPX parquet tables | 8 | 8 |
+| `psm` parquet size | 21,021 B | 26,059 B |
+| h5mu size | 103,632 B | 137,536 B |
+| MultiQC report size | 2,580,913 B | 2,587,025 B |
 
-The decoy counts and the archive size agree; the remaining delta comes from the extra
-PSMFeatureExtractor feature block this workflow runs before Percolator (the 2026 source feeds
-CometAdapter features straight into Percolator) and from running a single search engine (Comet)
-where the source test profile runs `comet,sage`.
+The decoy counts, the parquet table set and the report size agree; the remaining delta comes from
+the extra PSMFeatureExtractor feature block this workflow runs before Percolator (the 2026 source
+feeds CometAdapter features straight into Percolator) and from running a single search engine
+(Comet) where the source test profile runs `comet,sage`. The QPX wrapper bundles qpx 1.3.0 where
+the reference run runs 1.1.3, so it writes larger members for the same tables; the parquet
+collection also names its elements `qpx.*` after the wrapper's file pattern where the Nextflow run
+writes `openms.*`.
 
 Static checks that do not need a Galaxy instance:
 

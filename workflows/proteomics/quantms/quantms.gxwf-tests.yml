@@ -12,7 +12,7 @@
     sdrf:
       class: File
       location: https://raw.githubusercontent.com/bigbio/quantms-test-datasets/refs/heads/quantms/testdata/lfq_ci/BSA/BSA_design.sdrf.tsv
-      filetype: tsv
+      filetype: sdrf.tsv
       hashes:
       - hash_function: SHA-1
         hash_value: af19c9580da885684165ac71b87c47d20e63602d
@@ -97,15 +97,18 @@
       collection_type: list
       element_count: 8
       element_tests:
-        openms.dataset.parquet:
+        qpx.dataset:
           ftype: parquet
-        openms.psm.parquet:
+        qpx.psm:
           ftype: parquet
-    validated_sdrf:
+        qpx.pg:
+          ftype: parquet
+    sdrf_validation_report:
       class: File
+      # Valid samplesheet => the check reports nothing; errors fail the step.
       asserts:
-      - that: has_text
-        text: comment[data file]
+      - that: not_has_text
+        text: ERROR
     sdrf_config:
       class: File
       asserts:

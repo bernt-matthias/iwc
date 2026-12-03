@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.3] - 2026-12-03
+
+Run every step from Tool Shed wrappers; retire the authored user-defined tools.
+
+- Replace the five authored `GalaxyUserTool` steps with the published galaxyp wrappers:
+  `quantmsutils_checksamplesheet` `0.0.31+galaxy0`, `sdrfpipelines_convert_openms` `0.1.7+galaxy0`,
+  `quantmsutils_mzmlstats` `0.0.31+galaxy0`, `qpx_convert_openms_consensus` `1.3.0+galaxy0` and
+  `pmultiqc` `0.0.48+galaxy0`; every step now carries an explicit changeset revision
+- `sdrf` is typed `sdrf.tsv`, the format the new wrappers declare, and the design/QPX steps read the
+  samplesheet directly. The published samplesheet check only reports on the sheet (it no longer
+  passes it through), so `validated_sdrf` is dropped and `sdrf_validation_report` replaces it
+- pmultiqc runs its `quantms` plugin over ProteomicsLFQ's mzTab, the OpenMS experimental design and
+  the quantms-utils mzML statistics; ProteomicsLFQ therefore publishes its mzTab (`out`) as a
+  workflow intermediate
+- QPX moves from the authored tool (qpx 1.1.2) to the published wrapper (qpx 1.3.0): the parquet
+  collection keeps 8 tables, now identified `qpx.{dataset,feature,ontology,pg,provenance,psm,run,sample}`
+- ProteomicsLFQ takes its `design` from the published SDRF converter and quantifies with the same
+  source-derived settings (Seeding=biosaur2, targeted_only, PSM FDR type, picked protein FDR,
+  feature-intensity quantification, `out_cxml` + `out_msstats` enabled)
+- Delete the orphan `tools/` tree (six user-defined tool definitions) and `scripts/embed-udts.py`;
+  no step is embedded as a user-defined tool any more
+- The workflow needs a Galaxy that registers the `sdrf.tsv` datatype
+  (`galaxyproject/galaxy` `release_26.1`)
+- Verified with `planemo test` against a local Galaxy 26.1 with the eleven pinned revisions
+  installed: 33 jobs (32 ok, `decoy_database` skipped by its gate) and all output assertions pass;
+  66 PSMs (64 target / 2 decoy), 37 peptides, 44 protein entries, 8 QPX parquet tables
+
 ## [0.2] - 2026-11-30
 
 Close the FDR fidelity gap and expose the upstream artefacts.

@@ -59,6 +59,23 @@ entries:
     engine). The search_engines input remains on the interface surface, documented as informational for v1. Future
     work: when-gated parallel engine map-steps merged with pick_value (pattern conditional-route-between-alternative-outputs),
     with booleans derived via map_param_value. The Galaxy test job for v1 will run search_engines=comet.'
+- id: retire-authored-user-tools
+  status: resolved
+  raised_by: >-
+    discover-shed-tool (operator: "all the tools currently implemented at UDT are now available in
+    the toolshed")
+  step: samplesheet_check, experimental_design, qpx, mzml_stats, pmultiqc
+  unmet: five workflow steps ran as Galaxy user-defined tools embedded in the workflow
+  missing: nothing on the Tool Shed any more; the wrappers were published after the UDT fallback
+  resolved_by: discover-shed-tool / implement-galaxy-tool-step
+  note: >-
+    All five steps now bind to galaxyp Tool Shed wrappers pinned by changeset
+    (quantmsutils_checksamplesheet 3a9e85677195, sdrfpipelines_convert_openms 3cb2aea55859,
+    qpx_convert_openms_consensus eb807589b9e1, quantmsutils_mzmlstats d250f3160155, pmultiqc
+    e984dbc15307), so the workflow embeds no GalaxyUserTool definitions; tools/ and
+    scripts/embed-udts.py are gone. The migration was verified by a green planemo run against a
+    local Galaxy 26.1 (33 jobs, 32 ok + 1 gated skip).
+
 discoveries:
 - id: database-consumers
   raised_by: nextflow-summary-to-galaxy-reference-data
@@ -391,6 +408,47 @@ discoveries:
     The quantified PSM-FDR gap that motivated the 3.6+galaxy0 bump is closed: the earlier 3.1 chain
     produced 2,199 PSMs / 1,723 features / 1,879 protein groups (no -score:fdr available), the 3.6
     chain lands within ~20% of the source pipeline at the same 0.1 q-value cutoff.
+- id: shed-udt-successor-interfaces
+  raised_by: discover-shed-tool
+  evidence: >-
+    Wrapper XML of the five galaxyp repositories installed into the local Galaxy (shed_tools tree)
+    plus their Cheetah templates: quantmsutils_checksamplesheet exposes only a 'report' output (no
+    pass-through samplesheet) and takes --template/--minimal/--use_ols_cache_only;
+    sdrfpipelines_convert_openms parses the SDRF into experimental_design + openms_config with
+    --twotables/--modern/--extension_convert defaults; quantmsutils_mzmlstats emits MS1/MS2 parquet
+    statistics per file; qpx_convert_openms_consensus 1.3.0 writes the h5mu plus eight parquet
+    tables via discover_datasets pattern '(?P<designation>.*)\.parquet' directory 'qpx_out';
+    pmultiqc 0.0.48 runs its quantms plugin over mzTab + design + mzML statistics and dies with
+    "Module 'quantms': 'Fraction_Group' not found" when the mzTab input is missing.
+  implication: >-
+    The steps' tool_state and connections had to be regenerated from the wrapper defaults rather
+    than reused from the UDTs: the samplesheet report replaces the validated_sdrf output, the
+    design/config artefacts come from one step, and ProteomicsLFQ must publish its mzTab so
+    pmultiqc's quantms plugin has an input.
+- id: sdrf-tsv-datatype-required
+  raised_by: run-workflow-test (external galaxy import)
+  evidence: >-
+    The five wrappers declare their SDRF parameter as format 'sdrf.tsv'; uploading that extension to
+    a Galaxy built before galaxyproject/galaxy release_26.1 fails with
+    {"err_msg": "Requested extension 'sdrf.tsv' unknown, cannot upload dataset.", "err_code": 400008}.
+    In release_26.1 (HEAD 42dd9d7) 'class Sdrf(Tabular)' lives at lib/galaxy/datatypes/proteomics.py:352
+    with file_ext 'sdrf.tsv' (required columns 'source name', 'comment[data file]'; distinctive
+    prefixes 'characteristics[', 'factor value[', 'technology type') and is registered at
+    lib/galaxy/config/sample/datatypes_conf.xml.sample:405.
+  implication: >-
+    The workflow's sdrf input is typed sdrf.tsv and the test job uploads it that way, so the target
+    Galaxy must be release_26.1 or newer. No local datatype patching is needed (and none is shipped).
+- id: qpx-collection-element-identifiers
+  raised_by: run-workflow-test (output verification)
+  evidence: >-
+    qpx_convert_openms_consensus discovers its tables with pattern '(?P<designation>.*)\.parquet',
+    so the eight collection elements are designated 'qpx.dataset', 'qpx.feature', 'qpx.ontology',
+    'qpx.pg', 'qpx.provenance', 'qpx.psm', 'qpx.run', 'qpx.sample' - the .parquet suffix is consumed
+    by the pattern. A test naming 'qpx.dataset.parquet' fails with "failed to find identifier ... in
+    the tool generated elements".
+  implication: element_tests keys in quantms.gxwf-tests.yml are the designation identifiers, not the
+    file names, and the collection asserts element_count 8.
+
 decisions:
 - id: protein-database-required-fasta-input
   decided_by: nextflow-summary-to-galaxy-reference-data
@@ -727,6 +785,57 @@ decisions:
     counts and archive size match, so the run is in the same q-value regime; the residual ~20% more
     targets is attributable to the extra PSMFeatureExtractor feature block feeding Percolator (the
     2026 source feeds raw CometAdapter features straight into Percolator) and to Comet alone versus
-    comet+sage upstream.
+    comet+sage upstream. After the 0.3 Tool Shed migration the same run reports the same PSM/decoy
+    counts (66 = 64 target + 2 decoy) and a 137,536-byte h5mu: the published qpx 1.3.0 wrapper
+    writes the same eight tables but larger parquet members for the extra PSMs/features.
   evidence:
   - lfq-quantitative-parity
+- id: replace-udts-with-shed-wrappers
+  decided_by: discover-shed-tool (operator directive)
+  decision: >-
+    Bind samplesheet_check, experimental_design, qpx, mzml_stats and pmultiqc to the published
+    galaxyp wrappers with explicit changeset revisions and delete the authored user-defined tools
+    (tools/ tree, scripts/embed-udts.py).
+  rationale: >-
+    Edited workflows must not depend on unprivileged-tool registration (which needs the
+    user_tool_execute role on every target Galaxy). Published wrappers are versioned, reviewable and
+    installable by planemo, and the operator confirmed all five are now on the Tool Shed. The green
+    planemo run shows the published wrappers reproduce the UDT results.
+  evidence:
+  - retire-authored-user-tools
+  - shed-udt-successor-interfaces
+- id: sdrf-input-typed-sdrf-tsv
+  decided_by: shed-udt-successor-interfaces
+  decision: >-
+    Type the workflow's sdrf input as sdrf.tsv (and upload the test fixture with that filetype)
+    instead of tsv.
+  rationale: >-
+    All five SDRF-consuming wrappers declare format "sdrf.tsv"; using the generic tsv extension
+    makes Galaxy's autoconversion fail on import. The extension exists from Galaxy release_26.1,
+    which is the Galaxy the workflow is validated and tested against.
+  evidence:
+  - sdrf-tsv-datatype-required
+- id: drop-validated-sdrf-output
+  decided_by: shed-udt-successor-interfaces
+  decision: >-
+    Replace the validated_sdrf workflow output with sdrf_validation_report (the check's report
+    output) and switch its test assertion to "no ERROR text".
+  rationale: >-
+    The published quantmsutils_checksamplesheet only publishes its check report; it does not emit the
+    samplesheet it validated. Downstream steps therefore consume the original sdrf input directly.
+    The report is the meaningful artefact (the step exits non-zero on a failed check) and asserting
+    the absence of "ERROR" keeps a positive signal.
+  evidence:
+  - shed-udt-successor-interfaces
+- id: pmultiqc-quantms-plugin-on-mztab
+  decided_by: operator decision (quantms plugin, not qpx plugin)
+  decision: >-
+    Keep pmultiqc in its quantms plugin mode: feed it ProteomicsLFQ's mzTab, the OpenMS design and
+    the quantms-utils mzML statistics, and publish the LFQ mzTab ('out') as a workflow intermediate.
+  rationale: >-
+    The quantms plugin derives its dashboard from the mzTab plus per-file MS statistics, which is how
+    the source pipeline runs MultiQC; the wrapper's qpx plugin path expects the quantified parquet
+    tables instead. Enabling out_FLAG on ProteomicsLFQ and connecting it to pmultiqc reproduces the
+    source behaviour with no extra steps.
+  evidence:
+  - shed-udt-successor-interfaces

@@ -436,3 +436,116 @@ now literally true. The `final_result` assertion was tightened to `min: 50k` and
 - `planemo test` (external engine, `.scratch/planemo/vup7.log`): **All 1 test(s)
   executed passed** — 30 steps expand to 33 jobs, 32 ok, `decoy_database`
   skipped by its gate, every output assertion green.
+
+## 10. Retiring the user-defined tools for published Tool Shed wrappers (0.3)
+
+### Trigger
+
+The five steps that had no Tool Shed home (`samplesheet_check`, `experimental_design`,
+`qpx`, `mzml_stats`, `pmultiqc`) were embedded in the workflow as `GalaxyUserTool`
+definitions. The operator reported that all of them are now published and asked for
+the workflow to use the Tool Shed versions instead:
+
+> "All the tools currently implemented at UDT are now available in the toolshed. Use
+> them in the workflow."
+
+### Discovery
+
+All five live under the **galaxyp** owner. Each was installed into the local Galaxy
+(26.1.3.dev0) with a paced installer and its wrapper XML read from `shed_tools/`:
+
+| step | repository | version | changeset |
+| --- | --- | --- | --- |
+| `samplesheet_check` | galaxyp/quantmsutils_checksamplesheet | 0.0.31+galaxy0 | `3a9e85677195` |
+| `experimental_design` | galaxyp/sdrfpipelines_convert_openms | 0.1.7+galaxy0 | `3cb2aea55859` |
+| `qpx` | galaxyp/qpx_convert_openms_consensus | 1.3.0+galaxy0 | `eb807589b9e1` |
+| `mzml_stats` | galaxyp/quantmsutils_mzmlstats | 0.0.31+galaxy0 | `d250f3160155` |
+| `pmultiqc` | galaxyp/pmultiqc | 0.0.48+galaxy0 | `e984dbc15307` |
+
+The published interfaces differ from the UDTs in ways that had to be re-wired, not
+just re-pointed:
+
+- `quantmsutils_checksamplesheet` publishes **only** its `report`; there is no
+  pass-through samplesheet. `validated_sdrf` therefore became
+  `sdrf_validation_report`, asserted as "does not contain `ERROR`", and the design
+  and QPX steps consume the original `sdrf` input.
+- `sdrfpipelines_convert_openms` emits `experimental_design` + `openms_config` from
+  the SDRF (`--twotables --legacy`, with `--extension_convert raw:mzML,.gz:,.tar.gz:,.tar:,.zip:`).
+- `qpx_convert_openms_consensus` 1.3.0 writes the h5mu plus eight parquet tables into
+  `qpx_out/`, discovered with `pattern "(?P<designation>.*)\.parquet"`. The captured
+  designation **drops the `.parquet` suffix**, so the collection elements are
+  `qpx.dataset`, `qpx.feature`, `qpx.ontology`, `qpx.pg`, `qpx.provenance`,
+  `qpx.psm`, `qpx.run`, `qpx.sample`.
+- `pmultiqc` 0.0.48 in quantms-plugin mode needs the mzTab as well as the design and
+  the mzML statistics, so ProteomicsLFQ now publishes `out` (mzTab) as a workflow
+  intermediate (`OPTIONAL_OUTPUTS` = `out_FLAG`, `out_cxml_FLAG`, `out_msstats_FLAG`).
+
+The workflow's `sdrf` input was retyped from `tsv` to `sdrf.tsv`, because every new
+wrapper declares that format. That is where the second problem surfaced.
+
+### Failure 3: `sdrf.tsv` unknown on the local Galaxy
+
+```
+bioblend.ConnectionError: Unexpected HTTP status code: 400:
+{"err_msg":"Requested extension 'sdrf.tsv' unknown, cannot upload dataset.","err_code":400008}
+```
+
+The local Galaxy clone was HEAD `7c18ab7`, whose `datatypes_conf.xml.sample` has no
+`sdrf` entry. `galaxyproject/galaxy` `release_26.1` (HEAD `42dd9d7`) does have it:
+`class Sdrf(Tabular)` at `lib/galaxy/datatypes/proteomics.py:352`, `file_ext =
+"sdrf.tsv"`, registered at `lib/galaxy/config/sample/datatypes_conf.xml.sample:405`.
+
+Per the operator's instruction ("just get a fresh clone of release_26.1; there is no
+need to check") no datatype patching is shipped: the clone was fetched with
+`git fetch --depth 1 … release_26.1 && git reset --hard FETCH_HEAD`, and Galaxy
+restarted. `GET /api/datatypes?extension_only=true` then reports
+`sdrf: ["sdrf.tsv"]`.
+
+### Failure 4: the QPX element identifiers
+
+The first post-migration run finished with all 33 jobs green but failed output
+verification:
+
+```
+Output collection 'qpx_parquet': failed to find identifier 'qpx.dataset.parquet'
+in the tool generated elements ['qpx.dataset', 'qpx.feature', 'qpx.ontology',
+'qpx.pg', 'qpx.provenance', 'qpx.psm', 'qpx.run', 'qpx.sample']
+```
+
+Fixed by naming the `element_tests` keys after the designations and restoring
+`element_count: 8`. Third run: **All 1 test(s) executed passed.**
+
+### Final state (0.3)
+
+| artefact | Nextflow reference | this workflow |
+| --- | --- | --- |
+| PSMs at 0.1 q-value | 55 (53 T / 2 D) | 66 (64 T / 2 D) |
+| peptides | – | 37 |
+| features | 41 | 45 |
+| protein groups | 22 | 26 |
+| MSstats rows | 40 | 44 |
+| QPX parquet tables | 8 | 8 |
+| `psm` parquet size | 21,021 B | 26,059 B |
+| h5mu size | 103,632 B | 137,536 B |
+| MultiQC report | 2,580,913 B | 2,587,025 B |
+
+The h5mu grew relative to 0.2 because the published QPX wrapper bundles qpx 1.3.0
+(the retired UDT pinned 1.1.2 and the reference run executes 1.1.3); it writes the same eight
+tables with larger members for the same 66 PSMs. PSM/decoy counts, the parquet table set and the report size still track the
+reference run.
+
+### Clean-up
+
+`tools/` (the six authored step definitions plus three directories that only held
+leftover pin/search notes) and `scripts/embed-udts.py` were deleted: no step is embedded any more, so
+keeping them would only suggest a registration requirement that no longer exists.
+
+### Verification status (0.3)
+
+- `scripts/check-workflow.py`: **0 problems** (6 informational non-default selects,
+  all source-derived).
+- `gxwf validate`: **13 validated, 0 skipped**.
+- `planemo workflow_lint --iwc`: tests structurally correct, all tool ids valid,
+  versions match; only the optional `creator` warning remains.
+- `planemo test` (external engine, `.scratch/planemo/shed3.log`): **All 1 test(s)
+  executed passed** — 33 jobs, 32 ok, `decoy_database` skipped by its gate.

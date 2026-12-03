@@ -59,7 +59,7 @@ inputs:
   sdrf:
     position: {top: 40, left: 0}
     type: data
-    format: tsv
+    format: sdrf.tsv
     optional: false
     doc: SDRF samplesheet file (tab-separated, 'key [unit]' columns) describing the experiment factor/design and per-mzML metadata, e.g. foo.sdrf.tsv.
   mzml:
@@ -160,29 +160,34 @@ inputs:
     type: string
     optional: true
     default: ""
-    doc: QPX dataset accession string (empty = auto-generated).
+    doc: >-
+      ProteomeXchange/PRIDE accession of the dataset written into the QPX metadata
+      (params.accession). Leave empty when unknown; otherwise it must match
+      PXD######, e.g. PXD020192.
 outputs:
   final_result:
-    outputSource: Build QPX dataset/mudata
+    outputSource: Build QPX dataset/mudata_view
     doc: QPX quantification dataset (h5mu) — the published quantification artifact.
   qpx_parquet:
-    outputSource: Build QPX dataset/parquet_dataset
-    doc: "QPX normalized parquet tables (list collection: psm, feature, pg, sample, run, ontology, provenance, dataset) — the qpx/ directory the pipeline publishes."
+    outputSource: Build QPX dataset/dataset
+    doc: "QPX parquet tables (list collection: dataset, feature, pg, psm, run, sample, ...) — the qpx/ directory the pipeline publishes."
   msstats_in:
     outputSource: ProteomicsLFQ label-free quantification/out_msstats
     doc: MSstats input table (csv).
-  validated_sdrf:
-    outputSource: Check SDRF samplesheet/validated_sdrf
-    doc: Validated SDRF samplesheet (published alongside the design files).
+  sdrf_validation_report:
+    outputSource: Check SDRF samplesheet/report
+    doc: >-
+      Report of the samplesheet check. Empty for a valid samplesheet; findings and errors are
+      listed line by line, and errors also fail the step.
   sdrf_config:
-    outputSource: Generate experimental design/sdrf_config
+    outputSource: Generate experimental design/openms_config
     doc: OpenMS parameter/config file generated from the SDRF.
   openms_design:
-    outputSource: Generate experimental design/design_tsv
+    outputSource: Generate experimental design/experimental_design
     doc: OpenMS experimental design file (consumed by ProteomicsLFQ and QPX).
   multiqc_report:
-    outputSource: pmultiqc quality-control report/report_html
-    doc: MultiQC HTML report.
+    outputSource: pmultiqc quality-control report/html_report
+    doc: MultiQC HTML report (quantms plugin).
   idresults:
     outputSource: Sort idXML for ProteomicsLFQ/output
     doc: "Checkpoint: rescored idXML per sample (list collection). Promoted for tests and downstream collection consumption."
@@ -190,139 +195,52 @@ steps:
   samplesheet_check:
     label: Check SDRF samplesheet
     doc: |
-      quantms-utils `checksamplesheet` validates the SDRF structure (required columns, one row per
-      MS run) and passes the samplesheet through unchanged. The samplesheet drives the experimental
-      design and the per-sample quantms channels.
+      quantms-utils `checksamplesheet` validates the SDRF samplesheet: the columns the quantms
+      pipelines require, one assay row per MS run and a consistent modification/instrument
+      declaration. An invalid samplesheet fails the step; a valid one leaves an empty report. The
+      samplesheet is consumed unchanged by the experimental-design and QPX steps.
     position: {top: 120, left: 460}
-    run:
-      class: GalaxyUserTool
-      id: quantms_utils_checksamplesheet
-      version: 0.0.1
-      name: Validate SDRF samplesheet file (quantms-utils)
-      description: Validate the structure of an SDRF samplesheet and pass it through unchanged.
-      license: Apache-2.0
-      help:
-        format: markdown
-        content: |
-          Runs `quantmsutilsc checksamplesheet --exp_design <file> --is_sdrf` from
-          quantms-utils — the same validation the bigbio/quantms pipeline INPUT_CHECK
-          step performs — over a copy of the input SDRF TSV.
-
-          The file is passed through byte-identical to the `validated_sdrf` output,
-          which downstream steps (experimental design conversion, QPX provenance)
-          consume.
-
-          When **Validate ontology terms** is off, `--skip_sdrf_validation` is passed
-          (mirrors `params.validate_ontologies = false`); the structural MS/factor/
-          experimental-design checks always run.
-      container: quay.io/biocontainers/quantms-utils:0.0.25--pyh106432d_0
-      shell_command: |-
-        cp "$(inputs.sdrf.path)" validated.sdrf.tsv
-        quantmsutilsc checksamplesheet --exp_design validated.sdrf.tsv --is_sdrf $(inputs.validate_ontologies ? "" : "--skip_sdrf_validation")
-      inputs:
-        - name: sdrf
-          type: data
-          format: [tsv]
-          label: SDRF samplesheet
-          help: |-
-            Tab-separated SDRF samplesheet ('key [unit]' columns) describing the
-            experiment factor/design and per-mzML metadata, e.g. foo.sdrf.tsv.
-        - name: validate_ontologies
-          type: boolean
-          value: true
-          label: Validate ontology terms
-          help: |-
-            Check SDRF ontology columns against OLS when true; pass
-            --skip_sdrf_validation when false (mirrors params.validate_ontologies).
-      outputs:
-        - name: validated_sdrf
-          type: data
-          format: tsv
-          from_work_dir: validated.sdrf.tsv
-          label: Validated SDRF samplesheet
-      requirements:
-        - type: resource
-          cores_min: 1
+    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/quantmsutils_checksamplesheet/quantmsutils_checksamplesheet/0.0.31+galaxy0
+    tool_version: 0.0.31+galaxy0
+    tool_shed_repository:
+      changeset_revision: 3a9e85677195
+      name: quantmsutils_checksamplesheet
+      owner: galaxyp
+      tool_shed: toolshed.g2.bx.psu.edu
     in:
       sdrf: sdrf
     out:
-      - id: validated_sdrf
+      - id: report
     tool_state:
-      validate_ontologies: true
+      template: ms-proteomics
+      minimal: true
+      use_ols_cache_only: false
   experimental_design:
     label: Generate experimental design
     doc: |
-      quantms-utils `generatedesign` turns the validated SDRF into the OpenMS experimental design
-      (design.tsv) plus the OpenMS parameter files used by the search and quantification steps.
+      sdrf-pipelines `convert-openms` turns the samplesheet into the OpenMS experimental design
+      (file table + sample table) and the OpenMS configuration table that declares the enzyme,
+      fixed and variable modifications and tolerances of every run.
     position: {top: 300, left: 460}
-    run:
-      class: GalaxyUserTool
-      id: sdrf_pipelines_convert_openms
-      version: 0.0.1
-      name: Convert SDRF samplesheet file to OpenMS experimental design file (sdrf-pipelines)
-      description: Convert an SDRF samplesheet into a quantms/OpenMS experimental design TSV.
-      license: Apache-2.0
-      help:
-        format: markdown
-        content: |
-          Runs `parse_sdrf convert-openms -t2 -l --extension_convert raw:mzML,<exts> -s <sdrf>`
-          from sdrf-pipelines — the same conversion the bigbio/quantms pipeline
-          CREATE_INPUT_CHANNEL step performs.
-
-          `-t2` targets the OpenMS 2.x one-table format (`-t3` is broken in 2.5) and
-          `-l` keeps legacy behavior of always adding sample columns. The
-          `--extension_convert` map tells the converter which raw-file suffixes map to
-          mzML (e.g. `.raw -> .mzML`) and which are pass-through identity mappings
-          (`.gz:.`, `.tar.gz:.`, ...), selected by **Convert .d directories** the same
-          way `params.convert_dotd` does in the source pipeline.
-
-          Produces the OpenMS experimental design file (`openms_design.tsv`) that
-          ProteomicsLFQ and QPX consume. `-t2` emits the design file at
-          `experimental_design.tsv`; the config file `openms.tsv` is exposed as
-          `sdrf_config.tsv` (upstream publishes it as `<prefix>_sdrf_config.tsv`;
-          the v1 LFQ-only workflow does not consume the channel metadata).
-      container: quay.io/biocontainers/sdrf-pipelines:0.0.33--pyhdfd78af_0
-      shell_command: |-
-        if $(inputs.convert_dotd); then EXT=",.d.gz:.mzML,.d.tar.gz:.mzML,d.tar:.mzML,.d.zip:.mzML,.d:.mzML"; else EXT=",.gz:,.tar.gz:,.tar:,.zip:"; fi
-        parse_sdrf convert-openms -t2 -l --extension_convert "raw:mzML$EXT" -s "$(inputs.sdrf.path)"
-        mv experimental_design.tsv openms_design.tsv
-        mv openms.tsv sdrf_config.tsv
-      inputs:
-        - name: sdrf
-          type: data
-          format: [tsv]
-          label: SDRF samplesheet
-          help: |-
-            Tab-separated SDRF samplesheet (validated upstream), e.g.
-            BSA_design.sdrf.tsv.
-        - name: convert_dotd
-          type: boolean
-          value: false
-          label: Convert .d directories
-          help: |-
-            Add raw-ion-mobility/.d suffix mappings to the extension conversion map
-            (matches params.convert_dotd; off in the v1 default).
-      outputs:
-        - name: design_tsv
-          type: data
-          format: tsv
-          from_work_dir: openms_design.tsv
-          label: OpenMS experimental design file
-        - name: sdrf_config
-          type: data
-          format: tsv
-          from_work_dir: sdrf_config.tsv
-          label: OpenMS SDRF config file
-      requirements:
-        - type: resource
-          cores_min: 1
+    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/sdrfpipelines_convert_openms/sdrfpipelines_convert_openms/0.1.7+galaxy0
+    tool_version: 0.1.7+galaxy0
+    tool_shed_repository:
+      changeset_revision: 3cb2aea55859
+      name: sdrfpipelines_convert_openms
+      owner: galaxyp
+      tool_shed: toolshed.g2.bx.psu.edu
     in:
-      sdrf: Check SDRF samplesheet/validated_sdrf
+      sdrf: sdrf
     out:
-      - id: design_tsv
-      - id: sdrf_config
+      - id: experimental_design
+      - id: openms_config
     tool_state:
-      convert_dotd: false
+      output_format: --twotables
+      sample_column: --legacy
+      extension_convert: 'raw:mzML,.gz:,.tar.gz:,.tar:,.zip:'
+      conditions:
+        mode: auto
+        __current_case__: 0
   decoy_database:
     label: Build decoy protein database
     doc: |
@@ -627,13 +545,14 @@ steps:
     in:
       in_cond|in: Sort mzML for ProteomicsLFQ/output
       ids_cond|ids: Sort idXML for ProteomicsLFQ/output
-      design: Generate experimental design/design_tsv
+      design: Generate experimental design/experimental_design
       fasta: Merge target and decoy database/data_param
       psmFDR: psm_level_fdr_cutoff
       proteinFDR: protein_level_fdr_cutoff
       quantification_method: quantification_method
       PeptideQuantification|quantify_decoys: quantify_decoys
     out:
+      - id: out
       - id: out_cxml
       - id: out_msstats
     tool_state:
@@ -834,333 +753,100 @@ steps:
         force: false
         test: 'False'
       OPTIONAL_OUTPUTS:
+      - out_FLAG
       - out_cxml_FLAG
       - out_msstats_FLAG
 
   qpx:
     label: Build QPX dataset
     doc: |
-      quantms-utils `qpxconvert` converts the ProteomicsLFQ results into a QPX (Quantitative
-      Proteomics eXchange) dataset for downstream reanalysis.
+      The qpx `convert openms-consensus` command converts the ProteomicsLFQ consensus XML plus the
+      samplesheet into a QPX (Quantitative Proteomics eXchange) parquet dataset and its MuData view.
     position: {top: 620, left: 1960}
-    run:
-      class: GalaxyUserTool
-      id: bigbio_qpx_openmsconsensus
-      version: 0.0.1
-      name: Convert OpenMS consensus XML to QPX dataset and MuData (qpx)
-      description: Build the QPX quantification dataset and MuData file from a ProteomicsLFQ consensus XML and the SDRF.
-      license: Apache-2.0
-      help:
-        format: markdown
-        content: |
-          Runs the bigbio qpx CLI plus the qpx mudata builder — the same conversion the
-          bigbio/quantms pipeline performs in QPX_OPENMSCONSENSUS (ghcr.io/bigbio/qpx:1.1.2):
-
-          1. `qpxc convert openms-consensus --consensusxml <consensusXML> --sdrf-file <sdrf>
-             [--project-accession <accession>] --output-folder qpx_output
-             --output-prefix <prefix> --compression zstd` produces the normalized QPX
-             parquet dataset in `qpx_output/`.
-          2. A short python snippet loads the dataset with `qpx.dataset.Dataset`, builds the
-             MuData with `qpx.mudata.build_mudata`, and writes `<prefix>.h5mu` — the
-             published quantification artifact (`final_result` workflow output).
-
-          The normalized parquet tables in `qpx_output/` (psm, feature, pg, sample, run,
-          ontology, provenance, dataset) are exposed as the `parquet_dataset` list
-          collection, mirroring the `qpx/` directory the pipeline publishes. The output
-          prefix defaults to `openms` when no project accession is given, as in the source
-          pipeline.
-      container: ghcr.io/bigbio/qpx:1.1.2
-      shell_command: |-
-        PREFIX=$(inputs.project_accession ? inputs.project_accession : "openms")
-        # qpxc dispatches on the file extension; Galaxy stages dataset_<uuid>.dat.
-        cp "$(inputs.consensus_xml.path)" openms.consensusXML
-        qpxc convert openms-consensus \
-          --consensusxml openms.consensusXML \
-          --sdrf-file "$(inputs.sdrf.path)" \
-          --output-folder qpx_output \
-          --output-prefix "$PREFIX" \
-          --compression zstd
-        python -c "
-        from qpx.dataset import Dataset
-        from qpx.mudata import build_mudata
-        ds = Dataset('qpx_output')
-        mdata = build_mudata(ds)
-        mdata.write('$PREFIX.h5mu')
-        ds.close()
-        "
-      inputs:
-        - name: consensus_xml
-          type: data
-          format: [consensusxml]
-          label: Consensus XML
-          help: |-
-            ProteomicsLFQ consensus XML (openms.consensusXML) describing the quantified
-            features and protein groups of the experiment.
-        - name: sdrf
-          type: data
-          format: [tsv]
-          label: SDRF samplesheet file
-          help: |-
-            The experiment's SDRF TSV; used by QPX for sample/factor provenance (the
-            literal samplesheet, not the converted OpenMS design file).
-        - name: project_accession
-          type: text
-          value: ''
-          label: Project accession
-          help: |-
-            Optional PRIDE project accession; used as the QPX output prefix and written
-            into the dataset metadata. Empty means the default `openms` prefix
-            (params.accession).
-      outputs:
-        - name: mudata
-          type: data
-          format: h5mu
-          from_work_dir: '*.h5mu'
-          label: MuData quantification dataset (h5mu)
-        - name: parquet_dataset
-          type: collection
-          collection_type: list
-          format: parquet
-          discover_datasets:
-            - discover_via: pattern
-              pattern: __name__
-              directory: qpx_output
-          label: QPX parquet tables (list)
-      requirements:
-        - type: resource
-          cores_min: 1
+    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/qpx_convert_openms_consensus/qpx_convert_openms_consensus/1.3.0+galaxy0
+    tool_version: 1.3.0+galaxy0
+    tool_shed_repository:
+      changeset_revision: eb807589b9e1
+      name: qpx_convert_openms_consensus
+      owner: galaxyp
+      tool_shed: toolshed.g2.bx.psu.edu
     in:
-      consensus_xml: ProteomicsLFQ label-free quantification/out_cxml
-      sdrf: sdrf
+      consensusxml: ProteomicsLFQ label-free quantification/out_cxml
+      sdrf_file: sdrf
       project_accession: accession
     out:
-      - id: mudata
-      - id: parquet_dataset
+      - id: dataset
+      - id: mudata_view
     tool_state:
-      project_accession: ""
+      structures:
+        - feature
+        - pg
+        - psm
+        - run
+        - sample
+      mudata: true
   mzml_stats:
     label: mzML statistics
     doc: |
-      quantms-utils `mzmlstats` extracts per-run MS statistics (spectra, MS1/MS2 counts, run time)
-      used by the quality-control report.
+      quantms-utils `mzmlstats` extracts the per-run MS statistics (spectra, MS1/MS2 counts, run
+      time) that the quality-control report summarizes.
     position: {top: 120, left: 2810}
-    run:
-      class: GalaxyUserTool
-      id: quantms_utils_mzmlstats
-      version: 0.0.1
-      name: MS1/MS2 and feature statistics per mzML (quantms-utils)
-      description: Compute MS1/MS2 scan counts and optional feature detection statistics from an mzML file.
-      license: Apache-2.0
-      help:
-        format: markdown
-        content: |
-          Runs `quantmsutilsc mzmlstats` from quantms-utils (the same utility the
-          bigbio/quantms pipeline invokes in its FILE_PREPARATION mzml_statistics
-          step) to produce per-run statistics:
-
-          - `*_ms_info.parquet` — MS-level scan statistics (always emitted)
-          - `*_ms2_info.parquet` — MS2-level scan statistics
-          - `*_feature_info.parquet` — MS1 feature detection statistics
-
-          The parquet tables feed the pmultiqc quantms report. The utility dispatches
-          on the file extension, so the input is staged as `input.mzML` before the
-          call. `--ms2_file` and `--feature_detection` are always passed: the workflow
-          step itself is gated on `mzml_features`, matching the source's gate.
-      container: quay.io/biocontainers/quantms-utils:0.0.25--pyh106432d_0
-      shell_command: |-
-        # The utility dispatches on the file extension and derives its output names
-        # from the input stem, so stage the dataset under its element identifier (the
-        # SDRF data-file name) instead of Galaxy's dataset_<uuid>.dat.
-        STAGE=$(inputs.ms_file.element_identifier.toLowerCase().slice(-5) == ".mzml" ? inputs.ms_file.element_identifier : inputs.ms_file.element_identifier + ".mzML")
-        cp "$(inputs.ms_file.path)" "./$STAGE"
-        quantmsutilsc mzmlstats --ms_path "./$STAGE" --ms2_file --feature_detection
-      inputs:
-        - name: ms_file
-          type: data
-          format: [mzml]
-          label: mzML file
-          help: A single peak-picked mzML file (mapped over the mzML collection).
-      outputs:
-        - name: ms_info
-          type: data
-          format: data
-          from_work_dir: '*_ms_info.parquet'
-          label: MS statistics (parquet)
-        - name: ms2_info
-          type: data
-          format: data
-          from_work_dir: '*_ms2_info.parquet'
-          label: MS2 statistics (parquet)
-        - name: feature_info
-          type: data
-          format: data
-          from_work_dir: '*_feature_info.parquet'
-          label: Feature statistics (parquet)
-      requirements:
-        - type: resource
-          cores_min: 1
+    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/quantmsutils_mzmlstats/quantmsutils_mzmlstats/0.0.31+galaxy0
+    tool_version: 0.0.31+galaxy0
+    tool_shed_repository:
+      changeset_revision: d250f3160155
+      name: quantmsutils_mzmlstats
+      owner: galaxyp
+      tool_shed: toolshed.g2.bx.psu.edu
     when: $(inputs.when)
     in:
-      ms_file: mzml
+      ms_path: mzml
       when: mzml_features
     out:
       - id: ms_info
-      - id: feature_info
+      - id: ms2_info
+      - id: ms1_feature_info
+    tool_state:
+      ms2_file: true
+      feature_detection: true
+      batch_size: 10000
   pmultiqc:
     label: pmultiqc quality-control report
     doc: |
-      pmultiqc aggregates the mzTab identification/quantification results, the experimental design
-      and the mzML statistics into one MultiQC report.
+      PMultiQC with the quantms plugin renders the diagnostic report from the experimental design,
+      the ProteomicsLFQ mzTab and the per-run mzML statistics: identifications, MS1/MS2
+      acquisition metrics and quantification summaries in one interactive HTML page.
     position: {top: 320, left: 2810}
-    run:
-      class: GalaxyUserTool
-      id: pmultiqc_report
-      version: 0.0.1
-      name: MultiQC quantms plugin report (pmultiqc)
-      description: Generate the multi-sample quantms QC and quantification report with MultiQC and the pmultiqc plugin.
-      license: Apache-2.0
-      help:
-        format: markdown
-        content: |
-          Runs the quantms MultiQC plugin (pmultiqc, biocontainers/pmultiqc:0.0.47) over the
-          workflow's quantification inputs — the same way the bigbio/quantms pipeline's
-          SUMMARY_PIPELINE does:
-
-          - Inputs are staged flat under `results/` with canonical names, mirroring the
-            pipeline's `ch_multiqc_files` staging: `openms_design.tsv` (design),
-            `msstats_in.csv` (MSstats table), `consensus.consensusXML` (staged but not
-            matched by any plugin pattern), and every per-sample `*_ms_info.parquet`
-            statistics file.
-          - A `multiqc_config.yml` recreates the pipeline asset's `sp:` search patterns
-            (exp_design `*_design.tsv`, ms_info `*_ms_info.parquet`, msstats
-            `*msstats_in.csv`, ...) plus `disable_version_detection`, so the plugin finds
-            the staged inputs by filename.
-          - Command: `multiqc -f --quantms-plugin --ignored-idxml
-            --contaminant-affix CONT --config results/multiqc_config.yml
-            --quantification-method <method> results -o .` — the ext.args defaults from
-            conf/modules/shared.config (summary_pipeline). `--ignored-idxml` (default true)
-            and the CONT contaminant affix are pinned defaults; `--quantification-method`
-            follows the workflow's quantification method input.
-
-          The report HTML is emitted as `multiqc_report.html` (workflow output
-          `multiqc_report`). Because the galaxy v1 identifications are idXML rather than
-          `.idparquet` and are skipped by default, the report covers the experimental
-          design, per-sample statistics and the MSstats table.
-      container: quay.io/biocontainers/pmultiqc:0.0.47--pyhdfd78af_0
-      shell_command: |-
-        mkdir -p results
-        cp "$(inputs.design.path)" results/openms_design.tsv
-        cp "$(inputs.msstats.path)" results/msstats_in.csv
-        cp "$(inputs.consensus.path)" results/consensus.consensusXML
-        $(inputs.feature_stats.map(function (i) { return "cp '" + i.path + "' 'results/" + i.element_identifier + "_ms_info.parquet'"; }).join("\n  "))
-        cat > results/multiqc_config.yml <<'CFG'
-        report_comment: >
-          This report has been generated by the bigbio/quantms analysis pipeline.
-        thousandsSep_format: ","
-        custom_data: {}
-        sp:
-          total_ion_chromatograms:
-            fn: "tic_*"
-          base_peak_chromatograms:
-            fn: "bpc_*"
-          number_of_peaks:
-            fn: "ms1_peaks_*"
-          general_stats:
-            fn: "general_stats.tsv"
-          pmultiqc/exp_design:
-            fn: "*_design.tsv"
-          pmultiqc/sdrf:
-            fn: "*.sdrf.tsv"
-          pmultiqc/mztab:
-            fn: "*.mzTab"
-            num_lines: 0
-          pmultiqc/mzML:
-            fn: "*.mzML"
-            num_lines: 0
-          pmultiqc/ms_info:
-            fn: "*_ms_info.parquet"
-            num_lines: 0
-          pmultiqc/idXML:
-            fn: "*.idparquet"
-            num_lines: 0
-          pmultiqc/msstats:
-            fn: "*msstats_in.csv"
-            num_lines: 0
-          pmultiqc/diann_report_tsv:
-            fn: "*report.tsv"
-            num_lines: 0
-          pmultiqc/diann_report_parquet:
-            fn: "diann_report.parquet"
-            num_lines: 0
-        disable_version_detection: true
-        CFG
-        multiqc -f \
-          --quantms-plugin \
-          --ignored-idxml \
-          --contaminant-affix CONT \
-          --config results/multiqc_config.yml \
-          --quantification-method "$(inputs.quantification_method)" \
-          results \
-          -o .
-      inputs:
-        - name: design
-          type: data
-          format: [tsv]
-          label: Experimental design file
-          help: |-
-            OpenMS design TSV (staged as openms_design.tsv; matched by the plugin's
-            exp_design pattern *_design.tsv).
-        - name: msstats
-          type: data
-          format: [csv]
-          label: MSstats input table (CSV)
-          help: |-
-            MSstats quantification table from ProteomicsLFQ (staged as msstats_in.csv;
-            matched by *msstats_in.csv). Only exists for feature_intensity quantification.
-        - name: consensus
-          type: data
-          format: [consensusxml]
-          label: Consensus XML
-          help: |-
-            ProteomicsLFQ consensus XML. Staged for completeness; no quantms-plugin search
-            pattern matches consensusXML.
-        - name: feature_stats
-          type: data
-          format: [parquet]
-          multiple: true
-          label: Per-sample MS statistics (parquet)
-          help: |-
-            One *_ms_info.parquet per sample from the mzML statistics step (matched by
-            pmultiqc/ms_info). Galaxy stages datasets as dataset_<uuid>.dat, so each file
-            is copied into results/ as <element identifier>_ms_info.parquet.
-        - name: quantification_method
-          type: select
-          options:
-            - label: feature_intensity
-              value: feature_intensity
-              selected: true
-            - label: spectral_counting
-              value: spectral_counting
-          label: Quantification method
-          help: Passed as --quantification-method (params.quantification_method).
-      outputs:
-        - name: report_html
-          type: data
-          format: html
-          from_work_dir: multiqc_report.html
-          label: MultiQC quantms report (HTML)
-      requirements:
-        - type: resource
-          cores_min: 1
+    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/pmultiqc/pmultiqc/0.0.48+galaxy0
+    tool_version: 0.0.48+galaxy0
+    tool_shed_repository:
+      changeset_revision: e984dbc15307
+      name: pmultiqc
+      owner: galaxyp
+      tool_shed: toolshed.g2.bx.psu.edu
     in:
-      design: Generate experimental design/design_tsv
-      msstats: ProteomicsLFQ label-free quantification/out_msstats
-      consensus: ProteomicsLFQ label-free quantification/out_cxml
-      feature_stats: mzML statistics/ms_info
-      quantification_method: quantification_method
+      software_cond|exp_design: Generate experimental design/experimental_design
+      software_cond|mztab: ProteomicsLFQ label-free quantification/out
+      software_cond|ms_info: mzML statistics/ms_info
+      pmultiqc_options|quantification_method: quantification_method
     out:
-      - id: report_html
+      - id: html_report
     tool_state:
-      quantification_method: feature_intensity
+      software_cond:
+        software: quantms
+        __current_case__: 0
+        mzml: null
+        idxml: null
+      pmultiqc_options:
+        remove_decoy: true
+        decoy_affix: DECOY_
+        contaminant_affix: CONT
+        affix_type: prefix
+        keep_raw: false
+        condition: ''
+        disable_table: false
+        disable_hoverinfo: false
+      title: ''
+      comment: ''
 license: MIT
-release: "0.2"
+release: "0.3"
