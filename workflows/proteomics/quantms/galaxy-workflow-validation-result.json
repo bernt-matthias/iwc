@@ -3,7 +3,7 @@
   "workflow_path": "workflows/proteomics/quantms/quantms.gxwf.yml",
   "status": "pass",
   "not_run_reason": null,
-  "validated_at": "2026-12-03T20:56:01Z",
+  "validated_at": "2026-12-03T22:01:30Z",
   "summary": {
     "steps": 13,
     "tool_state_ok": 13,
@@ -61,42 +61,45 @@
   "runtime_verification": {
     "status": "pass",
     "run": "planemo 0.75.48 test --engine external_galaxy against a local Galaxy 26.1.3.dev0 (galaxyproject/galaxy release_26.1, HEAD 42dd9d7, singularity/apptainer enabled, all eleven pinned Tool Shed revisions installed via a paced installer, --no_shed_install)",
-    "evidence": ".scratch/planemo/shed3-tool_test_output.json (\"All 1 test(s) executed passed\"), log .scratch/planemo/shed3.log, Galaxy invocation a669bab6d87ff6d1 / history 0de5b7d3425243d9 (state completed, 32 ok / 1 skipped); reference comparison .scratch/nf-reference/run-34121966406",
-    "result": "30 workflow steps expand to 33 jobs: 32 ok, decoy_database skipped by its gate; all outputs produced (sdrf_validation_report, sdrf_config 1,551 B, openms_design 254 B, msstats_in 4,074 B, multiqc_report 2,587,025 B, final_result h5mu 137,536 B) and all test assertions pass (qpx_parquet 8 typed parquet elements named qpx.{dataset,feature,ontology,pg,provenance,psm,run,sample}, idresults 6 idXML elements)",
+    "evidence": ".scratch/planemo/shed6-tool_test_output.json (\"All 1 test(s) executed passed\"), log .scratch/planemo/shed6.log, Galaxy invocation 8e9b4126ee6f6470 / history c678798d86e6be56 (state completed, 33 jobs, decoy_database skipped); reference comparison .scratch/nf-reference/run-34121966406",
+    "result": "30 workflow steps expand to 33 jobs (decoy_database skipped by its gate); all outputs produced (sdrf_validation_report, sdrf_config 1,551 B, openms_design 254 B, msstats_in 4,694 B, multiQc report 2,587,885 B, final_result h5mu 138,096 B, ProteomicsLFQ mzTab 57,604 B) and all test assertions pass (qpx_parquet 8 typed parquet elements named qpx.{dataset,feature,ontology,pg,provenance,psm,run,sample}, idresults 6 idXML elements)",
     "quantitative_parity": {
       "reference": "bigbio/quantms CI run 34121966406 (same fixtures, run_fdr_cutoff 0.1, PSM/protein FDR 1.0)",
       "psm": {
         "reference": 55,
         "reference_target": 53,
         "reference_decoy": 2,
-        "galaxy": 66,
-        "galaxy_target": 64,
-        "galaxy_decoy": 2
+        "galaxy": 78,
+        "galaxy_target": 75,
+        "galaxy_decoy": 3,
+        "identical_run_scan_sequence_charge": 48,
+        "galaxy_only": 30,
+        "reference_only": 7
       },
       "feature": {
         "reference": 41,
-        "galaxy": 45
+        "galaxy": 53
       },
       "protein_group": {
         "reference": 22,
-        "galaxy": 26
+        "galaxy": 32
       },
       "msstats_rows": {
         "reference": 40,
-        "galaxy": 44
+        "galaxy": 51
       },
       "h5mu_bytes": {
         "reference": 103632,
-        "galaxy": 137536
+        "galaxy": 138096
       },
-      "conclusion": "Same q-value regime (identical decoy counts and parquet table set). The remaining delta is the extra PSMFeatureExtractor feature block this workflow runs before Percolator (the 2026 source feeds CometAdapter features directly) and a single search engine (comet vs comet,sage). The published QPX wrapper bundles qpx 1.3.0 where the retired user-defined tool pinned 1.1.2 and the reference run executes 1.1.3, so the h5mu and its parquet members are larger for the same 66 PSMs. The 3.1 chain this workflow used before produced 2,199 PSMs because that wrapper exposes no -score:fdr.",
+      "conclusion": "Parameters are identical after this pass: every flag the source pipeline passes is reproduced, and the Percolator options it does not pass are at the same CTD defaults (testFDR/trainFDR 0.01, verified with PercolatorAdapter -write_ctd inside ghcr.io/bigbio/openms-tools-thirdparty:2026.07.02). The remaining difference has one cause: the source searches with comet,sage and therefore routes the hits through quantms-rescoring psm_feature_clean, which writes a union Percolator feature table (14 Comet + 9 Sage features + 2 engine indicators, worst-case imputation); this workflow is Comet-only and feeds Percolator OpenMS' PSMFeatureExtractor output, which is feature-neutral here (identical UserParam sets before/after, checked on BSA2_F1). Same 2,212 Comet candidates, different discriminant and q-values: 48 of the reference's 55 PSMs are reproduced identically, 7 are missed, 30 are added. Flipping only testFDR/trainFDR changes the PSM count deterministically (0.01 -> 78, 0.05 -> 66), and generic_feature_set=true changes nothing, which pins the residual difference on the rescoring stage rather than on a mis-set flag. The qpx 1.3.0 wrapper (source: 1.1.3) adds the modification_candidates column and larger members for the same tables.",
       "qpx_psm_parquet_bytes": {
         "reference": 21021,
-        "galaxy": 26059
+        "galaxy": 26676
       },
       "multiqc_report_bytes": {
         "reference": 2580913,
-        "galaxy": 2587025
+        "galaxy": 2587885
       }
     },
     "settled_risks": [
@@ -105,7 +108,7 @@
       "ProteomicsLFQ design-basename matching: resolved by staging inputs under element_identifier; job exits 0.",
       "Sortlist ordering: the paired mzML/idXML collections reach ProteomicsLFQ aligned.",
       "pmultiqc staging: parquet inputs renamed to <identifier>_ms_info.parquet, report consumes them.",
-      "PSM-level FDR gating: PercolatorAdapter 3.6 score.fdr with score_type pep applies the 0.1 cutoff, bringing PSM counts from 2,199 to 66.",
+      "PSM-level FDR gating: PercolatorAdapter 3.6 score.fdr with score_type pep applies the 0.1 cutoff, bringing PSM counts from 2,199 to 78 (55 in the Nextflow reference).",
       "when-gate scheduling: the ProteomicsLFQ gate that referenced an unbound when input (when_not_boolean) is removed; the two remaining gates are bound to real inputs and behave.",
       "sdrf.tsv datatype: the workflow's SDRF input is typed sdrf.tsv and both uploads and downloads on Galaxy release_26.1 (Sdrf at lib/galaxy/datatypes/proteomics.py:352).",
       "QPX collection identifiers: discover_datasets strips '.parquet', so the elements are designated qpx.<table> and the test element_tests use those identifiers."
@@ -114,7 +117,8 @@
       "The decoy_database and mzml_stats gates remain inert for tool steps in this Galaxy build (see ledger discovery step-when-not-evaluated-for-tool-steps); the test values (add_decoys=false, mzml_features=true) mask it.",
       "pmultiqc content fidelity is only weakly asserted (has_text \"multiqc\"); the run still logs degradations for sections whose inputs v1 does not supply.",
       "Fixture availability: all four fixtures are remote raw.githubusercontent URLs, so the test needs network access.",
-      "Fixed and variable modifications are pinned in tool_state rather than derived from the SDRF (the source reads them from the SDRF); matching them requires a workflow with modification inputs."
+      "Fixed and variable modifications are pinned in tool_state rather than derived from the SDRF (the source reads them from the SDRF); matching them requires a workflow with modification inputs.",
+      "Search engines: this workflow runs Comet only, the source runs comet,sage and merges both through quantms-rescoring psm_feature_clean. Reproducing the union feature table is a scope decision for v0.4 (ledger entry lfq-rescoring-union-gap)."
     ]
   },
   "import_hygiene": {
@@ -128,7 +132,7 @@
       "connections that point at nothing (including references that do not resolve to a step label)",
       "canvas layout: steps outside every frame, frame contains_steps vs geometry, duplicate positions"
     ],
-    "result": "0 missing tool_state keys, 0 unknown keys, 0 rejected values, 0 unconnected inputs, 0 dangling connections, 0 layout problems; 7 informational non-default select values, all source-derived (Comet isotope_error 0/1, Comet PeptideIndexing unmatched_action warn, PSMFeatureExtractor/PercolatorAdapter out_type idXML, Percolator score_type pep, ProteomicsLFQ Seeding algorithm biosaur2, ProteomicsLFQ OPTIONAL_OUTPUTS)",
+    "result": "0 missing tool_state keys, 0 unknown keys, 0 rejected values, 0 unconnected inputs, 0 dangling connections, 0 layout problems; 9 informational non-default select values, all source-derived (experimental design --legacy, Comet isotope_error 0/1, Comet PeptideIndexing unmatched_action warn, PSMFeatureExtractor/PercolatorAdapter out_type idXML, Percolator score_type pep, ProteomicsLFQ Seeding algorithm biosaur2, ProteomicsLFQ OPTIONAL_OUTPUTS, QPX structures)",
     "resolved_by_this_pass": [
       "all 13 tool steps and 5 authored GalaxyUserTool steps carry a complete tool_state, so the importer has nothing to default",
       "the ProteomicsLFQ step is the published 3.6+galaxy0 wrapper with a tool_state generated from the wrapper's own XML defaults (198 keys across 16 sections) and only source-derived overrides",

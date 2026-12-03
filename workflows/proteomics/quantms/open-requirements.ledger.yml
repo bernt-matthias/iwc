@@ -49,16 +49,19 @@ entries:
   note: Scope cut recorded so downstream Molds do not re-derive the branch decision; reopen by wiring the TMT spine
     in a sibling workflow.
 - id: search-engines-fan-v1-comet
-  status: resolved
+  status: open
   raised_by: nextflow-summary-to-galaxy-template
   step: comet_search
   unmet: source PEPTIDE_DATABASE_SEARCH fans out per engine (comet/msgf/sage) driven by params.search_engines
   missing: Galaxy cannot pick a wrapper by a comma-string at runtime without param shims
-  resolved_by: nextflow-summary-to-galaxy-template
-  note: 'v1 commits to the comet engine path (source default, test profile runs comet+sage but comet is the primary
-    engine). The search_engines input remains on the interface surface, documented as informational for v1. Future
-    work: when-gated parallel engine map-steps merged with pick_value (pattern conditional-route-between-alternative-outputs),
-    with booleans derived via map_param_value. The Galaxy test job for v1 will run search_engines=comet.'
+  resolved_by: null
+  note: 'v1 ships the comet engine path only (the source test profile runs comet+sage). The parity
+    pass measured what that costs: the source merges engines through quantms-rescoring
+    psm_feature_clean before Percolator, so the single-engine feature matrix is the remaining
+    divergence (48 of 55 reference PSMs reproduced, 30 added). Future work: a Sage step plus the
+    psm_feature_clean union, or when-gated parallel engine map-steps merged with pick_value
+    (pattern conditional-route-between-alternative-outputs), with booleans derived via
+    map_param_value.'
 - id: retire-authored-user-tools
   status: resolved
   raised_by: >-
@@ -376,14 +379,16 @@ discoveries:
     26 protein groups / 44 MSstats rows, i.e. into the reference's q-value regime (2 decoy PSMs in
     both runs).
 - id: lfq-percolator-fdr-defaults
-  raised_by: nextflow-summary-to-galaxy-data-flow
+  raised_by: nextflow-summary-to-galaxy-data-flow (corrected by the parity pass)
   evidence: >-
     The source PERCOLATOR module passes -subset_max_train, -decoy_pattern, -post_processing_tdc,
-    -score_type pep and -score:fdr only; -trainFDR/-testFDR therefore fall back to the OpenMS CLI
-    defaults 0.05/0.05, while the Galaxy wrapper defaults to 0.01/0.01.
+    -score_type pep, -score:fdr, -best_per_spectrum_only and -debug only; -trainFDR/-testFDR
+    therefore fall back to the CTD compiled into the container the module runs.
+    `PercolatorAdapter -write_ctd .` inside ghcr.io/bigbio/openms-tools-thirdparty:2026.07.02
+    prints testFDR=0.01 and trainFDR=0.01 (not 0.05), which is also the Galaxy wrapper default.
   impact: >-
-    trainFDR/testFDR are pinned to 0.05 in the psm_rescoring tool_state so the SVM positive-example
-    definition matches the source.
+    trainFDR/testFDR must stay unset so 0.01/0.01 applies on both sides; the 0.05 pin of 0.2/0.3 was
+    a deviation. A/B on the same fixtures: 0.01 -> 78 PSMs, 0.05 -> 66 PSMs.
 - id: lfq-qpx-parquet-typing
   raised_by: run-workflow-test
   evidence: >-
@@ -399,15 +404,36 @@ discoveries:
   raised_by: run-workflow-test vs nf-reference run 34121966406
   evidence: >-
     End-to-end comparison against the Nextflow reference run (bigbio/quantms CI run 34121966406,
-    same BSA fixtures, run_fdr_cutoff 0.1, psm/protein FDR 1.0): psm 55 (53T/2D) vs 66 (64T/2D),
-    feature 41 vs 45, protein groups 22 vs 26, msstats rows 40 vs 44, h5mu 103,632 vs 105,144 bytes.
-    Decoy counts and archive size agree, so the identification regime matches; the remaining delta is
-    the extra PSMFeatureExtractor feature block this workflow runs before Percolator (the 2026 source
-    feeds CometAdapter features directly) and a single search engine (comet) versus comet+sage.
+    same BSA fixtures, run_fdr_cutoff 0.1, psm/protein FDR 1.0, Percolator train/test FDR at the
+    container CTD default 0.01): psm 55 (53T/2D) vs 78 (75T/3D), peptides 43, feature 41 vs 53,
+    protein groups 22 vs 32, msstats rows 40 vs 51, h5mu 103,632 vs 138,096 bytes, psm parquet
+    21,021 vs 26,676 bytes, multiqc 2,580,913 vs 2,587,885 bytes. Keyed on (run, scan, sequence,
+    charge) 48 of the reference PSMs are identical, 7 are missing and 30 are added; both pipelines
+    leave BSA1_F2 and BSA2_F2 empty and the qpx dataset/run/sample/ontology tables match 1:1.
   impact: >-
     The quantified PSM-FDR gap that motivated the 3.6+galaxy0 bump is closed: the earlier 3.1 chain
-    produced 2,199 PSMs / 1,723 features / 1,879 protein groups (no -score:fdr available), the 3.6
-    chain lands within ~20% of the source pipeline at the same 0.1 q-value cutoff.
+    produced 2,199 PSMs / 1,723 features / 1,879 protein groups (its wrapper exposes no -score:fdr),
+    the 3.6 chain lands in the source's q-value regime. The residual delta has a single identified
+    cause (lfq-psm-feature-union-gap); no flag-level divergence is outstanding.
+- id: lfq-psm-feature-union-gap
+  raised_by: parity pass (phase 12 objective 7)
+  evidence: >-
+    subworkflows/local/peptide_database_search/main.nf branches on the engine count: with more than
+    one engine it calls PSM_CLEAN (rescoring psm_feature_clean --idparquet ... --mzml ... --output
+    <run>_clean.idparquet, container ghcr.io/bigbio/quantms-rescoring:0.0.24) and feeds the merged
+    parquet to Percolator; with a single engine it passes the raw ids straight on. The source test
+    profile runs search_engines=comet,sage (SAGE: 1 task over the 6 files, COMET: 6 tasks), so its
+    Percolator feature table is a union of 14 Comet + 9 Sage features plus two CONSENSUS:<engine>
+    indicators, with the missing engine imputed worst-case. This workflow runs Comet only and uses
+    OpenMS PSMFeatureExtractor, which is feature-neutral here: the CometAdapter and
+    PSMFeatureExtractor BSA2_F1.idXML both hold 374 hits with identical UserParam sets. The candidate
+    pool is therefore the same (2,212 Comet hits; every PSM unique to either pipeline in the 0.05
+    comparison was found in it) while the Percolator matrix is not.
+  impact: >-
+    This is the only remaining source of divergence, and it is a scope gap, not a mis-set flag.
+    Closing it needs a Sage wrapper plus the psm_feature_clean union step (or an equivalent merge).
+    generic_feature_set=true was measured and changes nothing (78 hits either way), so it is no
+    substitute.
 - id: shed-udt-successor-interfaces
   raised_by: discover-shed-tool
   evidence: >-
@@ -752,16 +778,19 @@ decisions:
     modification, so the value is pinned in the tool_state and documented in the step doc.
   evidence:
   - lfq-comet-fixed-mod-gap
-- id: percolator-train-test-fdr-wrapper-default
-  decided_by: OpenMS CLI default vs Galaxy wrapper default
+- id: percolator-train-test-fdr-ctd-default
+  decided_by: PercolatorAdapter -write_ctd inside the source container + wrapper default
   decision: >-
-    Set PercolatorAdapter adv_opts trainFDR/testFDR to 0.05 in the step tool_state.
+    Leave PercolatorAdapter adv_opts trainFDR/testFDR unset so the wrapper default 0.01/0.01 applies;
+    the 0.05 pin of 0.2/0.3 was removed (supersedes percolator-train-test-fdr-wrapper-default).
   rationale: >-
-    The source pipeline passes neither -trainFDR nor -testFDR, so OpenMS CLI defaults (0.05/0.05)
-    apply; the Galaxy wrapper defaults to 0.01/0.01, a stricter positive-example definition for the
-    SVM. Pinning 0.05 reproduces the source behaviour.
+    The source pipeline passes neither -trainFDR nor -testFDR, and the CTD of the OpenMS build it runs
+    defaults both to 0.01 -- exactly the Galaxy wrapper default. The earlier 0.05 came from an
+    assumption about an OpenMS CLI default that the container does not bear out, and it measurably
+    diverged (66 PSMs at 0.05 vs 78 at 0.01 for the same 0.1 score cutoff).
   evidence:
   - lfq-percolator-fdr-defaults
+  - lfq-quantitative-parity
 - id: qpx-parquet-typed-collection
   decided_by: galaxy parquet datatype availability
   decision: >-
@@ -839,3 +868,17 @@ decisions:
     source behaviour with no extra steps.
   evidence:
   - shed-udt-successor-interfaces
+- id: accept-single-engine-parity-gap
+  decided_by: parity pass (phase 12 objective 7)
+  decision: >-
+    Ship 0.3 with Comet only and document the remaining parity gap as the rescoring-stage union,
+    rather than adding a Sage step plus psm_feature_clean in this release.
+  rationale: >-
+    Every flag the source passes is now reproduced and the divergence is fully attributed, so the gap
+    is explainable and reproducible instead of unexplained. Adding Sage means a new Tool Shed
+    dependency plus a merge step with no IWC exemplar, i.e. a scope increase beyond the 3.6 fidelity
+    pass; it is carried as the open entry search-engines-fan-v1-comet.
+  evidence:
+  - lfq-psm-feature-union-gap
+  - lfq-quantitative-parity
+  - lfq-percolator-fdr-defaults

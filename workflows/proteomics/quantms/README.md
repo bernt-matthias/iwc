@@ -125,23 +125,35 @@ The quantified result is in the same regime as the Nextflow reference run (bigbi
 
 | artefact | Nextflow reference | this workflow |
 | --- | --- | --- |
-| PSMs at 0.1 q-value | 55 (53 target / 2 decoy) | 66 (64 / 2) |
-| peptides | – | 37 |
-| features | 41 | 45 |
-| protein groups | 22 | 26 |
-| MSstats rows | 40 | 44 |
+| PSMs at 0.1 q-value | 55 (53 target / 2 decoy) | 78 (75 / 3) |
+| peptides (mzTab `PEP` rows) | – | 43 |
+| features | 41 | 53 |
+| protein groups | 22 | 32 |
+| MSstats rows | 40 | 51 |
 | QPX parquet tables | 8 | 8 |
-| `psm` parquet size | 21,021 B | 26,059 B |
-| h5mu size | 103,632 B | 137,536 B |
-| MultiQC report size | 2,580,913 B | 2,587,025 B |
+| `psm` parquet size | 21,021 B | 26,676 B |
+| h5mu size | 103,632 B | 138,096 B |
+| MultiQC report size | 2,580,913 B | 2,587,885 B |
 
-The decoy counts, the parquet table set and the report size agree; the remaining delta comes from
-the extra PSMFeatureExtractor feature block this workflow runs before Percolator (the 2026 source
-feeds CometAdapter features straight into Percolator) and from running a single search engine
-(Comet) where the source test profile runs `comet,sage`. The QPX wrapper bundles qpx 1.3.0 where
-the reference run runs 1.1.3, so it writes larger members for the same tables; the parquet
-collection also names its elements `qpx.*` after the wrapper's file pattern where the Nextflow run
-writes `openms.*`.
+48 of the reference's 55 PSMs are reproduced identically (`run`, `scan`, `sequence`, `charge`);
+only 7 reference PSMs are missing and the workflow adds 30 of its own. Both pipelines leave the
+same runs empty (`BSA1_F2`, `BSA2_F2`). Every parameter the source passes is reproduced exactly,
+including the Percolator CTD defaults it relies on (the source passes no `-testFDR`/`-trainFDR`, so
+both run 0.01).
+
+The residual difference has one cause and sits upstream of quantification: the source searches
+with `comet,sage` and therefore routes the hits through `quantms-rescoring psm_feature_clean`,
+which merges both engines into one union Percolator feature table (14 Comet + 9 Sage features plus
+two engine-indicator columns, missing-engine features imputed). This workflow searches with Comet
+only and uses OpenMS' `PSMFeatureExtractor`, which is feature-neutral here (identical parameter sets
+before and after the step, checked on `BSA2_F1`), so Percolator ranks a different matrix and assigns
+different q-values to the same candidates. `interaction-log.md` §11 records the full audit, including
+the A/B runs behind it (`testFDR`/`trainFDR` 0.05 → 66 PSMs, `generic_feature_set` → no change).
+
+The QPX wrapper bundles qpx 1.3.0 where the reference run runs 1.1.3, so it writes larger members
+for the same tables and adds one column (`modification_candidates`); the parquet collection also
+names its elements `qpx.*` after the wrapper's file pattern where the Nextflow run writes
+`openms.*`.
 
 Static checks that do not need a Galaxy instance:
 

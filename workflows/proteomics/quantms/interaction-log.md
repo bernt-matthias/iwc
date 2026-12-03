@@ -397,9 +397,11 @@ therefore searched with the wrong precursor mass. Setting
 `fixed_modifications: ['Carbamidomethyl (C)']` moved the run to 66 PSMs / 45
 features / 26 protein groups / 44 MSstats rows.
 
-One secondary fidelity fix in the same pass: PercolatorAdapter's Galaxy wrapper
-defaults `trainFDR`/`testFDR` to 0.01, while the source passes neither flag and
-therefore runs with OpenMS' 0.05 defaults; both are now pinned to 0.05.
+One secondary edit in the same pass pinned PercolatorAdapter's `trainFDR`/`testFDR`
+to 0.05, on the assumption that the source relies on an OpenMS "0.05 default" and
+that the Galaxy wrapper's 0.01 was the deviation. That assumption was wrong (§11):
+the CTD compiled into the source's own container defaults both to **0.01**, so 0.05
+was the deviation. It was reverted in the parity pass.
 
 ### Final state
 
@@ -517,22 +519,26 @@ Fixed by naming the `element_tests` keys after the designations and restoring
 
 ### Final state (0.3)
 
+Measured after the `testFDR`/`trainFDR` correction described in §11; the earlier 0.05
+run produced 66 PSMs / 45 features / 26 protein groups / 44 MSstats rows and is kept
+below only as the A/B datapoint.
+
 | artefact | Nextflow reference | this workflow |
 | --- | --- | --- |
-| PSMs at 0.1 q-value | 55 (53 T / 2 D) | 66 (64 T / 2 D) |
-| peptides | – | 37 |
-| features | 41 | 45 |
-| protein groups | 22 | 26 |
-| MSstats rows | 40 | 44 |
+| PSMs at 0.1 q-value | 55 (53 T / 2 D) | 78 (75 T / 3 D) |
+| peptides (mzTab PEP rows) | – | 43 |
+| features | 41 | 53 |
+| protein groups | 22 | 32 |
+| MSstats rows | 40 | 51 |
 | QPX parquet tables | 8 | 8 |
-| `psm` parquet size | 21,021 B | 26,059 B |
-| h5mu size | 103,632 B | 137,536 B |
-| MultiQC report | 2,580,913 B | 2,587,025 B |
+| `psm` parquet size | 21,021 B | 26,676 B |
+| h5mu size | 103,632 B | 138,096 B |
+| MultiQC report | 2,580,913 B | 2,587,885 B |
 
 The h5mu grew relative to 0.2 because the published QPX wrapper bundles qpx 1.3.0
 (the retired UDT pinned 1.1.2 and the reference run executes 1.1.3); it writes the same eight
-tables with larger members for the same 66 PSMs. PSM/decoy counts, the parquet table set and the report size still track the
-reference run.
+tables with larger members for the same PSMs. The parquet table set and the report size
+still track the reference run; the remaining count differences are analysed in §11.
 
 ### Clean-up
 
@@ -549,3 +555,160 @@ keeping them would only suggest a registration requirement that no longer exists
   versions match; only the optional `creator` warning remains.
 - `planemo test` (external engine, `.scratch/planemo/shed3.log`): **All 1 test(s)
   executed passed** — 33 jobs, 32 ok, `decoy_database` skipped by its gate.
+
+## 11. Parity audit: why the numbers are not identical to the Nextflow run
+
+The goal of this pass was to *name* the cause of the remaining quantitative difference, not
+to make the totals look alike. Everything below is measured, either inside the source
+pipeline's own container or by re-running this workflow against the local Galaxy.
+
+### The one parameter that did not match: Percolator's training FDRs
+
+`modules/local/openms/percolator/main.nf` passes only
+
+```
+-subset_max_train $params.subset_max_train -decoy_pattern $params.decoy_string
+-post_processing_tdc -score_type pep -score:fdr $params.run_fdr_cutoff
+-best_per_spectrum_only            (when params.best_per_spectrum_only)
+-debug $params.percolator_debug    (from conf/modules/id.config)
+```
+
+so every other PercolatorAdapter option falls back to the CTD **compiled into the tool
+inside the source's own image** (`ghcr.io/bigbio/openms-tools-thirdparty:2026.07.02`, the
+same image the reference run executed). Dumped with
+`PercolatorAdapter -write_ctd .`:
+
+| CTD key | value in the source image | the source passes | this workflow |
+| --- | --- | --- | --- |
+| `score_type` | `q-value` | `-score_type pep` | `pep` |
+| `decoy_pattern` | `random` | `-decoy_pattern rev` | `rev` |
+| `post_processing_tdc` | `false` | `-post_processing_tdc` | `true` |
+| `best_per_spectrum_only` | `false` | flag (`best_per_spectrum_only=True`) | `true` |
+| `subset_max_train` | `0` | `-subset_max_train 300000` | `300000` |
+| `generic_feature_set` | `false` | – | `false` |
+| `maxiter` | `10` | – | `10` |
+| **`testFDR`** | **`0.01`** | – (never passed) | `0.01` (was `0.05`) |
+| **`trainFDR`** | **`0.01`** | – (never passed) | `0.01` (was `0.05`) |
+| `score:fdr` | – | `0.1` (`run_fdr_cutoff`) | `0.1` (`run_fdr_cutoff`) |
+
+The `0.05` of release 0.2 came from an earlier assumption that OpenMS' CLI default was
+0.05; the CTD in the source image says 0.01, and `grep -rn "testFDR\|trainFDR"` over the
+whole pipeline tree returns nothing. So `0.05` was a deviation, and 0.01 is both the
+source's effective value and the wrapper default.
+
+The effect is large and deterministic (same fixtures, same Galaxy, only this pair changed):
+
+| `testFDR`/`trainFDR` | PSMs at q ≤ 0.1 | per run |
+| --- | --- | --- |
+| 0.01 (= source) | **78** | BSA1_F1 33, BSA2_F1 21, BSA3_F1 13, BSA3_F2 11 |
+| 0.05 (0.2/0.3) | 66 | BSA1_F1 21, BSA2_F1 21, BSA3_F1 13, BSA3_F2 11 |
+
+`generic_feature_set=true` in the same A/B harness produced exactly the same 78 hits as
+the default, so the SVM feature-set flag is not a lever here.
+
+### What does not differ (checked one by one)
+
+- **Comet**: the module's flags (`-missed_cleavages 2`, `-min_peptide_length 6`,
+  `-max_peptide_length 40`, `-num_hits 1`, `-num_enzyme_termini full`, `-enzyme Trypsin`,
+  `-isotope_error 0/1`, `-precursor_charge 2:4`,
+  `-fixed_modifications 'Carbamidomethyl (C)'`, `-variable_modifications 'Oxidation (M)'`,
+  `-max_variable_mods_in_peptide 3`, `-precursor_mass_tolerance 5` in ppm,
+  `-fragment_mass_tolerance 0.03`, `-fragment_bin_offset 0`, `-minimum_peaks 10`,
+  `-clip_nterm_methionine true`, `-PeptideIndexing:IL_equivalent`,
+  `-PeptideIndexing:unmatched_action warn`, `-force`, `-debug 0`, plus the instrument
+  derived from the SDRF) are exactly the `comet_search` tool_state; the wrapper's second
+  enzyme is `null` on both sides.
+- **DecoyDatabase**: source `-method reverse -decoy_string rev -decoy_string_position
+  prefix`; the step leaves `method` at the wrapper default `reverse` and connects
+  `decoy_string`/`decoy_string_position`.
+- **PSMFeatureExtractor is feature-neutral here**: the CometAdapter `BSA2_F1.idXML` and the
+  PSMFeatureExtractor `BSA2_F1.idXML` both carry 374 hits with the *same* UserParam set
+  (0 added, 0 removed). The Galaxy step is a pass-through, it does not change Percolator's
+  input.
+- **ProteomicsLFQ**: source passes `-protein_inference aggregation -quantification_method
+  feature_intensity -targeted_only true -feature_with_id_min_score 0.1
+  -mass_recalibration false -Seeding:algorithm biosaur2 -Seeding:intThreshold 1000
+  -protein_quantification unique_peptides -alignment_order star
+  -PeptideQuantification:quantify_decoys -psmFDR 1.0 -proteinFDR 1.0
+  -picked_proteinFDR true`. `-feature_without_id_min_score` is *not* passed because
+  `targeted_only=true`; its CTD default is 0.0, which is what the step carries. (An earlier
+  note that the source uses 0.75 was wrong — that value belongs to a different parameter
+  set.)
+- **OpenMS version**: both sides run 3.6.0 (checked in the containers).
+
+### What actually differs: the rescoring stage
+
+`subworkflows/local/peptide_database_search/main.nf` routes the hits by *engine count*:
+
+```groovy
+} else if (params.search_engines.tokenize(",").unique().size() > 1) {
+    PSM_CLEAN(ch_id_msgf.mix(ch_id_comet).mix(ch_id_sage)...)
+    ch_id_files_out = PSM_CLEAN.out.idparquet
+} else {
+    ch_id_files_out = ch_id_msgf.mix(ch_id_comet).mix(ch_id_sage)
+}
+```
+
+With `search_engines = "comet,sage"` the source therefore replaces OpenMS' own PSM-feature
+step with `rescoring psm_feature_clean`, which merges the per-run hits of *all* engines into
+one parquet and writes a single union Percolator feature table: the 14 Comet features, the 9
+Sage features, and two `CONSENSUS:<engine>` indicator columns, with the features of a
+missing engine imputed (worst case for the candidate's target/decoy orientation) and the
+`mods`/`mod_sites`/`nce`/`instrument` columns dropped.
+
+This workflow (v1 scope: Comet only) takes the *other* branch — a per-run idXML into
+`PSMFeatureExtractor`, i.e. the raw single-engine feature set. Both then run
+PercolatorAdapter with identical flags, but on different matrices, so the SVM learns
+different weights and assigns different q-values to the *same* candidates.
+
+That the candidates themselves are not the problem was measured: the six CometAdapter
+outputs hold 2,212 hits, and in the 0.05 comparison all 35 PSMs unique to either run (23
+Galaxy-only, 12 source-only) were found in that candidate list. The divergence is a ranking
+and q-value effect downstream of the search, not a search-coverage effect.
+
+### Measured overlap after the FDR fix (0.01)
+
+78 Galaxy PSMs vs 55 source PSMs, keyed on `(run_file_name, scan, sequence, charge)`:
+
+| bucket | PSMs |
+| --- | --- |
+| identical in both runs | 48 |
+| this workflow only | 30 |
+| source only | 7 |
+
+At `(run_file_name, sequence, charge)` the split is 38 / 22 / 7, and the decoys are 3
+(BSA1_F1 2, BSA2_F1 1) vs 2 (BSA1_F1 1, BSA2_F1 1). Recovering 48/55 = 87 % of the
+reference's PSMs while adding 30 of its own is what a different (single-engine, unimputed)
+Percolator matrix over the same candidate pool looks like; it is not a defect that can be
+tuned away with a flag, because the flag set is already identical.
+
+Both pipelines leave the same runs empty (`BSA1_F2`, `BSA2_F2` → 0 PSMs); `BSA3_F1` is the
+one run where only this workflow quantifies anything (13 PSMs), and the per-run shape agrees
+where the data have signal.
+
+The QPX layer adds two cosmetic differences: the wrapper bundles qpx 1.3.0 (source: 1.1.3),
+so `qpx.psm` has 27 columns instead of 26 (`modification_candidates`) and
+`qpx.provenance` five rows instead of two.
+
+### Conclusion
+
+The workflows are parameter-identical after this pass (`testFDR`/`trainFDR` back to 0.01,
+everything else already matched, verified against the source container's CTD and the
+pipeline modules). The residual quantitative difference has one cause: the source pipeline
+searches with two engines and therefore feeds Percolator a **union feature table produced by
+`quantms-rescoring psm_feature_clean`** (imputed, with engine indicators), where this
+workflow — Comet only, by scope — feeds it OpenMS' plain single-engine feature set from
+`PSMFeatureExtractor`. Same candidates, same cutoff, different discriminant.
+
+Two consequences are recorded in the ledger as open requirements rather than fixes: adding a
+Sage step plus the `psm_feature_clean` union, and deriving the modification set from the SDRF
+instead of pinning it.
+
+### Verification status (parity pass)
+
+- `scripts/check-workflow.py`: **0 problems** (informational non-default selects unchanged;
+  the Percolator FDR pair is now at the wrapper default).
+- `gxwf validate`: **13 validated, 0 skipped**.
+- `planemo test` (external engine, `.scratch/planemo/shed6.log`): **All 1 test(s) executed
+  passed** — 33 jobs, 33 terminal, `decoy_database` skipped; invocation
+  `8e9b4126ee6f6470` / history `c678798d86e6be56`.

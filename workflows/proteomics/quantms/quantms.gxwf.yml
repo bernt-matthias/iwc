@@ -475,8 +475,8 @@ steps:
         subset_max_train: 300000
         cpos: 0
         cneg: 0
-        testFDR: 0.05
-        trainFDR: 0.05
+        testFDR: 0.01
+        trainFDR: 0.01
         maxiter: 10
         nested_xval_bins: 1
         quick_validation: false

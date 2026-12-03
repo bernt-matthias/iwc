@@ -24,8 +24,18 @@ Run every step from Tool Shed wrappers; retire the authored user-defined tools.
 - The workflow needs a Galaxy that registers the `sdrf.tsv` datatype
   (`galaxyproject/galaxy` `release_26.1`)
 - Verified with `planemo test` against a local Galaxy 26.1 with the eleven pinned revisions
-  installed: 33 jobs (32 ok, `decoy_database` skipped by its gate) and all output assertions pass;
-  66 PSMs (64 target / 2 decoy), 37 peptides, 44 protein entries, 8 QPX parquet tables
+  installed: 33 jobs (`decoy_database` skipped by its gate) and all output assertions pass;
+  78 PSMs (75 target / 3 decoy), 43 peptides, 53 features, 32 protein groups, 8 QPX parquet tables
+- Parity pass: Percolator's `trainFDR`/`testFDR` go back to the wrapper default 0.01, which the
+  source pipeline also runs (it passes neither flag; `PercolatorAdapter -write_ctd` inside its own
+  container prints 0.01/0.01). The 0.05 of 0.2/0.3 was a deviation from the source, not a fidelity
+  fix. A/B on the same fixtures: 0.01 -> 78 PSMs, 0.05 -> 66
+- Documented the one remaining difference to the source run instead of tuning it: the source searches
+  with `comet,sage` and merges both engines through `quantms-rescoring psm_feature_clean` before
+  Percolator (union of 14 Comet + 9 Sage features and two engine indicators), while this workflow is
+  Comet-only and feeds OpenMS `PSMFeatureExtractor` (feature-neutral here). Same candidates, different
+  discriminant: 48 of the reference's 55 PSMs are reproduced identically, 7 are missing, 30 are added;
+  BSA1_F2 and BSA2_F2 stay empty in both runs
 
 ## [0.2] - 2026-11-30
 
@@ -45,8 +55,8 @@ Close the FDR fidelity gap and expose the upstream artefacts.
   `openms_design`; tests assert on all of them
 - Comet searches with the SDRF's modifications (carbamidomethyl (C) fixed, oxidation (M)
   variable); the missing fixed modification was costing ~40% of the identifications
-- Percolator `trainFDR`/`testFDR` pinned to 0.05, the OpenMS CLI default the source relies on
-  (the wrapper would have used 0.01)
+- Percolator `trainFDR`/`testFDR` pinned to 0.05, which this workflow assumed was the OpenMS CLI
+  default the source relies on (reverted in 0.3: the source's container defaults them to 0.01)
 - Drop the inert `when: $(inputs.when)` gate from the ProteomicsLFQ step: the replacement wrapper
   has no `when` parameter, so Galaxy refused to schedule the invocation (`when_not_boolean`)
 - `qpx_parquet` elements are typed `parquet` (Galaxy ships that datatype) instead of generic `data`
