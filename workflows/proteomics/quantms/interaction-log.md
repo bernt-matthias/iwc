@@ -784,3 +784,116 @@ what a `GalaxyUserTool` can do with that:
   `BSA3_F2` is the visible residual: 10 PSMs in the reference, none here, although the merged feature
   table for that run holds 480 PSMs and running `PercolatorAdapter` directly on the bundle (no
   conversion) also returns none.
+
+## 13. Root cause of the residual Nextflow difference: wrapper containers vs the source image
+
+Section 12 closed the structural gap (both engines + the union) and left a numeric difference:
+47 PSMs here vs 55 in the reference, with `BSA3_F2` empty. This section pins that difference down by
+comparing the intermediates of the two runs and by re-running the source's own steps in the source's
+own container.
+
+### Container provenance, read from the reference run
+
+`pipeline_info/nf_core_quantms_software_mqc_versions.yml` of run 34121966406:
+
+```
+COMET:        CometAdapter: 3.6.0-pre-HEAD-2026-07-02   Comet: 2025.01 rev. 1 (4181df6)
+PERCOLATOR:   PercolatorAdapter: 3.6.0-pre-HEAD-2026-07-02
+SAGE:         SageAdapter: 3.6.0-pre-HEAD-2026-07-02     sage: null
+```
+
+The workflow runs the galaxyp OpenMS 3.6+galaxy0 wrappers, whose requirements resolve to the bioconda
+`openms`/`openms-thirdparty` 3.6.0 mulled image. Both images were inspected in-container:
+
+| | Nextflow image `ghcr.io/bigbio/openms-tools-thirdparty:2026.07.02` | Galaxy (bioconda mulled) |
+| --- | --- | --- |
+| OpenMS | `3.6.0-pre-HEAD-2026-07-02`, rev `309b88a` | `3.6.0` final, rev `5d5cbff` (Oct 9 2026) |
+| Comet | `2025.01 rev. 1 (4181df6)` | `2024.01 rev. 1` |
+
+### Cause 1 — the newer OpenMS renames/drops four Comet metavalues
+
+`CometAdapter` run in both images on the same `BSA3_F2.mzML` and the same FASTA, with the source's own
+flags (identical row counts, 317 PSMs in both cases), reports different metavalue names:
+
+```
+source image : MS:1002252 COMET:xcorr  MS:1002253 COMET:deltaCn  MS:1002255 COMET:spscore
+               MS:1002256 COMET:sprank Comet:lnrSp  Comet:IonFrac COMET:IonFrac ...
+biocontainer : MS:1002252             MS:1002253 COMET:deltaCn  MS:1002255
+               MS:1002256             (nothing)   COMET:IonFrac ...
+```
+
+`quantms-rescoring`'s consensus registry (`consensus_features.py`) is keyed on those **names**
+(`COMET:xcorr`, `COMET:spscore`, `COMET:sprank`, `Comet:lnrSp`), so in the Galaxy chain they are never
+registered, never imputed and never advertised to Percolator. The union step says so itself:
+
+```
+Galaxy    : WARNING Consensus features declared by the registry but never observed ...:
+            COMET:sprank, COMET:spscore, COMET:xcorr, Comet:lnrSp, MS:1002257
+source img: WARNING Consensus features declared by the registry but never observed ...: MS:1002257
+```
+
+Measured effect on the Percolator input (same run, same flags, same union tool):
+
+```
+Galaxy union      -> Rescoring 376 PSMs in-process with 30 features
+source-image union-> Rescoring 376 PSMs in-process with 34 features
+```
+
+The difference is not just four extra columns: in the source image's table `COMET:xcorr`,
+`COMET:spscore`, `COMET:sprank`, `Comet:lnrSp` and `Comet:IonFrac` are present on **every** row
+(worst-case imputed for the 163 of 480 rows that only Sage identified), while in the Galaxy table they
+are missing on exactly those rows. The three row patterns otherwise match one-for-one
+(214 / 163 / 103 rows in both).
+
+### Cause 2 — different Comet binary, so different scores
+
+`search_params.parquet` of the two Comet bundles: `# comet_version 2024.01 rev. 1` (Galaxy) vs
+`# comet_version 2025.01 rev. 1 (4181df6)` (source). The candidate sets are the same (316 of 317
+Comet hits shared), but the scores are not: comparing `MS:1002252` (xcorr) for shared candidates,
+97 of 200 differ (e.g. `0.275` vs `0.274`, `0.196` vs `0.195`). Small per-score differences, but every
+PSM in this dataset sits close to the cutoff.
+
+### What is *not* the cause (checked and excluded)
+
+- **Sage**: `SageAdapter` on `BSA3_F2` produces the same 266 PSMs with the same metavalue names in
+  both images, so batching (the source searches all six runs in one task and rips the identifications
+  apart) and `-min_peaks 1` vs `10` make no difference here.
+- **Percolator**: running the *source image's* `PercolatorAdapter` on the *Galaxy* union bundle gives
+  the same result as the Galaxy run (0 identifications for `BSA3_F2`), and `-threads` 1/2/4 changes
+  nothing, so the adapter build and the thread count are not the lever.
+- **The parquet→idXML conversion**: `PercolatorAdapter` reads the idparquet bundle directly in the
+  source pipeline, but feeding it the conversion result gives identical scores (section 12).
+- **The union step**: `psm_feature_clean` is the same container and produces the same 480 candidate
+  PSMs (376 after deduplication) with both inputs.
+
+### Why the difference lands on the FDR cutoff
+
+Every reported PSM in both pipelines is weak: the `qpx.psm` PEPs of the reference run are 0.13–0.39, and
+so are ours for the PSMs both pipelines find. The reported `q-value` (TDC on the SVM score) is what the
+`-score:fdr 0.1` cutoff filters, and on ~376 PSMs per run the estimate is coarse — the in-process
+Percolator library quantises it (`-score:fdr 1.0` on the Galaxy union: 474 hits, 465 with PEP 1.0 and 9
+with PEP 1/41). Consequently small score/feature shifts move PSMs across the cutoff:
+
+| run | reference | this workflow | identical |
+| --- | --- | --- | --- |
+| `BSA1_F1` | 19 | 17 | 13 |
+| `BSA2_F1` | 26 | 30 | 25 |
+| `BSA3_F2` | 10 | 0 | 0 |
+| `BSA1_F2`, `BSA2_F2`, `BSA3_F1` | 0 | 0 | – |
+
+`BSA3_F2` is the visible casualty. All ten of its reference PSMs exist as candidates in the Galaxy
+union with the same sequences, and their q-values land just above the cutoff: 0 identifications at
+`-score:fdr` 0.15 and 0.2, 9 at 0.3 (measured on the source-image union).
+
+### Conclusion
+
+The remaining difference is **container provenance, not workflow logic**: the Tool Shed wrappers pin
+the bioconda OpenMS 3.6.0 build (Comet 2024.01, without the four text-named Comet metavalues the
+rescoring registry expects), whereas the source pipeline runs its own `2026.07.02` image (OpenMS
+`3.6.0-pre-HEAD`, Comet 2025.01). Closing it would require either a wrapper built against that image
+or user-defined tools over it — the alternative rejected in favour of the published wrappers.
+
+Operational note recorded while doing this: the singularity shim's sandbox tree
+(`/cache/pi-home/apptainer/sboxes`) loses files after a build, so the comparisons above run from
+sandboxes built directly into a scratch directory (`/cache/pi-home/scratch/tp_sb`, 19,111 files,
+156 OpenMS binaries, stable) instead of through the shim.

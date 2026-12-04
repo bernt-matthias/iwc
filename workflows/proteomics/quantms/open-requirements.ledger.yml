@@ -540,6 +540,36 @@ discoveries:
   impact: >-
     The remaining parity difference is engine-level and not fixable inside this workflow without
     changing the pinned wrapper or the biocontainer; it is recorded rather than tuned.
+- id: wrapper-containers-differ-from-source-image
+  raised_by: run-workflow-test (root-cause pass on the residual Nextflow difference)
+  evidence: >-
+    The reference run's nf_core_quantms_software_mqc_versions.yml lists CometAdapter/PercolatorAdapter/
+    SageAdapter 3.6.0-pre-HEAD-2026-07-02 and Comet 2025.01 rev. 1 (4181df6), i.e.
+    ghcr.io/bigbio/openms-tools-thirdparty:2026.07.02 (OpenMS revision 309b88a). Running that image's
+    CometAdapter in-container on BSA3_F2 with the source's flags emits COMET:xcorr, COMET:spscore,
+    COMET:sprank and Comet:lnrSp; the bioconda OpenMS 3.6.0 build (revision 5d5cbff, Comet 2024.01)
+    that the galaxyp wrappers resolve to emits only the MS:10022xx accessions. Feeding both unions to
+    the same PercolatorAdapter reports 34 features for the source-image bundle and 30 for the Galaxy
+    bundle, and 97 of 200 shared Comet candidates get a different xcorr.
+  impact: >-
+    quantms-rescoring's consensus registry is keyed on the metavalue names, so the four missing ones
+    are neither advertised nor imputed: Percolator sees a weaker Comet signal, especially on the ~34%
+    of merged PSMs identified only by Sage. This is where the remaining PSM difference comes from
+    (BSA2_F1 25/26 identical, BSA1_F1 13/19, BSA3_F2 0/10 although all ten are candidates here). It is
+    not fixable inside this workflow without changing the pinned wrappers or replacing them with user
+    tools over the source image, which the published-wrapper policy rules out.
+- id: sboxes-tree-loses-files
+  raised_by: run-workflow-test (container-level reproductions)
+  evidence: >-
+    After `apptainer build --sandbox docker://ghcr.io/bigbio/openms-tools-thirdparty:2026.07.02`
+    completed with 20,785 files, the tree under /cache/pi-home/apptainer/sboxes lost entries within
+    minutes (down to ~9k-19k files, /opt/OpenMS/bin missing CometAdapter, SageAdapter and
+    IDFileConverter, the quantms-rescoring sandbox losing python's encodings). Building the same image
+    into /cache/pi-home/scratch/tp_sb keeps all 19,111 files and 156 OpenMS binaries stable, and the
+    same holds for quantms-rescoring in /cache/pi-home/scratch/qres_sb.
+  impact: >-
+    Container-level experiments must build their sandbox outside the shim's sboxes directory; jobs run
+    through the shim can otherwise fail on a container that was complete when it was built.
 
 decisions:
 - id: protein-database-required-fasta-input
@@ -978,3 +1008,17 @@ decisions:
   evidence:
   - percolator-accepts-idparquet-but-wrapper-lacks-it
   - openms-idparquet-needs-directory-suffix
+- id: document-container-provenance-as-the-residual-cause
+  decided_by: run-workflow-test (root-cause pass)
+  decision: >-
+    Keep the published galaxyp wrappers and record the container-provenance difference as the residual
+    cause of the Nextflow/Galaxy PSM difference, instead of replacing the search and rescoring steps
+    with user-defined tools over the source image to chase the last 8 PSMs.
+  rationale: >-
+    The workflow logic is now identical to the source (both engines, the union, the same Percolator
+    settings, the same SDRF tolerances); what differs are the container builds the Tool Shed wrappers
+    pin. Swapping them for user tools would trade reproducibility and reproducibility-review value for
+    a numeric match on 8 borderline PSMs of a 6-run pilot.
+  evidence:
+  - wrapper-containers-differ-from-source-image
+  - sage-version-and-batching-difference

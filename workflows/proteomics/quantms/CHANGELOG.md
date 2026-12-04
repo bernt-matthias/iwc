@@ -28,11 +28,15 @@ Carry the source pipeline's two-engine PSM union instead of documenting the gap.
   reference run's 55, 36 features (41), 16 protein groups (22), 34 MSstats rows (40)
 - Parity: the structural gap is closed (same engines, same union step, same Percolator settings);
   38 of the reference's 55 PSMs are identical, 9 are added, 17 missing. The remaining difference is
-  engine-level: the reference runs Sage 0.14.7 once over all six runs and rips the per-run
-  identifications back out, while this workflow runs one Sage task per run on the biocontainer's
-  Sage 0.14.6. `BSA3_F2` is the visible consequence: 10 PSMs in the reference, none here, although
-  its merged feature table carries 480 PSMs (checked directly against `PercolatorAdapter`, so the
-  parquet→idXML conversion is not the cause)
+  container provenance, measured against the source's own image: the wrappers pin bioconda OpenMS
+  3.6.0 (rev 5d5cbff, Comet 2024.01), the source runs OpenMS 3.6.0-pre-HEAD-2026-07-02 (rev 309b88a,
+  Comet 2025.01 rev. 1). The newer OpenMS drops four Comet metavalues the rescoring registry is keyed
+  on (`COMET:xcorr`, `COMET:spscore`, `COMET:sprank`, `Comet:lnrSp`), so Percolator gets 30 features
+  instead of 34 and gets no worst-case imputation for them on the 163 of 480 Sage-only PSMs; and
+  Comet 2025.01 vs 2024.01 changes 97 of 200 shared xcorr values. Sage output, union row patterns,
+  candidate sets, Percolator build and thread count were all verified to be equal, and every reported
+  PSM is borderline (reference PEPs 0.13–0.39), which is why `BSA3_F2` (10 PSMs in the reference, all
+  present here as candidates) ends up above the q-value cutoff
 
 ## [0.3] - 2026-12-03
 

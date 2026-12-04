@@ -162,14 +162,25 @@ the Percolator CTD defaults it relies on (the source passes no `-testFDR`/`-trai
 
 The two-engine union is now part of the workflow, so the earlier structural gap (Comet-only
 searches ranked by `PSMFeatureExtractor`) is closed: `interaction-log.md` §11 records that audit and
-§12 the conversion. What remains is a numeric, engine-level difference: the reference runs Sage
-0.14.7 from `ghcr.io/bigbio/openms-tools-thirdparty:2026.07.02` through a SAGE process that searches
-all six runs in one task and rips the per-run identifications back out, while this workflow runs
-one Sage task per run (Sage 0.14.6 from the biocontainer) and hands each run's tables straight to
-`psm_feature_clean`. `BSA3_F2` is where that shows: the reference keeps 10 PSMs there, this workflow
-none, although its merged feature table for that run carries 480 PSMs and OpenMS' `PercolatorAdapter`
-returns no identification below q-value 0.1 for it (checked directly on the idparquet bundle, so the
-parquet→idXML conversion is not the cause). Both empty `*_F2` runs are empty in the reference too.
+§12 the conversion. What remains is **container provenance, not workflow logic** (§13 has the
+measurements): the Tool Shed wrappers pin the bioconda OpenMS `3.6.0` build (revision `5d5cbff`, Comet
+`2024.01`), the source runs its own `ghcr.io/bigbio/openms-tools-thirdparty:2026.07.02` (OpenMS
+`3.6.0-pre-HEAD-2026-07-02`, revision `309b88a`, Comet `2025.01 rev. 1`). Two measurable consequences:
+
+- the newer OpenMS emits four fewer Comet metavalues (`COMET:xcorr`, `COMET:spscore`, `COMET:sprank`,
+  `Comet:lnrSp`). quantms-rescoring's consensus registry is keyed on those names, so they are neither
+  advertised nor imputed and Percolator receives **30 features instead of 34** — the missing ones are
+  absent (rather than worst-case imputed) on the 163 of 480 merged PSMs that only Sage identified
+- Comet `2025.01` and `2024.01` score differently: the candidate sets are the same (316 of 317 hits
+  shared) but 97 of 200 shared candidates get a different xcorr
+
+Everything else was verified to match: Sage produces the same 266 PSMs with the same metavalues in
+both containers, the union produces the same 480 candidate PSMs with the same row patterns, and the
+source image's `PercolatorAdapter` on this workflow's union bundle gives the same result as the
+workflow's own (`BSA3_F2`: no identification at q-value 0.1, 9 at 0.3), so the adapter build, the
+`-threads` value and the parquet→idXML conversion are not levers. Every reported PSM in both runs is
+borderline (reference PEPs 0.13–0.39), which is why `BSA3_F2` is the visible casualty: all ten of its
+reference PSMs are candidates here with the same sequences, they just sit above the q-value cutoff.
 
 The QPX wrapper bundles qpx 1.3.0 where the reference run runs 1.1.3, so it writes larger members
 for the same tables and adds one column (`modification_candidates`); the parquet collection also

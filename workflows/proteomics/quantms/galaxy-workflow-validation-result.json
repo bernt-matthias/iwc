@@ -92,7 +92,7 @@
         "reference": 103632,
         "galaxy": 131360
       },
-      "conclusion": "The workflow now reproduces the source pipeline's identification branch structurally: both engines the profile configures are run (CometAdapter and SageAdapter, 5 ppm / 0.03 Da as the SDRF declares), their idparquet bundles are merged per run by the source's own quantms-rescoring psm_feature_clean (container ghcr.io/bigbio/quantms-rescoring:0.0.24), and PercolatorAdapter consumes the union with the CTD defaults the source relies on (testFDR/trainFDR 0.01, score:fdr 0.1, best_per_spectrum_only). The result moved from 78 PSMs (Comet-only) to 47 against the reference's 55, with 38 PSMs identical on (run, scan, sequence, charge), 9 workflow-only and 17 reference-only. The remaining difference is engine-level, not structural: the reference runs Sage 0.14.7 once over all six runs and rips the per-run identifications back out with IDRipper, while this workflow runs one Sage task per run on the biocontainer's Sage 0.14.6 (the wrapper hardcodes -threads ${GALAXY_SLOTS:-1}). BSA3_F2 makes it visible: the reference keeps 10 PSMs, this workflow none, although its merged feature table for that run carries 480 PSMs and running PercolatorAdapter directly on the idparquet bundle (bypassing the parquet->idXML conversion) also yields no identification below q-value 0.1. BSA1_F2 and BSA2_F2 are empty in both pipelines. The qpx 1.3.0 wrapper (source: 1.1.3) adds the modification_candidates column and larger members for the same tables.",
+      "conclusion": "Both identification branches are now structurally identical to the source (CometAdapter + SageAdapter with the SDRF tolerances, quantms-rescoring psm_feature_clean per run in the source's own container, PercolatorAdapter with the same CTD defaults and -score:fdr 0.1). The remaining difference is container provenance, measured against the source's own image: the galaxyp wrappers pin bioconda OpenMS 3.6.0 (revision 5d5cbff, Comet 2024.01 rev. 1) while the reference run uses ghcr.io/bigbio/openms-tools-thirdparty:2026.07.02 (OpenMS 3.6.0-pre-HEAD-2026-07-02, revision 309b88a, Comet 2025.01 rev. 1). Consequence 1: the newer OpenMS no longer emits the Comet metavalues COMET:xcorr, COMET:spscore, COMET:sprank and Comet:lnrSp, which are exactly the names quantms-rescoring's consensus registry is keyed on, so they are neither advertised nor imputed - PercolatorAdapter reports 30 features for the Galaxy union versus 34 for the same run built from the source image (measured: 'Rescoring 376 PSMs in-process with 30 features' vs '... 34 features'), and the missing columns are absent instead of worst-case imputed on the 163 of 480 merged PSMs that only Sage identified. Consequence 2: Comet 2025.01 vs 2024.01 changes the scores - the candidate sets agree (316 of 317 Comet hits shared) but 97 of 200 shared candidates get a different xcorr (e.g. 0.275 vs 0.274). Excluded as causes: Sage output is identical in both containers (266 PSMs with the same metavalues for BSA3_F2, so batching and -min_peaks 1 vs 10 do not matter), the union produces the same 480 candidate PSMs with the same three row patterns (214/163/103), the source image's PercolatorAdapter on the Galaxy union bundle gives the same result as the Galaxy run (BSA3_F2: none at q 0.1, 9 at 0.3), and -threads 1/2/4 changes nothing. Because every reported PSM is borderline (reference PEPs 0.13-0.39 and the in-process Percolator quantises the estimate - 465 of 474 hits at PEP 1.0, 9 at 1/41), a small score/feature shift moves PSMs across the cutoff: BSA2_F1 25 of 26 identical, BSA1_F1 13 of 19, and BSA3_F2 0 of 10 although all ten reference PSMs are present in the Galaxy union with the same sequences.",
       "qpx_psm_parquet_bytes": {
         "reference": 21021,
         "galaxy": 24669
@@ -100,6 +100,29 @@
       "multiqc_report_bytes": {
         "reference": 2580913,
         "galaxy": 2586840
+      },
+      "per_run_psm": {
+        "reference": {
+          "BSA1_F1": 19,
+          "BSA2_F1": 26,
+          "BSA3_F2": 10,
+          "BSA1_F2": 0,
+          "BSA2_F2": 0,
+          "BSA3_F1": 0
+        },
+        "galaxy": {
+          "BSA1_F1": 17,
+          "BSA2_F1": 30,
+          "BSA3_F2": 0,
+          "BSA1_F2": 0,
+          "BSA2_F2": 0,
+          "BSA3_F1": 0
+        },
+        "identical": {
+          "BSA1_F1": 13,
+          "BSA2_F1": 25,
+          "BSA3_F2": 0
+        }
       }
     },
     "settled_risks": [
@@ -118,7 +141,7 @@
       "pmultiqc content fidelity is only weakly asserted (has_text \"multiqc\"); the run still logs degradations for sections whose inputs v1 does not supply.",
       "Fixture availability: all four fixtures are remote raw.githubusercontent URLs, so the test needs network access.",
       "Fixed and variable modifications are pinned in tool_state rather than derived from the SDRF (the source reads them from the SDRF); matching them requires a workflow with modification inputs.",
-      "Sage parity: the source searches all six runs in one Sage task with Sage 0.14.7 from ghcr.io/bigbio/openms-tools-thirdparty:2026.07.02 and splits the result with IDRipper, while this workflow runs one SageAdapter task per run on Sage 0.14.6 from the galaxyp wrapper's biocontainer. The merged feature table for BSA3_F2 (480 PSMs) yields no Percolator identification at 0.1 where the reference keeps 10."
+      "Container provenance: the Tool Shed wrappers run bioconda OpenMS 3.6.0 (rev 5d5cbff, Comet 2024.01) while the source runs OpenMS 3.6.0-pre-HEAD-2026-07-02 (rev 309b88a, Comet 2025.01). This costs four Comet metavalues the rescoring registry expects (30 vs 34 Percolator features) and shifts xcorr scores, which moves borderline PSMs across the 0.1 q-value cutoff. Closing it needs a wrapper built against the source image or a user-defined tool over it."
     ]
   },
   "import_hygiene": {
