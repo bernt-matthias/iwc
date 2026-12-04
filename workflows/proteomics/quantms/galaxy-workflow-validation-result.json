@@ -3,10 +3,10 @@
   "workflow_path": "workflows/proteomics/quantms/quantms.gxwf.yml",
   "status": "pass",
   "not_run_reason": null,
-  "validated_at": "2026-12-03T22:01:30Z",
+  "validated_at": "2026-12-04T15:40:00Z",
   "summary": {
-    "steps": 13,
-    "tool_state_ok": 13,
+    "steps": 15,
+    "tool_state_ok": 15,
     "tool_state_fail": 0,
     "tool_state_skip": 0,
     "structure_errors": 0,
@@ -15,10 +15,10 @@
   },
   "checked": [
     "gxformat2 structure (class GalaxyWorkflow, map-form inputs/outputs/steps, frame annotations)",
-    "per-step tool_state against the cached tool input schemas for all 13 steps, including the 3.6+galaxy0 Perl/OpenMS wrappers (DecoyDatabase, CometAdapter, PSMFeatureExtractor, PercolatorAdapter, ProteomicsLFQ)",
-    "all 13 steps resolve to invalidatable Tool Shed revisions; the workflow embeds no GalaxyUserTool definitions any more (the five galaxyp wrappers replaced them)",
-    "shed-pinned steps resolve and their tool_state validates (DecoyDatabase 17:3e0fdec1b948, CometAdapter 10:cd045b45b80a, PSMFeatureExtractor 12:28828e8d9045, PercolatorAdapter 10:ebeb62fdfb30, ProteomicsLFQ 0:88dc3dbdcaed, pick_value 1:b19e21af9c52, core __SORTLIST__ x2)",
-    "13-step shape after migrating the five authored user-defined tools to the published galaxyp wrappers (quantmsutils_checksamplesheet, sdrfpipelines_convert_openms, qpx_convert_openms_consensus, quantmsutils_mzmlstats, pmultiqc)"
+    "per-step tool_state against the cached tool input schemas for all 15 steps, including the 3.6+galaxy0 Perl/OpenMS wrappers (DecoyDatabase, CometAdapter, SageAdapter, IDFileConverter, PercolatorAdapter, ProteomicsLFQ) and the inline GalaxyUserTool (quantms_psm_feature_clean)",
+    "every Tool Shed step resolves to a pinned revision (DecoyDatabase 17:3e0fdec1b948, CometAdapter 10:cd045b45b80a, SageAdapter 308df9e927d2, IDFileConverter 3fb82584edfd, PercolatorAdapter 10:ebeb62fdfb30, ProteomicsLFQ 0:88dc3dbdcaed, pick_value 1:b19e21af9c52, core __SORTLIST__ x2, plus the quantms-utils / sdrf-pipelines / QPX / pmultiqc wrappers)",
+    "the inline GalaxyUserTool declares two data_collection inputs (parquet) and one data_collection input (mzml) plus a collection output with discover_datasets; its shell_command expression syntax and the mapping over the nested engine bundles were verified with dedicated probe workflows against the same Galaxy",
+    "13-step shape after migrating the five authored user-defined tools to the published galaxyp wrappers, then 15 steps after adding the two-engine union chain (CometAdapter + SageAdapter idparquet -> psm_feature_clean -> IDFileConverter) and dropping PSMFeatureExtractor"
   ],
   "diagnostics": [],
   "residual_runtime_risks": [
@@ -28,7 +28,7 @@
       "proving_artifact": "The planemo run's upload of BSA_design.sdrf.tsv plus the datatypes listing (GET /api/datatypes?extension_only=true -> sdrf: ['sdrf.tsv'])."
     },
     {
-      "risk": "Three steps run containers that have no bioconda counterpart (ghcr.io/bigbio/openms-tools-thirdparty:2026.07.02, ghcr.io/bigbio/qpx:1.1.2, quay.io/biocontainers/quantms-utils:0.0.25).",
+      "risk": "Three steps run containers that have no bioconda counterpart (ghcr.io/bigbio/openms-tools-thirdparty:2026.07.02 for the OpenMS wrappers, quay.io/biocontainers/qpx:1.3.0 for the QPX wrapper, and ghcr.io/bigbio/quantms-rescoring:0.0.24 for the inline GalaxyUserTool).",
       "why_static_cannot_settle": "Static validation never resolves containers; they only run under a container-enabled Galaxy.",
       "proving_artifact": "The planemo test's per-job command lines and exit codes."
     },
@@ -60,46 +60,46 @@
   ],
   "runtime_verification": {
     "status": "pass",
-    "run": "planemo 0.75.48 test --engine external_galaxy against a local Galaxy 26.1.3.dev0 (galaxyproject/galaxy release_26.1, HEAD 42dd9d7, singularity/apptainer enabled, all eleven pinned Tool Shed revisions installed via a paced installer, --no_shed_install)",
-    "evidence": ".scratch/planemo/shed6-tool_test_output.json (\"All 1 test(s) executed passed\"), log .scratch/planemo/shed6.log, Galaxy invocation 8e9b4126ee6f6470 / history c678798d86e6be56 (state completed, 33 jobs, decoy_database skipped); reference comparison .scratch/nf-reference/run-34121966406",
-    "result": "30 workflow steps expand to 33 jobs (decoy_database skipped by its gate); all outputs produced (sdrf_validation_report, sdrf_config 1,551 B, openms_design 254 B, msstats_in 4,694 B, multiQc report 2,587,885 B, final_result h5mu 138,096 B, ProteomicsLFQ mzTab 57,604 B) and all test assertions pass (qpx_parquet 8 typed parquet elements named qpx.{dataset,feature,ontology,pg,provenance,psm,run,sample}, idresults 6 idXML elements)",
+    "run": "planemo 0.75.48 test --engine external_galaxy against a local Galaxy 26.1.3.dev0 (galaxyproject/galaxy release_26.1, HEAD 42dd9d7, singularity/apptainer enabled, all twelve pinned Tool Shed revisions installed via a paced installer, --no_shed_install)",
+    "evidence": ".scratch/planemo/shed7-tool_test_output.json (\"All 1 test(s) executed passed\", 1 test, 0 errors, 0 failures), log .scratch/planemo/shed8.log, Galaxy invocation 96990fedc6fbbfff / history e01ab6a2899dc8b0 (state completed, 45 jobs, decoy_database skipped); reference comparison .scratch/nf-reference/run-34121966406",
+    "result": "32 workflow steps expand to 45 jobs (decoy_database skipped by its gate); all outputs produced (sdrf_validation_report 0 B, sdrf_config 1,551 B, openms_design 254 B, msstats_in 3,148 B, MultiQC report 2,586,840 B, final_result h5mu 131,360 B) and all test assertions pass (qpx_parquet 8 typed parquet elements named qpx.{dataset,feature,ontology,pg,provenance,psm,run,sample}, idresults 6 idXML elements BSA1_F1..BSA3_F2)",
     "quantitative_parity": {
       "reference": "bigbio/quantms CI run 34121966406 (same fixtures, run_fdr_cutoff 0.1, PSM/protein FDR 1.0)",
       "psm": {
         "reference": 55,
         "reference_target": 53,
         "reference_decoy": 2,
-        "galaxy": 78,
-        "galaxy_target": 75,
-        "galaxy_decoy": 3,
-        "identical_run_scan_sequence_charge": 48,
-        "galaxy_only": 30,
-        "reference_only": 7
+        "galaxy": 47,
+        "galaxy_target": 45,
+        "galaxy_decoy": 2,
+        "identical_run_scan_sequence_charge": 38,
+        "galaxy_only": 9,
+        "reference_only": 17
       },
       "feature": {
         "reference": 41,
-        "galaxy": 53
+        "galaxy": 36
       },
       "protein_group": {
         "reference": 22,
-        "galaxy": 32
+        "galaxy": 16
       },
       "msstats_rows": {
         "reference": 40,
-        "galaxy": 51
+        "galaxy": 34
       },
       "h5mu_bytes": {
         "reference": 103632,
-        "galaxy": 138096
+        "galaxy": 131360
       },
-      "conclusion": "Parameters are identical after this pass: every flag the source pipeline passes is reproduced, and the Percolator options it does not pass are at the same CTD defaults (testFDR/trainFDR 0.01, verified with PercolatorAdapter -write_ctd inside ghcr.io/bigbio/openms-tools-thirdparty:2026.07.02). The remaining difference has one cause: the source searches with comet,sage and therefore routes the hits through quantms-rescoring psm_feature_clean, which writes a union Percolator feature table (14 Comet + 9 Sage features + 2 engine indicators, worst-case imputation); this workflow is Comet-only and feeds Percolator OpenMS' PSMFeatureExtractor output, which is feature-neutral here (identical UserParam sets before/after, checked on BSA2_F1). Same 2,212 Comet candidates, different discriminant and q-values: 48 of the reference's 55 PSMs are reproduced identically, 7 are missed, 30 are added. Flipping only testFDR/trainFDR changes the PSM count deterministically (0.01 -> 78, 0.05 -> 66), and generic_feature_set=true changes nothing, which pins the residual difference on the rescoring stage rather than on a mis-set flag. The qpx 1.3.0 wrapper (source: 1.1.3) adds the modification_candidates column and larger members for the same tables.",
+      "conclusion": "The workflow now reproduces the source pipeline's identification branch structurally: both engines the profile configures are run (CometAdapter and SageAdapter, 5 ppm / 0.03 Da as the SDRF declares), their idparquet bundles are merged per run by the source's own quantms-rescoring psm_feature_clean (container ghcr.io/bigbio/quantms-rescoring:0.0.24), and PercolatorAdapter consumes the union with the CTD defaults the source relies on (testFDR/trainFDR 0.01, score:fdr 0.1, best_per_spectrum_only). The result moved from 78 PSMs (Comet-only) to 47 against the reference's 55, with 38 PSMs identical on (run, scan, sequence, charge), 9 workflow-only and 17 reference-only. The remaining difference is engine-level, not structural: the reference runs Sage 0.14.7 once over all six runs and rips the per-run identifications back out with IDRipper, while this workflow runs one Sage task per run on the biocontainer's Sage 0.14.6 (the wrapper hardcodes -threads ${GALAXY_SLOTS:-1}). BSA3_F2 makes it visible: the reference keeps 10 PSMs, this workflow none, although its merged feature table for that run carries 480 PSMs and running PercolatorAdapter directly on the idparquet bundle (bypassing the parquet->idXML conversion) also yields no identification below q-value 0.1. BSA1_F2 and BSA2_F2 are empty in both pipelines. The qpx 1.3.0 wrapper (source: 1.1.3) adds the modification_candidates column and larger members for the same tables.",
       "qpx_psm_parquet_bytes": {
         "reference": 21021,
-        "galaxy": 26676
+        "galaxy": 24669
       },
       "multiqc_report_bytes": {
         "reference": 2580913,
-        "galaxy": 2587885
+        "galaxy": 2586840
       }
     },
     "settled_risks": [
@@ -118,7 +118,7 @@
       "pmultiqc content fidelity is only weakly asserted (has_text \"multiqc\"); the run still logs degradations for sections whose inputs v1 does not supply.",
       "Fixture availability: all four fixtures are remote raw.githubusercontent URLs, so the test needs network access.",
       "Fixed and variable modifications are pinned in tool_state rather than derived from the SDRF (the source reads them from the SDRF); matching them requires a workflow with modification inputs.",
-      "Search engines: this workflow runs Comet only, the source runs comet,sage and merges both through quantms-rescoring psm_feature_clean. Reproducing the union feature table is a scope decision for v0.4 (ledger entry lfq-rescoring-union-gap)."
+      "Sage parity: the source searches all six runs in one Sage task with Sage 0.14.7 from ghcr.io/bigbio/openms-tools-thirdparty:2026.07.02 and splits the result with IDRipper, while this workflow runs one SageAdapter task per run on Sage 0.14.6 from the galaxyp wrapper's biocontainer. The merged feature table for BSA3_F2 (480 PSMs) yields no Percolator identification at 0.1 where the reference keeps 10."
     ]
   },
   "import_hygiene": {

@@ -1,6 +1,6 @@
 class: GalaxyWorkflow
 label: quantms label-free quantitative proteomics (LFQ) — bigbio/quantms → Galaxy
-doc: "Galaxy gateway for bigbio/quantms (Nextflow DDA label-free proteomics): SDRF samplesheet validation, experimental design generation, per-sample database search (Comet), PSM rescoring, ProteomicsLFQ quantification, QPX dataset build, and MultiQC reporting. v1 carries the label-free (LFQ) spine exercised by the source pipeline's test profile; the isobaric (TMT) branch is deliberately out of scope (see ledger entry isobaric-branch-not-carried-v1)."
+doc: "Galaxy gateway for bigbio/quantms (Nextflow DDA label-free proteomics): SDRF samplesheet validation, experimental design generation, per-sample Comet and Sage database search, multi-engine PSM union and cleaning, Percolator rescoring, ProteomicsLFQ quantification, QPX dataset build, and MultiQC reporting. v1 carries the label-free (LFQ) spine exercised by the source pipeline's test profile; the isobaric (TMT) branch is deliberately out of scope (see ledger entry isobaric-branch-not-carried-v1)."
 comments:
   - type: frame
     title: 01 - SDRF validation, design, decoy database
@@ -20,15 +20,17 @@ comments:
     title: 02 - Per-sample identification (map over mzML)
     contains_steps:
     - Comet database search
-    - Compute PSM features
+    - Sage database search
+    - Merge and clean engine PSMs
+    - Convert PSMs to idXML
     - Percolator PSM rescoring
     color: green
     position:
     - 1100
     - 0
     size:
-    - 700
-    - 720
+    - 760
+    - 820
   - type: frame
     title: 03 - Quantification (reduce to one experiment)
     contains_steps:
@@ -325,7 +327,9 @@ steps:
       CometAdapter (OpenMS) searches one mzML run against the merged target/decoy FASTA with the
       quantms LFQ search parameters (5 ppm precursors, 0.03 Da fragments, isotope error 0/1,
       carbamidomethyl (C) as fixed and oxidation (M) as variable modification, as declared by the
-      SDRF modification-parameter columns) and annotates the spectra with peptide hits.
+      SDRF modification-parameter columns) and annotates the spectra with peptide hits. The hits
+      are written as an OpenMS idparquet bundle (psms, proteins, protein_groups and search_params
+      tables) so that the per-engine score columns survive into the multi-engine PSM union.
     position: {top: 120, left: 1160}
     tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_cometadapter/CometAdapter/3.6+galaxy0
     tool_version: 3.6+galaxy0
@@ -341,7 +345,7 @@ steps:
       min_peptide_length: min_peptide_length
       max_peptide_length: max_peptide_length
     out:
-      - id: out
+      - id: out_idparquet
     tool_state:
       default_params_file: null
       precursor_mass_tolerance: 5.0
@@ -403,32 +407,241 @@ steps:
         require_variable_mod: false
         force: true
         test: 'False'
-      OPTIONAL_OUTPUTS: []
-  psm_features:
-    label: Compute PSM features
+      OPTIONAL_OUTPUTS:
+      - out_idparquet_FLAG
+  sage_search:
+    label: Sage database search
     doc: |
-      PSMFeatureExtractor runs the OpenMS PeptideIndexer and adds the extra PSM features
-      (search-engine scores, peptide length, charge, ...) that Percolator needs for its
-      semi-supervised rescoring.
-    position: {top: 320, left: 1160}
-    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_psmfeatureextractor/PSMFeatureExtractor/3.6+galaxy0
+      SageAdapter (OpenMS) runs the Sage search engine on the same mzML run and FASTA, with the
+      quantms Sage parameters (5 ppm precursors, 0.03 Da fragments, 6-40 residue peptides, at most
+      3 variable modifications, `rev` decoy prefix, IL-equivalent peptide indexing). Emitting
+      idparquet as well keeps the Sage score columns for the PSM union; the second engine is what
+      makes the downstream consensus feature table (and therefore the rescoring) match the source
+      pipeline, which searches with `comet,sage`.
+    position: {top: 220, left: 1160}
+    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_sageadapter/SageAdapter/3.6+galaxy0
     tool_version: 3.6+galaxy0
     tool_shed_repository:
-      changeset_revision: 28828e8d9045
-      name: openms_psmfeatureextractor
+      changeset_revision: 308df9e927d2
+      name: openms_sageadapter
       owner: galaxyp
       tool_shed: toolshed.g2.bx.psu.edu
     in:
-      input_kind|in: Comet database search/out
+      in_cond|in: mzml
+      database: Merge target and decoy database/data_param
+      decoy_prefix: decoy_string
+      adv_opts|min_len: min_peptide_length
+      adv_opts|max_len: max_peptide_length
+    out:
+      - id: out_idparquet
+    tool_state:
+      in_cond:
+        in_select: 'yes'
+        __current_case__: 1
+      batch_size: 0
+      precursor_tol_left: -5.0
+      precursor_tol_right: 5.0
+      precursor_tol_unit: ppm
+      fragment_tol_left: -0.03
+      fragment_tol_right: 0.03
+      fragment_tol_unit: Da
+      enzyme: Trypsin
+      fixed_modifications:
+      - Carbamidomethyl (C)
+      variable_modifications:
+      - Oxidation (M)
+      q_value_threshold: 1.0
+      annotate_matches: 'true'
+      deisotope: 'false'
+      chimera: 'false'
+      predict_rt: 'false'
+      wide_window: 'false'
+      smoothing: 'true'
+      reindex: true
+      PeptideIndexing:
+        decoy_string: ''
+        decoy_string_position: prefix
+        missing_decoy_action: warn
+        write_protein_sequence: false
+        write_protein_description: false
+        keep_unreferenced_proteins: false
+        unmatched_action: warn
+        aaa_max: 3
+        mismatches_max: 0
+        IL_equivalent: true
+        allow_nterm_protein_cleavage: true
+        enzyme:
+          name: auto
+          specificity: auto
+      adv_opts:
+        min_matched_peaks: 1
+        min_peaks: 10
+        max_peaks: 500
+        report_psms: 1
+        bucket_size: 8192
+        missed_cleavages: 2
+        fragment_min_mz: 200.0
+        fragment_max_mz: 2000.0
+        peptide_min_mass: 500.0
+        peptide_max_mass: 5000.0
+        min_ion_index: 2
+        max_variable_mods: 3
+        isotope_error_range: '0,1'
+        charges: '2, 4'
+        force: false
+        test: 'False'
+      OPTIONAL_OUTPUTS:
+      - out_idparquet_FLAG
+  psm_clean:
+    label: Merge and clean engine PSMs
+    doc: |
+      The source pipeline does not hand the raw per-engine hits to Percolator: with more than one
+      search engine it builds a consensus feature table first (quantms-rescoring
+      `psm_feature_clean`). This step does the same for one run: it reads the Comet and the Sage
+      idparquet bundles, keeps only PSMs that have an MS2 spectrum in the run's mzML, drops
+      invalid or duplicate hits, rebuilds the protein and protein-group tables and writes one
+      merged idparquet bundle carrying the union of both engines' score columns.
+      The two engine bundles arrive as nested collections (one four-table bundle per run), so the
+      step is executed once per run while the mzML collection is passed whole; the run is
+      identified from `reference_file_name` in the Comet bundle and matched against the mzML
+      element identifiers, which the search wrappers name after the collection element.
+    position: {top: 320, left: 1160}
+    in:
+      comet_bundle: Comet database search/out_idparquet
+      sage_bundle: Sage database search/out_idparquet
+      mzml: mzml
+    out:
+      - id: out_idparquet
+    run:
+      class: GalaxyUserTool
+      id: quantms_psm_feature_clean
+      version: 0.0.24
+      name: quantms PSM feature clean
+      container: ghcr.io/bigbio/quantms-rescoring:0.0.24
+      shell_command: |-
+        mkdir -p comet.idparquet sage.idparquet tmp
+        export TMPDIR="$PWD/tmp"
+        $(inputs.comet_bundle.map((e) => `ln -sf '${e.path}' 'comet.idparquet/${e.element_identifier}'`).join("\n"))
+        $(inputs.sage_bundle.map((e) => `ln -sf '${e.path}' 'sage.idparquet/${e.element_identifier}'`).join("\n"))
+        run=\$(python3 -c '
+        import os, sys
+        import pyarrow.parquet as pq
+        table = pq.read_table(sys.argv[1], columns=["reference_file_name"])
+        print(os.path.splitext(os.path.basename(table.column(0)[0].as_py()))[0])
+        ' comet.idparquet/psms.parquet)
+        echo "identifying run: $run"
+        mzml_path=""
+        for pair in $(inputs.mzml.map((e) => `${e.element_identifier}=${e.path}`).join(" ")); do
+          case "$pair" in
+            "$run"=*) mzml_path=\$(echo "$pair" | cut -d= -f2-) ;;
+          esac
+        done
+        if [ -z "$mzml_path" ]; then
+          echo "no mzML input matches run '$run'" >&2
+          exit 1
+        fi
+        echo "using spectra: $mzml_path"
+        rescoring psm_feature_clean \
+          --idparquet comet.idparquet \
+          --idparquet sage.idparquet \
+          --mzml "$mzml_path" \
+          --output clean.idparquet
+      inputs:
+        - name: comet_bundle
+          type: data_collection
+          collection_type: list
+          format: [parquet]
+          label: Comet idparquet bundle
+        - name: sage_bundle
+          type: data_collection
+          collection_type: list
+          format: [parquet]
+          label: Sage idparquet bundle
+        - name: mzml
+          type: data_collection
+          collection_type: list
+          format: [mzml]
+          label: mzML runs
+      outputs:
+        - name: out_idparquet
+          type: collection
+          collection_type: list
+          label: Merged and cleaned idparquet bundle
+          discover_datasets:
+            - pattern: (?P<designation>.*\.parquet)
+              directory: clean.idparquet
+              format: parquet
+  id_to_idxml:
+    label: Convert PSMs to idXML
+    doc: |
+      IDFileConverter turns the merged idparquet bundle back into idXML, the format
+      PercolatorAdapter and ProteomicsLFQ consume. It is applied per run because the bundle is a
+      nested collection: one four-table bundle per run, produced by the map-over step above.
+    position: {top: 420, left: 1160}
+    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_idfileconverter/IDFileConverter/3.6+galaxy0
+    tool_version: 3.6+galaxy0
+    tool_shed_repository:
+      changeset_revision: 3fb82584edfd
+      name: openms_idfileconverter
+      owner: galaxyp
+      tool_shed: toolshed.g2.bx.psu.edu
+    in:
+      input_kind|in_bundle: Merge and clean engine PSMs/out_idparquet
     out:
       - id: out
     tool_state:
       input_kind:
-        input_kind: file
-        __current_case__: 0
+        input_kind: bundle
+        __current_case__: 1
       out_type: idXML
-      extra: ''
+      mz_file: null
+      mz_name: ''
+      peptideprophet_analyzed: false
+      score_type: qvalue
+      fasta_to_mzml:
+        isotope_model: none
+        max_isotope: 2
+        max_isotope_probability: 0.05
+        add_metainfo: false
+        add_losses: false
+        add_term_losses: false
+        add_internal_fragments: false
+        sort_by_position: true
+        add_precursor_peaks: false
+        add_all_precursor_charges: false
+        add_abundant_immonium_ions: false
+        add_first_prefix_ion: false
+        add_y_ions: true
+        add_b_ions: true
+        add_a_ions: false
+        add_c_ions: false
+        add_x_ions: false
+        add_z_ions: false
+        add_zp1_ions: false
+        add_zp2_ions: false
+        y_intensity: 1.0
+        b_intensity: 1.0
+        a_intensity: 1.0
+        c_intensity: 1.0
+        x_intensity: 1.0
+        z_intensity: 1.0
+        relative_loss_intensity: 0.1
+        precursor_intensity: 1.0
+        precursor_H2O_intensity: 1.0
+        precursor_NH3_intensity: 1.0
+        enzyme: Trypsin
+        missed_cleavages: 0
+        min_charge: 1
+        max_charge: 1
+        precursor_charge: 0
       adv_opts:
+        ignore_proteins_per_peptide: false
+        scan_regex: ''
+        no_spectra_data_override: false
+        no_spectra_references_override: false
+        add_ionmatch_annotation: 0.0
+        concatenate_peptides: false
+        number_of_hits: 1
         force: false
         test: 'False'
       OPTIONAL_OUTPUTS: []
@@ -447,7 +660,7 @@ steps:
       owner: galaxyp
       tool_shed: toolshed.g2.bx.psu.edu
     in:
-      in_cond|in: Compute PSM features/out
+      in_cond|in: Convert PSMs to idXML/out
       adv_opts|decoy_pattern: decoy_string
       best_per_spectrum_only: best_per_spectrum_only
       score|fdr: run_fdr_cutoff
@@ -849,4 +1062,4 @@ steps:
       title: ''
       comment: ''
 license: MIT
-release: "0.3"
+release: "0.4"

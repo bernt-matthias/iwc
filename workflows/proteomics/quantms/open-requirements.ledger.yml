@@ -49,19 +49,18 @@ entries:
   note: Scope cut recorded so downstream Molds do not re-derive the branch decision; reopen by wiring the TMT spine
     in a sibling workflow.
 - id: search-engines-fan-v1-comet
-  status: open
+  status: resolved
   raised_by: nextflow-summary-to-galaxy-template
-  step: comet_search
+  step: comet_search, sage_search, psm_clean
   unmet: source PEPTIDE_DATABASE_SEARCH fans out per engine (comet/msgf/sage) driven by params.search_engines
   missing: Galaxy cannot pick a wrapper by a comma-string at runtime without param shims
-  resolved_by: null
-  note: 'v1 ships the comet engine path only (the source test profile runs comet+sage). The parity
-    pass measured what that costs: the source merges engines through quantms-rescoring
-    psm_feature_clean before Percolator, so the single-engine feature matrix is the remaining
-    divergence (48 of 55 reference PSMs reproduced, 30 added). Future work: a Sage step plus the
-    psm_feature_clean union, or when-gated parallel engine map-steps merged with pick_value
-    (pattern conditional-route-between-alternative-outputs), with booleans derived via
-    map_param_value.'
+  resolved_by: v0.4 runs both engines the test profile configures (comet_search + sage_search, each
+    emitting an idparquet bundle) and the psm_clean user-defined tool that merges them, mirroring the
+    source's PSM_CLEAN branch
+  note: 'The fan-out stays static (one step per engine) and the MSGF+ branch is still out of scope;
+    only the engines the profile uses are carried. Measured after the change: 47 PSMs against the
+    reference 55, 38 identical. The residual is engine-level (Sage 0.14.6 in per-run tasks here vs
+    Sage 0.14.7 in one batched task there), visible on BSA3_F2.'
 - id: retire-authored-user-tools
   status: resolved
   raised_by: >-
@@ -474,6 +473,73 @@ discoveries:
     the tool generated elements".
   implication: element_tests keys in quantms.gxwf-tests.yml are the designation identifiers, not the
     file names, and the collection asserts element_count 8.
+- id: galaxy-collection-param-js-shape
+  raised_by: implement-galaxy-tool-step (probe workflows against the local Galaxy)
+  evidence: >-
+    Probe workflows with a GalaxyUserTool whose input is a data_collection connected to a list:list
+    collection. The evaluated shell_command shows inputs.<name> as a JS array of element objects
+    (class, location, format, path, basename, nameroot, nameext, element_identifier); the member
+    files are not staged into the working directory (only files the command writes appear there);
+    the step maps over the outer level and hands each job its inner collection, while collection
+    inputs of a shallower type are passed whole.
+  impact: >-
+    A user-defined tool that has to merge per-run parquet bundles can map over the nested collections
+    and must build its own links from $(inputs.<name>.map((e) => e.path)). It cannot rely on Galaxy
+    staging the bundle, and it cannot address a sibling collection element by index, so the run has to
+    be identified from the data itself (reference_file_name in the bundle) and matched against the
+    element identifiers of the collection passed whole.
+- id: shell-command-js-template-escaping
+  raised_by: implement-galaxy-tool-step (probe workflows against the local Galaxy)
+  evidence: >-
+    A user-defined tool shell_command containing run=$(python3 ...) fails with
+    "SyntaxError: unexpected end of string"; ${pair#*=} fails with "SyntaxError: invalid first
+    character of private name". Escaping to run=\$(python3 ...) and replacing the parameter expansion
+    with \$(echo "$pair" | cut -d= -f2-) builds a command line whose text is exactly the intended
+    shell.
+  impact: >-
+    The shell_command is evaluated as a JavaScript template: $(...) is a Galaxy expression and ${...}
+    is JS interpolation. Shell command substitution must be written \$(...) and shell parameter
+    expansion must be avoided (or escaped) in every user-defined tool.
+- id: openms-idparquet-needs-directory-suffix
+  raised_by: run-workflow-test (container-level dry run)
+  evidence: >-
+    IDFileConverter -in <dir> fails with "basic_filebuf::underflow error reading the file: Is a
+    directory"; the same directory renamed to <name>.idparquet converts fine, and IDFileConverter
+    writes idXML for a bundle holding several runs.
+  impact: >-
+    Any bundle directory handed to an OpenMS tool must carry the .idparquet suffix; the Galaxy
+    wrappers always create such a directory, so the requirement only bites in hand-built commands.
+- id: percolator-accepts-idparquet-but-wrapper-lacks-it
+  raised_by: run-workflow-test (parity diagnostic on BSA3_F2)
+  evidence: >-
+    modules/local/openms/percolator/main.nf passes the *_clean.idparquet bundle straight to
+    PercolatorAdapter, and OpenMS 3.6.0 in the container accepts it; the galaxyp wrapper declares
+    only idxml,mzid. Running PercolatorAdapter on the bundle directly and on the IDFileConverter
+    round-trip gives the same result for BSA3_F2 (no identification at q-value 0.1).
+  impact: >-
+    The parquet->idXML conversion in this workflow is a wrapper-driven, behaviour-neutral extra step;
+    the BSA3_F2 difference is not caused by it.
+- id: psm-feature-clean-has-no-shed-wrapper
+  raised_by: discover-shed-tool
+  evidence: >-
+    quantms-rescoring (container ghcr.io/bigbio/quantms-rescoring:0.0.24) exposes psm_feature_clean
+    over --idparquet/--mzml/--output; the Tool Shed has no wrapper for it, and its source module
+    (modules/local/utils/psm_clean/main.nf) is the only way the source pipeline reaches it.
+  impact: >-
+    The multi-engine union step has to be an inline GalaxyUserTool in this workflow; it is the only
+    non-Tool-Shed step and it pins the same container the source uses.
+- id: sage-version-and-batching-difference
+  raised_by: run-workflow-test (parity pass after the union chain)
+  evidence: >-
+    The reference run searches all six mzML files in one SAGE task with Sage 0.14.7 from
+    ghcr.io/bigbio/openms-tools-thirdparty:2026.07.02 and splits the result with IDRipper; the
+    galaxyp SageAdapter wrapper hardcodes sage_executable "sage" and threads ${GALAXY_SLOTS:-1}, so
+    the workflow runs one task per run on the biocontainer's Sage 0.14.6. After the union chain the
+    workflow yields 47 PSMs against the reference's 55 (38 identical); BSA3_F2 is where it shows
+    (480 merged PSMs, no Percolator identification at 0.1, against 10 PSMs in the reference).
+  impact: >-
+    The remaining parity difference is engine-level and not fixable inside this workflow without
+    changing the pinned wrapper or the biocontainer; it is recorded rather than tuned.
 
 decisions:
 - id: protein-database-required-fasta-input
@@ -882,3 +948,33 @@ decisions:
   - lfq-psm-feature-union-gap
   - lfq-quantitative-parity
   - lfq-percolator-fdr-defaults
+- id: build-two-engine-union-chain
+  decided_by: operator (v0.4 scope decision)
+  decision: >-
+    Build the source pipeline's two-engine union chain (Sage search + psm_feature_clean + idXML
+    conversion) on top of the green 0.3 state, keeping 0.3 intact behind the tag quantms-0.3-green so
+    the release can be reverted if the union chain does not reach green.
+  rationale: >-
+    The parity audit pinned the remaining divergence on the missing PSM union, which is the source's
+    own PSM_CLEAN branch, so closing it is a fidelity fix rather than tuning. The chain needs one
+    inline GalaxyUserTool because quantms-rescoring's psm_feature_clean has no Tool Shed wrapper; that
+    exception is accepted for this one step, which runs the same container the source uses.
+  supersedes:
+  - accept-single-engine-parity-gap
+  evidence:
+  - lfq-psm-feature-union-gap
+  - psm-feature-clean-has-no-shed-wrapper
+  - galaxy-collection-param-js-shape
+- id: keep-percolator-and-lfq-in-idxml
+  decided_by: run-workflow-test (parity diagnostic on BSA3_F2)
+  decision: >-
+    Convert the merged parquet bundle to idXML for PercolatorAdapter and ProteomicsLFQ instead of
+    driving PercolatorAdapter from the bundle directly.
+  rationale: >-
+    The galaxyp PercolatorAdapter wrapper declares only idxml,mzid, and the wrapper must not be
+    modified. The conversion is behaviour-neutral: running PercolatorAdapter on the bundle itself and
+    on the converted idXML gives the same identifications for BSA3_F2, the run with the largest
+    discrepancy.
+  evidence:
+  - percolator-accepts-idparquet-but-wrapper-lacks-it
+  - openms-idparquet-needs-directory-suffix

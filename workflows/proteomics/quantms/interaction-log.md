@@ -712,3 +712,75 @@ instead of pinning it.
 - `planemo test` (external engine, `.scratch/planemo/shed6.log`): **All 1 test(s) executed
   passed** — 33 jobs, 33 terminal, `decoy_database` skipped; invocation
   `8e9b4126ee6f6470` / history `c678798d86e6be56`.
+
+## 12. Closing the Comet-only gap: two engines plus the PSM union (0.4)
+
+Section 11 ended with the divergence named: the source searches with `comet,sage` and routes the
+hits through `quantms-rescoring psm_feature_clean` before Percolator, while 0.3 searched with Comet
+only. 0.4 builds that branch.
+
+### What the source does, read from the modules
+
+- `modules/local/openms/sage/main.nf` calls `SageAdapter` with `-decoy_prefix`, `-min_len`/`-max_len`,
+  `-min_matched_peaks 1`, `-min_peaks 1` (then `-min_peaks $params.min_peaks` = 10, which wins),
+  `-max_peaks 500`, `-missed_cleavages`, `-report_psms`, `-charges "2, 4"`, `-max_variable_mods 3`,
+  `-isotope_error_range '0,1'`, the SDRF tolerances, `-PeptideIndexing:IL_equivalent` and
+  `-PeptideIndexing:unmatched_action warn`; output `*.idparquet`. When a task searches more than one
+  file it splits the result again with `IDRipper -split_ident_runs`.
+- `modules/local/utils/psm_clean/main.nf` runs `rescoring psm_feature_clean --idparquet <comet>
+  --idparquet <sage> --mzml <run> --output <run>_clean.idparquet` in
+  `ghcr.io/bigbio/quantms-rescoring:0.0.24`, once per run.
+- `modules/local/openms/percolator/main.nf` feeds that **idparquet** to `PercolatorAdapter` (OpenMS
+  3.6 accepts idparquet; the Galaxy wrapper only declares `idxml,mzid`, hence the conversion step).
+- The SDRF itself declares 5 ppm / 0.03 Da, so the pinned search tolerances already agree with the
+  per-file `meta.*` values the source passes.
+
+### Galaxy collection semantics, established by probe
+
+Mapping a tool over a collection whose output is itself a collection yields a **nested** collection,
+so every idparquet bundle is a `list` of four tables inside a `list` of runs. Three probes settled
+what a `GalaxyUserTool` can do with that:
+
+1. A `data_collection` input is exposed to `shell_command` as a **JavaScript array** of element
+   objects (`class, location, format, path, basename, nameroot, nameext, element_identifier`); the
+   member files are *not* staged into the working directory, so the command has to symlink them
+   itself from `$(inputs.<name>.map((e) => e.path))`.
+2. Declaring an input as `collection_type: list` and connecting a `list:list` makes Galaxy **map
+   over the outer level**: one job per run, each receiving its run's four-table bundle. Collections
+   of a *shallower* type connected to the same step are passed whole.
+3. `${...}` in a `shell_command` is JavaScript template interpolation, not shell syntax, and an
+   unescaped `$(` is treated as a Galaxy expression. Shell command substitution therefore has to be
+   written `\$(...)`, and parameter expansion (`${pair#*=}`) avoided entirely.
+
+### The chain as built
+
+- `comet_search` gains `OPTIONAL_OUTPUTS: [out_idparquet_FLAG]` and emits the idparquet bundle.
+- New `sage_search` (`openms_sageadapter` `308df9e927d2`) with the parameters listed above,
+  `decoy_prefix` connected to the workflow's `decoy_string` input and `min_len`/`max_len` to
+  `min_peptide_length`/`max_peptide_length`.
+- New `psm_clean`: inline `GalaxyUserTool` `quantms_psm_feature_clean` on
+  `ghcr.io/bigbio/quantms-rescoring:0.0.24`. Two `data_collection` inputs (the engine bundles, hence
+  mapped per run) plus the whole mzML collection; the run is identified by reading
+  `reference_file_name` out of the Comet bundle with pyarrow and matching it against the mzML
+  element identifiers, then `rescoring psm_feature_clean --idparquet comet.idparquet --idparquet
+  sage.idparquet --mzml <run> --output clean.idparquet`.
+- New `id_to_idxml` (`openms_idfileconverter` `3fb82584edfd`, `input_kind: bundle`) converts each
+  run's merged bundle to idXML, mapped over the nested collection.
+- `psm_features` (PSMFeatureExtractor) is dropped: the source takes the `PSM_CLEAN` branch and never
+  runs it.
+
+### Verification
+
+- Container-level dry run of the whole chain on `BSA1_F1` and `BSA2_F1` (CometAdapter → SageAdapter →
+  `psm_feature_clean` → IDFileConverter → PercolatorAdapter), including the `TMPDIR` requirement for
+  Comet's mzML indexing, before any workflow edit.
+- `scripts/check-workflow.py`: **0 problems**; `gxwf validate`: **15 validated, 0 skipped**;
+  `planemo workflow_lint --iwc`: only the optional `creator` warning.
+- `planemo test` (external engine, `.scratch/planemo/shed8.log`): **All 1 test(s) executed passed** —
+  32 steps, 45 jobs (44 ok, `decoy_database` skipped), invocation `96990fedc6fbbfff`, history
+  `e01ab6a2899dc8b0`, 14:54–15:24.
+- Parity against the same reference run: 47 PSMs (45 target / 2 decoy) vs 55 (53 / 2); 38 identical,
+  9 workflow-only, 17 reference-only; 36 features (41), 16 protein groups (22), 34 MSstats rows (40).
+  `BSA3_F2` is the visible residual: 10 PSMs in the reference, none here, although the merged feature
+  table for that run holds 480 PSMs and running `PercolatorAdapter` directly on the bundle (no
+  conversion) also returns none.

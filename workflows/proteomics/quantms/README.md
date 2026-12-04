@@ -4,16 +4,16 @@ Galaxy conversion of [bigbio/quantms](https://github.com/bigbio/quantms) (tag `1
 Nextflow pipeline for quantitative mass-spectrometry-based proteomics. This workflow carries the
 **label-free (LFQ) DDA spine** that the source pipeline's own `test_lfq` profile exercises:
 
-SDRF validation → experimental design → per-sample Comet database search → PSM feature extraction →
-Percolator rescoring → ProteomicsLFQ quantification → QPX dataset → MultiQC report.
+SDRF validation → experimental design → per-sample Comet and Sage database search → multi-engine
+PSM union → Percolator rescoring → ProteomicsLFQ quantification → QPX dataset → MultiQC report.
 
 The FDR pipeline follows the source pipeline's defaults: Percolator scores PSMs with
 `-score_type pep` and applies `-score:fdr` at the experiment level (`run_fdr_cutoff`, default
 0.1), ProteomicsLFQ quantifies with Seeding=biosaur2 and `targeted_only=true`, and the QPX
 step publishes both the h5mu and the parquet bundle, like upstream.
 
-The isobaric (TMT/iTRAQ) branch, the MSGF+/Sage search engines and the OpenMS `MS2Rescore` feature
-path are deliberately **out of scope** for this workflow (see `open-requirements.ledger.yml`).
+The isobaric (TMT/iTRAQ) branch, the MSGF+ search engine and the OpenMS `MS2Rescore` feature path
+are deliberately **out of scope** for this workflow (see `open-requirements.ledger.yml`).
 
 ## Inputs dataset
 
@@ -60,9 +60,17 @@ the source pipeline.
 02 - Per-sample identification (map over mzML)
 
 - **Comet database search** (`comet_search`): CometAdapter search of every mzML against the database
-  with the modifications the SDRF declares (carbamidomethyl (C) fixed, oxidation (M) variable)
-- **Compute PSM features** (`psm_features`): PSMFeatureExtractor with PeptideIndexer, computes the
-  search-engine-specific features Percolator needs
+  with the modifications the SDRF declares (carbamidomethyl (C) fixed, oxidation (M) variable),
+  written as an OpenMS idparquet bundle
+- **Sage database search** (`sage_search`): SageAdapter search of the same mzML with the source's
+  Sage parameters (5 ppm / 0.03 Da, 6–40 residues, `rev` decoy prefix, IL-equivalent indexing),
+  also as an idparquet bundle
+- **Merge and clean engine PSMs** (`psm_clean`): `quantms-rescoring psm_feature_clean` on one run —
+  keeps PSMs that have an MS2 spectrum, drops invalid/duplicate hits, rebuilds the protein tables
+  and writes the union Percolator feature table of both engines (the step the source pipeline runs
+  whenever more than one search engine is configured)
+- **Convert PSMs to idXML** (`id_to_idxml`): IDFileConverter turns each run's merged bundle into the
+  idXML that Percolator and ProteomicsLFQ consume
 - **Percolator PSM rescoring** (`psm_rescoring`): PercolatorAdapter (target-decoy FDR, `-score_type pep`)
 
 03 - Quantification (reduce to one experiment)
@@ -94,15 +102,24 @@ the source pipeline.
 
 ## Tool sources
 
-Every step comes from a Tool Shed repository pinned to an explicit changeset revision; the workflow
-embeds no user-defined tools. The galaxyp **OpenMS 3.6+galaxy0** wrappers do the mass-spectrometry
-work (DecoyDatabase `17:3e0fdec1b948`, CometAdapter `10:cd045b45b80a`, PSMFeatureExtractor
-`12:28828e8d9045`, PercolatorAdapter `10:ebeb62fdfb30`, ProteomicsLFQ `0:88dc3dbdcaed`), the
+All but one step come from a Tool Shed repository pinned to an explicit changeset revision. The
+galaxyp **OpenMS 3.6+galaxy0** wrappers do the mass-spectrometry work (DecoyDatabase
+`17:3e0fdec1b948`, CometAdapter `10:cd045b45b80a`, SageAdapter `308df9e927d2`, IDFileConverter
+`3fb82584edfd`, PercolatorAdapter `10:ebeb62fdfb30`, ProteomicsLFQ `0:88dc3dbdcaed`), the
 quantms-utils / sdrf-pipelines / QPX / pmultiqc steps the same owner's published wrappers
 (quantmsutils_checksamplesheet `3a9e85677195`, sdrfpipelines_convert_openms `3cb2aea55859`,
 quantmsutils_mzmlstats `d250f3160155`, qpx_convert_openms_consensus `eb807589b9e1`, pmultiqc
 `e984dbc15307`), plus the iuc `pick_value` utility (`1:b19e21af9c52`) and the core `__SORTLIST__`
 collection-sort utility (`1.0.0`).
+
+The one step without a Tool Shed wrapper is **Merge and clean engine PSMs**: quantms-rescoring's
+`psm_feature_clean` has no published Galaxy wrapper, so the workflow carries an inline
+`GalaxyUserTool` (`quantms_psm_feature_clean`, container `ghcr.io/bigbio/quantms-rescoring:0.0.24`,
+the image the source pipeline uses for this step). It takes the two idparquet bundles as nested
+list collections — one four-table bundle per run — plus the whole mzML collection, maps over the
+runs, identifies its run from `reference_file_name` in the Comet bundle, matches that against the
+mzML element identifiers and calls `rescoring psm_feature_clean --idparquet comet --idparquet sage
+--mzml <run>`.
 
 Because the SDRF-consuming wrappers declare the `sdrf.tsv` format, the workflow needs a Galaxy that
 registers that datatype (`galaxyproject/galaxy` `release_26.1` or newer); the `sdrf` input is
@@ -116,39 +133,43 @@ planemo test quantms.gxwf.yml --singularity
 
 The test profile is derived from the source pipeline's `conf/tests/test_lfq.config` and runs the
 BSA/SoCe detergent CI dataset (6 mzML runs). It was verified end-to-end against a local Galaxy
-26.1 (`--engine external_galaxy`, singularity enabled) with the eleven pinned Tool Shed revisions
-installed: the 30 workflow steps expand to 33 jobs (32 ok, `decoy_database` skipped by its gate)
-and every output assertion passes.
+26.1 (`--engine external_galaxy`, singularity enabled) with the twelve pinned Tool Shed revisions
+installed: the 32 workflow steps expand to 45 jobs (44 ok, `decoy_database` skipped by its gate)
+and every output assertion passes (invocation `96990fedc6fbbfff`, history `e01ab6a2899dc8b0`).
 
 The quantified result is in the same regime as the Nextflow reference run (bigbio/quantms CI run
 34121966406, same fixtures, `run_fdr_cutoff` 0.1, PSM/protein FDR 1.0):
 
 | artefact | Nextflow reference | this workflow |
 | --- | --- | --- |
-| PSMs at 0.1 q-value | 55 (53 target / 2 decoy) | 78 (75 / 3) |
-| peptides (mzTab `PEP` rows) | – | 43 |
-| features | 41 | 53 |
-| protein groups | 22 | 32 |
-| MSstats rows | 40 | 51 |
+| PSMs at 0.1 q-value | 55 (53 target / 2 decoy) | 47 (45 / 2) |
+| peptides (distinct per run) | 42 | 37 |
+| features | 41 | 36 |
+| protein groups | 22 | 16 |
+| MSstats rows | 40 | 34 |
 | QPX parquet tables | 8 | 8 |
-| `psm` parquet size | 21,021 B | 26,676 B |
-| h5mu size | 103,632 B | 138,096 B |
-| MultiQC report size | 2,580,913 B | 2,587,885 B |
+| `psm` parquet size | 21,021 B | 24,669 B |
+| h5mu size | 103,632 B | 131,360 B |
+| MultiQC report size | 2,580,913 B | 2,586,840 B |
 
-48 of the reference's 55 PSMs are reproduced identically (`run`, `scan`, `sequence`, `charge`);
-only 7 reference PSMs are missing and the workflow adds 30 of its own. Both pipelines leave the
-same runs empty (`BSA1_F2`, `BSA2_F2`). Every parameter the source passes is reproduced exactly,
-including the Percolator CTD defaults it relies on (the source passes no `-testFDR`/`-trainFDR`, so
-both run 0.01).
+38 of the reference's 55 PSMs are reproduced identically (`run`, `scan`, `sequence`, `charge`);
+9 are unique to this workflow and 17 are missing from it. Three of the six runs quantify
+(`BSA1_F1`, `BSA2_F1`, `BSA3_F2` in the reference; `BSA1_F1`, `BSA2_F1` here) — `BSA1_F2` and
+`BSA2_F2` are empty in both pipelines. Every parameter the source passes is reproduced, including
+the Percolator CTD defaults it relies on (the source passes no `-testFDR`/`-trainFDR`, so both run
+0.01), the search tolerances the SDRF declares (5 ppm / 0.03 Da) and the Sage settings from
+`modules/local/openms/sage/main.nf`.
 
-The residual difference has one cause and sits upstream of quantification: the source searches
-with `comet,sage` and therefore routes the hits through `quantms-rescoring psm_feature_clean`,
-which merges both engines into one union Percolator feature table (14 Comet + 9 Sage features plus
-two engine-indicator columns, missing-engine features imputed). This workflow searches with Comet
-only and uses OpenMS' `PSMFeatureExtractor`, which is feature-neutral here (identical parameter sets
-before and after the step, checked on `BSA2_F1`), so Percolator ranks a different matrix and assigns
-different q-values to the same candidates. `interaction-log.md` §11 records the full audit, including
-the A/B runs behind it (`testFDR`/`trainFDR` 0.05 → 66 PSMs, `generic_feature_set` → no change).
+The two-engine union is now part of the workflow, so the earlier structural gap (Comet-only
+searches ranked by `PSMFeatureExtractor`) is closed: `interaction-log.md` §11 records that audit and
+§12 the conversion. What remains is a numeric, engine-level difference: the reference runs Sage
+0.14.7 from `ghcr.io/bigbio/openms-tools-thirdparty:2026.07.02` through a SAGE process that searches
+all six runs in one task and rips the per-run identifications back out, while this workflow runs
+one Sage task per run (Sage 0.14.6 from the biocontainer) and hands each run's tables straight to
+`psm_feature_clean`. `BSA3_F2` is where that shows: the reference keeps 10 PSMs there, this workflow
+none, although its merged feature table for that run carries 480 PSMs and OpenMS' `PercolatorAdapter`
+returns no identification below q-value 0.1 for it (checked directly on the idparquet bundle, so the
+parquet→idXML conversion is not the cause). Both empty `*_F2` runs are empty in the reference too.
 
 The QPX wrapper bundles qpx 1.3.0 where the reference run runs 1.1.3, so it writes larger members
 for the same tables and adds one column (`modification_candidates`); the parquet collection also

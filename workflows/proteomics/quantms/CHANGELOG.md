@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.4] - 2026-12-04
+
+Carry the source pipeline's two-engine PSM union instead of documenting the gap.
+
+- Search with both engines the source profile configures (`search_engines=comet,sage`): the Comet
+  step now emits an OpenMS idparquet bundle and a new **Sage database search** step
+  (`openms_sageadapter` `308df9e927d2`, SageAdapter 3.6+galaxy0) runs SageAdapter with the source's
+  Sage parameters (5 ppm precursors, ±0.03 Da fragments, 6–40 residues, at most 3 variable
+  modifications, `-charges '2, 4'`, `-isotope_error_range '0,1'`, IL-equivalent indexing, `rev`
+  decoy prefix, `-min_peaks 10`, `-max_peaks 500`, `-report_psms 1`)
+- Add **Merge and clean engine PSMs**, an inline `GalaxyUserTool` running the source's own
+  `ghcr.io/bigbio/quantms-rescoring:0.0.24` `rescoring psm_feature_clean` (no Tool Shed wrapper
+  exists). It maps over the per-run bundles, drops PSMs without an MS2 spectrum, removes invalid and
+  duplicate hits, rebuilds the protein/protein-group tables and writes the union feature table of
+  both engines — the branch the source takes whenever more than one engine is configured
+- Add **Convert PSMs to idXML** (`openms_idfileconverter` `3fb82584edfd`) so the merged bundle reaches
+  PercolatorAdapter and ProteomicsLFQ in the format their Galaxy wrappers accept
+- Drop **Compute PSM features**: the source bypasses `PSMFeatureExtractor` on this branch, the union
+  feature table replaces it
+- The nested parquet bundles are consumed as collections: the merge step takes one four-table bundle
+  per run plus the whole mzML collection, identifies its run from `reference_file_name` in the Comet
+  bundle and matches it against the mzML element identifiers
+- Verified with `planemo test` against the same local Galaxy 26.1: 32 steps, 45 jobs (44 ok,
+  `decoy_database` skipped by its gate), all output assertions pass (invocation
+  `96990fedc6fbbfff`, history `e01ab6a2899dc8b0`). 47 PSMs (45 target / 2 decoy) against the
+  reference run's 55, 36 features (41), 16 protein groups (22), 34 MSstats rows (40)
+- Parity: the structural gap is closed (same engines, same union step, same Percolator settings);
+  38 of the reference's 55 PSMs are identical, 9 are added, 17 missing. The remaining difference is
+  engine-level: the reference runs Sage 0.14.7 once over all six runs and rips the per-run
+  identifications back out, while this workflow runs one Sage task per run on the biocontainer's
+  Sage 0.14.6. `BSA3_F2` is the visible consequence: 10 PSMs in the reference, none here, although
+  its merged feature table carries 480 PSMs (checked directly against `PercolatorAdapter`, so the
+  parquet→idXML conversion is not the cause)
+
 ## [0.3] - 2026-12-03
 
 Run every step from Tool Shed wrappers; retire the authored user-defined tools.
