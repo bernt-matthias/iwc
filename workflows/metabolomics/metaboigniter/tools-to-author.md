@@ -1,4 +1,14 @@
-# Galaxy wrappers to author
+# Galaxy wrappers for the nf-core/metaboigniter helper scripts
+
+> **Status: 12 of 14 written, pending publication; 2 missing.** Twelve wrappers
+> exist in
+> [workflow4metabolomics/tools-metabolomics — `tools/metaboigniter`](https://github.com/workflow4metabolomics/tools-metabolomics/tree/master/tools/metaboigniter)
+> at version `2.0.1+galaxy0` (requirements `pyopenms=2.9.1`, `pandas=2.1.4`,
+> `coreutils=9.4`, `sirius-csifingerid=5.8.6`). The workflow references them by
+> bare tool id because the repository is not on the ToolShed yet; once it is,
+> the ids become
+> `toolshed.g2.bx.psu.edu/repos/workflow4metabolomics/metaboigniter/<tool>/2.0.1+galaxy0`.
+> The inventory below is kept as the specification each wrapper implements.
 
 Every Nextflow process in nf-core/metaboigniter that is *not* a thin wrapper
 around an OpenMS executable is a thin wrapper around a script in the pipeline's
@@ -16,6 +26,14 @@ options, cheapest first:
 2. **tools-iuc style XML** — publishable, needs a home repo (a `metaboigniter`
    suite would fit `galaxyp`, which already hosts the OpenMS wrappers).
 
+### OpenMS 3.0.0 wrappers: `ctdopts` caveat
+
+The galaxyp wrappers at commit `b45b952` require `ctdopts=1.4` (the 3.6 revision
+uses 1.5). With Galaxy's per-requirement + merged-conda-env resolution the merged
+env can end up **without** `CTDopts`, and every OpenMS step then fails in
+`fill_ctd.py` with `ModuleNotFoundError: No module named 'CTDopts'`. Install
+`ctdopts` into the same env as `openms` (or pin it in a single env).
+
 ### Upstream projects and packages (links verified 2025-12)
 
 | Dependency | Used by | Project / source | Package |
@@ -26,6 +44,14 @@ options, cheapest first:
 | **MS2Query** 1.2.3 | `ms2query_check_models`, `ms2query_search` | [github.com/iomega/ms2query](https://github.com/iomega/ms2query) | [bioconda recipe](https://bioconda.github.io/recipes/ms2query/README.html) · [anaconda.org/bioconda/ms2query](https://anaconda.org/bioconda/ms2query) |
 | **SIRIUS / CSI:FingerID** 5.8.6 | `sirius_search` | [github.com/sirius-ms/sirius](https://github.com/sirius-ms/sirius) · [SIRIUS project page](https://bio.informatik.uni-jena.de/software/sirius/) | [bioconda recipe](https://bioconda.github.io/recipes/sirius-csifingerid/README.html) · [anaconda.org/bioconda/sirius-csifingerid](https://anaconda.org/bioconda/sirius-csifingerid) |
 | MS2Query model bundles (GNPS-derived) | `ms2query_check_models` | [Zenodo 7947603 (positive)](https://zenodo.org/record/7947603) · [Zenodo 7944658 (negative)](https://zenodo.org/record/7944658) | — |
+
+### Still missing: the two MS2Query wrappers
+
+`metaboigniter_ms2query_checkmodelfiles` and `metaboigniter_ms2query_search` are
+**not** in the wrapper repository, so the MS2Query branch was removed from the
+workflow (Galaxy refuses to invoke a workflow with missing tools). Both are
+described in the table below (#12, #13); requirements are bioconda
+`ms2query=1.2.3`.
 
 ### What `bioconda::pyopenms` actually contains (verified from conda metadata)
 

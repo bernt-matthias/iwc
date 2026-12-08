@@ -5,7 +5,7 @@ workflows:
   publish: true
   primaryDescriptorPath: /metaboigniter-full.gxwf.yml
   testParameterFiles:
-  - /metaboigniter-full-tests.yml
+  - /metaboigniter-full.gxwf-tests.yml
   authors:
   # TODO: replace with the author(s) of the Galaxy port (the upstream
   # nf-core/metaboigniter authors are credited via `is_based_on` in the

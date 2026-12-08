@@ -1,10 +1,17 @@
 # Workflow tests for metaboigniter-full.gxwf.yml
 #
-# STATUS: draft. The workflow still contains TODO placeholder steps (tool ids
-# `metaboigniter_*`, version `0.0.0+TODO`) for the nf-core/metaboigniter
-# `bin/*.py` scripts, which have no Galaxy wrapper on the ToolShed. Until those
-# wrappers are installed on the target Galaxy instance, this test is expected to
-# fail at the first placeholder step (`split_consensus`).
+# STATUS: draft. Neither tool set used by the workflow is installable from the
+# ToolShed yet, so this test only runs where they are installed locally:
+#   * OpenMS 3.0.0 wrappers (bare ids, `3.0+galaxy0`) from tools-galaxyp commit
+#     b45b952 — the ToolShed has no OpenMS 3.0 revision;
+#   * the `metaboigniter_*` wrappers at `2.0.1+galaxy0` from
+#     workflow4metabolomics/tools-metabolomics `tools/metaboigniter`
+#     (12 of the 14 wrappers exist; the two MS2Query ones do not, so the
+#     MS2Query branch is not part of this workflow).
+# Run with something like:
+#   planemo test --extra_tools <galaxyp b45b952 tools/openms> \
+#                --extra_tools <tools-metabolomics>/tools/metaboigniter \
+#                metaboigniter-full.gxwf.yml
 #
 # The `job` section below is complete and does not need changing. Assertions are
 # marked TODO where the expected value cannot be known before the first
@@ -46,34 +53,6 @@
         identifier: Pilot_MS_Pool_2_peakpicked
         location: https://raw.githubusercontent.com/nf-core/test-datasets/metaboigniter/mzML_POS_ID/Pilot_MS_Pool_2_peakpicked.mzML
         filetype: mzml
-    ms2query_model_files:
-      class: Collection
-      collection_type: list
-      elements:
-      - class: File
-        identifier: ms2query_library
-        location: https://zenodo.org/record/7947603/files/ms2query_library.sqlite
-      - class: File
-        identifier: spec2vec_model_GNPS_15_12_2021
-        location: https://zenodo.org/record/7947603/files/spec2vec_model_GNPS_15_12_2021.model
-      - class: File
-        identifier: spec2vec_model_syn1neg
-        location: https://zenodo.org/record/7947603/files/spec2vec_model_GNPS_15_12_2021.model.syn1neg.npy
-      - class: File
-        identifier: spec2vec_model_wv_vectors
-        location: https://zenodo.org/record/7947603/files/spec2vec_model_GNPS_15_12_2021.model.wv.vectors.npy
-      - class: File
-        identifier: ms2ds_model_GNPS_15_12_2021
-        location: https://zenodo.org/record/7947603/files/ms2ds_model_GNPS_15_12_2021.hdf5
-      - class: File
-        identifier: ms2query_random_forest_model
-        location: https://zenodo.org/record/7947603/files/ms2query_random_forest_model.onnx
-      - class: File
-        identifier: library_GNPS_ms2ds_embeddings
-        location: https://zenodo.org/record/7947603/files/library_GNPS_15_12_2021_ms2ds_embeddings.pickle
-      - class: File
-        identifier: library_GNPS_s2v_embeddings
-        location: https://zenodo.org/record/7947603/files/library_GNPS_15_12_2021_s2v_embeddings.pickle
     polarity: positive
   outputs:
     # RT-aligned featureXML maps, one element per MS1 input. The element
@@ -105,12 +84,3 @@
     # siriussearch.sh (Feature_ID, Scan_Index, Scan_ID, Spectra_RT, ...);
     # ms2query_tsv columns come from the MS2Query model bundle.
     #
-    #   sirius_tsv:
-    #     has_text:
-    #       text: "Feature_ID"
-    #   fingerid_tsv:
-    #     has_text:
-    #       text: "Feature_ID"
-    #   ms2query_tsv:
-    #     has_n_columns:
-    #       n: TODO

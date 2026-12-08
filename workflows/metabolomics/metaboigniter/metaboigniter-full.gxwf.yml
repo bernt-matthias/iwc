@@ -13,12 +13,23 @@ doc: |
   `--identification --requantification` and centroiding enabled
   (`--skip_centroiding false`).
 
-  Steps whose underlying Nextflow process is a thin wrapper around a script from
-  the pipeline's `bin/` directory (pyOpenMS / MS2Query / SIRIUS) have no Galaxy
-  wrapper yet. They are present as **TODO placeholder steps** with tool ids of
-  the form `metaboigniter_<process>` and version `0.0.0+TODO`. Each placeholder's
-  step annotation records the original script and command line so a wrapper can
-  be authored from it. See README.md and tools-to-author.md.
+  Tool versions mirror the Nextflow pipeline (see README.md, "Version parity"):
+
+  * The OpenMS steps are pinned to **OpenMS 3.0.0** (`3.0+galaxy0`), the version
+    the pipeline's 12 `openms_*` modules use. The wrappers are the upstream
+    galaxyp sources at tools-galaxyp commit b45b952 (`@TOOL_VERSION@` = 3.0).
+    galaxyp never uploaded a 3.0 revision to the ToolShed, so the steps carry
+    bare tool ids: TODO switch to
+    `toolshed.g2.bx.psu.edu/repos/galaxyp/openms_<tool>/<Tool>/3.0+galaxy0`
+    once such a revision is published, or vendor these wrappers.
+  * The pyOpenMS / SIRIUS steps use the `metaboigniter` wrappers
+    (`workflow4metabolomics/metaboigniter`, version `2.0.1+galaxy0`), which pin
+    `pyopenms=2.9.1` — the version the pipeline's 23 `pyopenms=2.9.1` modules
+    use. Bare tool ids for the same reason: the repository is not on the
+    ToolShed yet.
+
+  Each pyOpenMS/SIRIUS step's annotation records the original script and command
+  line. See README.md and tools-to-author.md.
 tags:
   - metabolomics
   - mass spectrometry
@@ -64,15 +75,6 @@ inputs:
     label: MS2 mzML files (identification)
     doc: |
       mzML files carrying MS2 spectra. Files with level MS2 or MS12 go here.
-  ms2query_model_files:
-    type: collection
-    collection_type: list
-    label: MS2Query model files
-    doc: |
-      MS2Query model bundle (in offline mode). Download for the required
-      polarity from assets/m2query_model_positive.csv or
-      assets/m2query_model_negative.csv in the metaboigniter repository
-      (Zenodo records 7947603 / 7944658).
   polarity:
     type: string
     default: positive
@@ -89,30 +91,19 @@ outputs:
     outputSource: linker_req/out
     label: Final consensusXML (features linked across runs)
   quantification_tsv:
-    outputSource: export/tsv
+    outputSource: export/quantification
     label: Metabolite quantification / identification table
   sirius_tsv:
-    outputSource: sirius_concat/csv
+    outputSource: export/sirius_annotated
     label: SIRIUS/CSI:FingerID identifications
   fingerid_tsv:
-    outputSource: fingerid_concat/csv
+    outputSource: export/fingerid_annotated
     label: CSI:FingerID structure predictions
-  ms2query_tsv:
-    outputSource: ms2query_concat/csv
-    label: MS2Query identifications
 
 steps:
-  # ---------------------------------------------------------------------------
-  # QUANTIFICATION  (subworkflows/local/quantification.nf)
-  # ---------------------------------------------------------------------------
   centroid_ms1:
-    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_peakpickerhires/PeakPickerHiRes/3.6+galaxy0
-    tool_version: 3.6+galaxy0
-    tool_shed_repository:
-      name: openms_peakpickerhires
-      owner: galaxyp
-      changeset_revision: 8379caf4c692
-      tool_shed: toolshed.g2.bx.psu.edu
+    tool_id: PeakPickerHiRes
+    tool_version: 3.0+galaxy0
     doc: |
       Nextflow process OPENMS_PEAKPICKERHIRES. Centroiding of profile spectra.
       Skipped upstream when --skip_centroiding (the nf-core default is true for
@@ -121,15 +112,9 @@ steps:
       in: ms1_mzml
     out:
       - out
-
   centroid_ms2:
-    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_peakpickerhires/PeakPickerHiRes/3.6+galaxy0
-    tool_version: 3.6+galaxy0
-    tool_shed_repository:
-      name: openms_peakpickerhires
-      owner: galaxyp
-      changeset_revision: 8379caf4c692
-      tool_shed: toolshed.g2.bx.psu.edu
+    tool_id: PeakPickerHiRes
+    tool_version: 3.0+galaxy0
     doc: |
       Same process as centroid_ms1, applied to the MS2/identification files so
       that identification works on centroided spectra (Nextflow centroids the
@@ -138,15 +123,9 @@ steps:
       in: ms2_mzml
     out:
       - out
-
   feature_finder_metabo:
-    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_featurefindermetabo/FeatureFinderMetabo/3.6+galaxy0
-    tool_version: 3.6+galaxy0
-    tool_shed_repository:
-      name: openms_featurefindermetabo
-      owner: galaxyp
-      changeset_revision: d922f83e273b
-      tool_shed: toolshed.g2.bx.psu.edu
+    tool_id: FeatureFinderMetabo
+    tool_version: 3.0+galaxy0
     doc: |
       Nextflow process OPENMS_FEATUREFINDERMETABO. Detects features (mass
       traces + elution profiles) in the centroided MS1 files.
@@ -157,15 +136,9 @@ steps:
       in: centroid_ms1/out
     out:
       - out
-
   align_features:
-    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_mapalignerposeclustering/MapAlignerPoseClustering/3.6+galaxy0
-    tool_version: 3.6+galaxy0
-    tool_shed_repository:
-      name: openms_mapalignerposeclustering
-      owner: galaxyp
-      changeset_revision: 142aef770211
-      tool_shed: toolshed.g2.bx.psu.edu
+    tool_id: MapAlignerPoseClustering
+    tool_version: 3.0+galaxy0
     doc: |
       Nextflow process OPENMS_MAPALIGNERPOSECLUSTERING (the
       `--ms2_collection_model paired` branch). Aligns all featureXML maps
@@ -177,23 +150,15 @@ steps:
     state:
       in_cond:
         in_select: "no"
-      in_spectra_files_cond:
-        in_spectra_files_select: "no"
       OPTIONAL_OUTPUTS:
         - out_FLAG
         - trafo_out_FLAG
     out:
       - out
       - trafo_out
-
   rt_transform:
-    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_maprttransformer/MapRTTransformer/3.6+galaxy0
-    tool_version: 3.6+galaxy0
-    tool_shed_repository:
-      name: openms_maprttransformer
-      owner: galaxyp
-      changeset_revision: "159739224880"
-      tool_shed: toolshed.g2.bx.psu.edu
+    tool_id: MapRTTransformer
+    tool_version: 3.0+galaxy0
     doc: |
       Nextflow process OPENMS_MAPRTTRANSFORMER. Applies the trafoXML produced by
       MapAlignerPoseClustering to the MS1 mzML files. Both inputs are list
@@ -213,13 +178,8 @@ steps:
   # LINKER (first pass)  (subworkflows/local/linker.nf)
   # ---------------------------------------------------------------------------
   linker:
-    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_featurelinkerunlabeledkd/FeatureLinkerUnlabeledKD/3.6+galaxy0
-    tool_version: 3.6+galaxy0
-    tool_shed_repository:
-      name: openms_featurelinkerunlabeledkd
-      owner: galaxyp
-      changeset_revision: dd8386bc539b
-      tool_shed: toolshed.g2.bx.psu.edu
+    tool_id: FeatureLinkerUnlabeledKD
+    tool_version: 3.0+galaxy0
     doc: |
       Nextflow process OPENMS_FEATURELINKERUNLABELEDKD. Links the aligned
       featureXML maps into a consensusXML. The whole collection is consumed by
@@ -240,95 +200,81 @@ steps:
   # ---------------------------------------------------------------------------
   split_consensus:
     tool_id: metaboigniter_pyopenms_split
-    tool_version: 0.0.0+TODO
+    tool_version: 2.0.1+galaxy0
     doc: |
-      TODO wrapper. Nextflow process PYOPENMS_SPLIT runs
+      Nextflow process PYOPENMS_SPLIT runs
       `split.py <consensusxml> <prefix>.complete.consensusXML <prefix>.missing.consensusXML`.
       Splits the consensusXML into features without missing values (complete)
       and features with at least one missing value (missing). Requires pyOpenMS
       (bioconda::pyopenms=2.9.1).
       Source: https://github.com/nf-core/metaboigniter/blob/master/bin/split.py
     in:
-      consensusxml: linker/out
+      consensus: linker/out
     out:
       - complete
       - missing
-
   reload_maps:
     tool_id: metaboigniter_pyopenms_reloadmaps
-    tool_version: 0.0.0+TODO
+    tool_version: 2.0.1+galaxy0
     doc: |
-      TODO wrapper. Nextflow process PYOPENMS_RELOADMAPS runs
+      Nextflow process PYOPENMS_RELOADMAPS runs
       `reloadmaps.py <featurexml maps> <complete.consensusXML> <prefix>.complete.featureXML`.
       Keeps only features whose unique ids appear in the complete consensusXML.
       Consumes the whole featureXML collection in one job.
       Source: https://github.com/nf-core/metaboigniter/blob/master/bin/reloadmaps.py
     in:
-      featurexml: align_features/out
-      consensusxml: split_consensus/complete
+      feature_maps: align_features/out
+      consensus_complete: split_consensus/complete
     out:
-      - featurexml
-
+      - feature_maps_out
   lib_builder:
     tool_id: metaboigniter_pyopenms_libbuilder
-    tool_version: 0.0.0+TODO
+    tool_version: 2.0.1+galaxy0
     doc: |
-      TODO wrapper. Nextflow process PYOPENMS_LIBBUILDER runs
+      Nextflow process PYOPENMS_LIBBUILDER runs
       `lib_generator.py --input <missing.consensusXML> --output <prefix>.tsv
       --polarity <polarity>` (the polarity comes from ext.args in
       conf/modules.config). Produces the transition list used for
       requantification.
       Source: https://github.com/nf-core/metaboigniter/blob/master/bin/lib_generator.py
     in:
-      consensusxml: split_consensus/missing
+      consensus_missing: split_consensus/missing
       polarity: polarity
     out:
-      - tsv
-
+      - library
   ffmetabo_ident:
-    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_featurefindermetaboident/FeatureFinderMetaboIdent/3.6+galaxy0
-    tool_version: 3.6+galaxy0
-    tool_shed_repository:
-      name: openms_featurefindermetaboident
-      owner: galaxyp
-      changeset_revision: acc6a34a49db
-      tool_shed: toolshed.g2.bx.psu.edu
+    tool_id: FeatureFinderMetaboIdent
+    tool_version: 3.0+galaxy0
     doc: |
       Nextflow process OPENMS_FEATUREFINDERMETABOIDENT. Re-extracts the
       transitions of the missing features from the RT-transformed MS1 mzML
       files. Note the Nextflow module names its mzML input `featurexml`.
     in:
       in: rt_transform/out
-      id: lib_builder/tsv
+      id: lib_builder/library
     out:
       - out
-
   merge_features:
     tool_id: metaboigniter_pyopenms_merge
-    tool_version: 0.0.0+TODO
+    tool_version: 2.0.1+galaxy0
     doc: |
-      TODO wrapper. Nextflow process PYOPENMS_MERGE runs
+      Nextflow process PYOPENMS_MERGE runs
       `merge.py --inputc <complete.featureXML> --inputr <requantified.featureXML>
       --output <prefix>.merged.featureXML`. Merges the complete feature maps
       with the requantified ones.
       Source: https://github.com/nf-core/metaboigniter/blob/master/bin/merge.py
-    in:
-      featurexmlcomplete: reload_maps/featurexml
-      featurexmlreq: ffmetabo_ident/out
-    out:
-      - featurexml
 
   # ---------------------------------------------------------------------------
   # ANNOTATION (second pass)  (subworkflows/local/annotation.nf, ANNOTATION_REQ)
   # ---------------------------------------------------------------------------
+    in:
+      complete: reload_maps/feature_maps_out
+      requantified: ffmetabo_ident/out
+    out:
+      - merged
   adduct_decharger:
-    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_metaboliteadductdecharger/MetaboliteAdductDecharger/3.6+galaxy0
-    tool_version: 3.6+galaxy0
-    tool_shed_repository:
-      name: openms_metaboliteadductdecharger
-      owner: galaxyp
-      changeset_revision: 82ae54b27e2c
-      tool_shed: toolshed.g2.bx.psu.edu
+    tool_id: MetaboliteAdductDecharger
+    tool_version: 3.0+galaxy0
     doc: |
       Nextflow process OPENMS_METABOLITEADDUCTDECHARGER. Detects adducts and
       charge states and writes decharged featureXML maps
@@ -338,7 +284,7 @@ steps:
       `H-1:-:0.8 H-3O-1:-:0.2` and enable
       algorithm.MetaboliteFeatureDeconvolution.negative_mode.
     in:
-      in: merge_features/featurexml
+      in: merge_features/merged
     state:
       algorithm:
         MetaboliteFeatureDeconvolution:
@@ -347,39 +293,33 @@ steps:
         - out_fm_FLAG
     out:
       - out_fm
-
   c13_detection:
     tool_id: metaboigniter_pyopenms_c13detection
-    tool_version: 0.0.0+TODO
+    tool_version: 2.0.1+galaxy0
     doc: |
-      TODO wrapper. Nextflow process PYOPENMS_C13DETECTION runs
+      Nextflow process PYOPENMS_C13DETECTION runs
       `c13detection.py --input_feature <featureXML> --input_mzml <mzML>
       --output_feature <out.featureXML>`. Detects 13C isotope patterns using the
       RT-transformed mzML. Pairs (featureXML, mzML) are matched by element
       identifier - keep collection element names in sync.
       Source: https://github.com/nf-core/metaboigniter/blob/master/bin/c13detection.py
-    in:
-      input_target: adduct_decharger/out_fm
-      input_spectra: rt_transform/out
-    out:
-      - featurexml
 
   # ---------------------------------------------------------------------------
   # LINKER (second pass)
   # ---------------------------------------------------------------------------
+    in:
+      feature_map: adduct_decharger/out_fm
+      spectra: rt_transform/out
+    out:
+      - output
   linker_req:
-    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_featurelinkerunlabeledkd/FeatureLinkerUnlabeledKD/3.6+galaxy0
-    tool_version: 3.6+galaxy0
-    tool_shed_repository:
-      name: openms_featurelinkerunlabeledkd
-      owner: galaxyp
-      changeset_revision: dd8386bc539b
-      tool_shed: toolshed.g2.bx.psu.edu
+    tool_id: FeatureLinkerUnlabeledKD
+    tool_version: 3.0+galaxy0
     doc: |
       Nextflow process OPENMS_FEATURELINKERUNLABELEDKD as LINKER_REQ. Produces
       the final consensusXML that the identification branch and the export use.
     in:
-      in_cond|in: c13_detection/featurexml
+      in_cond|in: c13_detection/output
     state:
       in_cond:
         in_select: "no"
@@ -391,27 +331,21 @@ steps:
   # ---------------------------------------------------------------------------
   ms_mapping:
     tool_id: metaboigniter_pyopenms_msmapping
-    tool_version: 0.0.0+TODO
+    tool_version: 2.0.1+galaxy0
     doc: |
-      TODO wrapper. Nextflow process PYOPENMS_MSMAPPING runs
+      Nextflow process PYOPENMS_MSMAPPING runs
       `extract_mapping.py --consensus_input <consensusXML>
       --mzml_file_paths <all MS2 mzML> --output <out.consensusXML>`.
       Maps MS2 spectra onto consensus features.
       Source: https://github.com/nf-core/metaboigniter/blob/master/bin/extract_mapping.py
     in:
-      input_target: linker_req/out
-      input_spectra: centroid_ms2/out
+      consensus_input: linker_req/out
+      mzml_files: centroid_ms2/out
     out:
-      - consensusxml
-
+      - output
   file_filter:
-    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_filefilter/FileFilter/3.6+galaxy0
-    tool_version: 3.6+galaxy0
-    tool_shed_repository:
-      name: openms_filefilter
-      owner: galaxyp
-      changeset_revision: 18f2d84c695f
-      tool_shed: toolshed.g2.bx.psu.edu
+    tool_id: FileFilter
+    tool_version: 3.0+galaxy0
     doc: |
       Nextflow process OPENMS_FILEFILTER. In the current pipeline the
       OPENMS_FILEFILTER ext.args are empty, so this process merely re-writes the
@@ -419,15 +353,14 @@ steps:
       want the process to actually drop features that got no MS2 mapping, set
       consensus.map = 1 and consensus.map_and = true in this step's state.
     in:
-      in: ms_mapping/consensusxml
+      in: ms_mapping/output
     out:
       - out
-
   split_consensus_parts:
     tool_id: metaboigniter_pyopenms_splitconsensus
-    tool_version: 0.0.0+TODO
+    tool_version: 2.0.1+galaxy0
     doc: |
-      TODO wrapper. Nextflow process PYOPENMS_SPLITCONSENSUS runs
+      Nextflow process PYOPENMS_SPLITCONSENSUS runs
       `split_consensus.py --consensus_file_path <consensusXML> --output <dir>`.
       Only used when --split_consensus_parts > 1 (nf-core default: 20). If you
       run with a single partition, delete this step and the two merge steps and
@@ -435,59 +368,55 @@ steps:
       sirius_search/ms2query_search.
       Source: https://github.com/nf-core/metaboigniter/blob/master/bin/split_consensus.py
     in:
-      consensusxml: file_filter/out
+      consensus: file_filter/out
     out:
-      - consensusxml
-
+      - parts
   gen_search_params:
     tool_id: metaboigniter_pyopenms_generatesearchparams
-    tool_version: 0.0.0+TODO
+    tool_version: 2.0.1+galaxy0
     doc: |
-      TODO wrapper. Nextflow process PYOPENMS_GENERATESEARCHPARAMS runs
+      Nextflow process PYOPENMS_GENERATESEARCHPARAMS runs
       `generate_ms_params.py --consensus_file_path <parts> --mzml_file_paths <MS2 mzML>
       --csv_output <per-mzML csv> --ms_output <prefix>.ms --mgf_output <prefix>.mgf`.
       Emits .ms (SIRIUS), .mgf (MS2Query) and .csv (unmapped-spectra bookkeeping).
       Source: https://github.com/nf-core/metaboigniter/blob/master/bin/generate_ms_params.py
     in:
-      input_target: split_consensus_parts/consensusxml
-      input_spectra: centroid_ms2/out
+      consensus: split_consensus_parts/parts
+      mzml_files: centroid_ms2/out
     out:
-      - ms
-      - mgf
-      - csv
-
+      - ms_output
+      - mgf_output
+      - unmapped
   merge_ms:
     tool_id: metaboigniter_general_mergefile
-    tool_version: 0.0.0+TODO
+    tool_version: 2.0.1+galaxy0
     doc: |
-      TODO wrapper. Nextflow process GENERAL_MERGE MSFILE runs
+      Nextflow process GENERAL_MERGE MSFILE runs
       `cat <parts of one sample> > output/<id>.ms`. Only needed when the
       consensus XML was split. In Galaxy this is `cat1` over a grouped
       collection (group by element identifier) - either add a grouping tool or
       drop the split branch.
       Source: https://github.com/nf-core/metaboigniter/blob/master/modules/local/general_mergefile.nf
     in:
-      input_target: gen_search_params/ms
+      inputs: gen_search_params/ms_output
     out:
-      - mergedfile
-
+      - merged
   merge_mgf:
     tool_id: metaboigniter_general_mergefile
-    tool_version: 0.0.0+TODO
+    tool_version: 2.0.1+galaxy0
     doc: |
-      TODO wrapper. Nextflow process GENERAL_MERGE MGFFILE, same grouping logic
+      Nextflow process GENERAL_MERGE MGFFILE, same grouping logic
       as merge_ms but for the .mgf (MS2Query) files.
       Source: https://github.com/nf-core/metaboigniter/blob/master/modules/local/general_mergefile.nf
     in:
-      input_target: gen_search_params/mgf
+      inputs: gen_search_params/mgf_output
     out:
-      - mergedfile
-
+      - merged
   sirius_search:
     tool_id: metaboigniter_sirius_search
-    tool_version: 0.0.0+TODO
+    tool_version: 2.0.1+galaxy0
     doc: |
-      TODO wrapper. Nextflow process SIRIUS_SEARCH runs
+      Nextflow process SIRIUS_SEARCH runs
       `siriussearch.sh --input <x.ms> --output sirius_<x>.tsv
       --outputfid fingerid_<x>.tsv --prfolder <project dir>
       --project_processors <cpus> --workspace <dir>` in
@@ -499,101 +428,45 @@ steps:
       Also: https://github.com/sirius-ms/sirius
       Also: https://bio.informatik.uni-jena.de/software/sirius/
     in:
-      input_target: merge_ms/mergedfile
+      input_target: merge_ms/merged
     out:
       - sirius_tsv
       - fingerid_tsv
-
   sirius_concat:
     tool_id: metaboigniter_pyopenms_conctsv
-    tool_version: 0.0.0+TODO
+    tool_version: 2.0.1+galaxy0
     doc: |
-      TODO wrapper. Nextflow process PYOPENMS_CONCTSV runs
+      Nextflow process PYOPENMS_CONCTSV runs
       `conc_tsv.py --input_dir <dir> --output_file <prefix>.contc.csv
       --input_type tsv --output_type tsv`. Concatenates the per-part SIRIUS
       results.
       Source: https://github.com/nf-core/metaboigniter/blob/master/bin/conc_tsv.py
-    in:
-      csv: sirius_search/sirius_tsv
     state:
       separator_in: tsv
       separator_out: tsv
+    in:
+      infiles: sirius_search/sirius_tsv
     out:
-      - csv
-
+      - output
   fingerid_concat:
     tool_id: metaboigniter_pyopenms_conctsv
-    tool_version: 0.0.0+TODO
+    tool_version: 2.0.1+galaxy0
     doc: |
       TODO wrapper, same script as sirius_concat, applied to the CSI:FingerID
       results.
       Source: https://github.com/nf-core/metaboigniter/blob/master/bin/conc_tsv.py
-    in:
-      csv: sirius_search/fingerid_tsv
     state:
       separator_in: tsv
       separator_out: tsv
-    out:
-      - csv
-
-  ms2query_check_models:
-    tool_id: metaboigniter_ms2query_checkmodelfiles
-    tool_version: 0.0.0+TODO
-    doc: |
-      TODO wrapper. Nextflow process MS2QUERY_CHECKMODELFILES runs
-      `checkfiles_ms2query.py <model files>` (bioconda::ms2query=1.2.3) and
-      validates/sorts the model bundle. The nf-core `--offline_model_ms2query
-      false` branch additionally downloads the models with wget
-      (MS2QUERY_DOWNLOADMODEL); in Galaxy the bundle is a workflow input instead.
-      The Nextflow process emits one channel per model-file kind (sqlite,
-      s2v_model, ms2ds_model, ms2query_model, s2v_embeddings, ms2ds_embeddings,
-      trainables_syn1neg, wv_vectors) because MS2Query needs all of them; the
-      Galaxy wrapper is modelled as a single `models` collection output so that
-      the whole bundle is passed on to MS2Query in one go.
-      Source: https://github.com/nf-core/metaboigniter/blob/master/bin/checkfiles_ms2query.py
-      Also: https://github.com/iomega/ms2query
     in:
-      modelfiles: ms2query_model_files
+      infiles: sirius_search/fingerid_tsv
     out:
-      - models
-
-  ms2query_search:
-    tool_id: metaboigniter_ms2query_search
-    tool_version: 0.0.0+TODO
-    doc: |
-      TODO wrapper. Nextflow process MS2QUERY_SEARCH runs
-      `ms2query --spectra <x.mgf> --library <model dir> --results output/`
-      (bioconda::ms2query=1.2.3). Emits one CSV per input MGF.
-      Source: https://github.com/iomega/ms2query
-    in:
-      msms: merge_mgf/mergedfile
-      modelfiles: ms2query_check_models/models
-    out:
-      - csv
-
-  ms2query_concat:
-    tool_id: metaboigniter_pyopenms_conctsv
-    tool_version: 0.0.0+TODO
-    doc: |
-      TODO wrapper. Nextflow process PYOPENMS_CONCTSV applied to the MS2Query
-      results (`--input_type csv --output_type tsv`).
-      Source: https://github.com/nf-core/metaboigniter/blob/master/bin/conc_tsv.py
-    in:
-      csv: ms2query_search/csv
-    state:
-      separator_in: csv
-      separator_out: tsv
-    out:
-      - csv
-
-  # ---------------------------------------------------------------------------
-  # EXPORT
-  # ---------------------------------------------------------------------------
+      - output
   export:
     tool_id: metaboigniter_pyopenms_export
-    tool_version: 0.0.0+TODO
+    tool_version: 2.0.1+galaxy0
     doc: |
-      TODO wrapper. Nextflow process PYOPENMS_EXPORT runs
+      Nextflow process PYOPENMS_EXPORT runs
       `cleanup.py --input_consensus <consensusXML> --output output_quantification_<id>.tsv
       --sirius_file <sirius tsv> --sirius_id <id> --finger_file <fingerid tsv>
       --finger_id <id> --ms2query_file <ms2query tsv> --ms2query_id <id>`.
@@ -602,9 +475,10 @@ steps:
       without the identification tables.
       Source: https://github.com/nf-core/metaboigniter/blob/master/bin/cleanup.py
     in:
-      consensusxml: linker_req/out
-      sirius: sirius_concat/csv
-      fingerid: fingerid_concat/csv
-      ms2qurry: ms2query_concat/csv
+      consensus: linker_req/out
+      sirius: sirius_concat/output
+      fingerid: fingerid_concat/output
     out:
-      - tsv
+      - quantification
+      - sirius_annotated
+      - fingerid_annotated

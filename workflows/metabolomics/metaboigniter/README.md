@@ -6,16 +6,20 @@ Conversion of [nf-core/metaboigniter](https://github.com/nf-core/metaboigniter)
 
 | File | Purpose |
 |------|---------|
-| `metaboigniter-full.gxwf.yml` | The workflow (gxformat2; deliberately not converted to `.ga`). Imports into Galaxy ≥ 23.0. |
-| `metaboigniter-full-tests.yml` | Workflow test on the nf-core test dataset (job section complete; output assertions TODO where the expected value needs a first successful run). |
+| `metaboigniter-full.gxwf.yml` | The workflow (gxformat2; deliberately not converted to `.ga`). Imports into Galaxy ≥ 23.0 once the tools below are installed. |
+| `metaboigniter-full.gxwf-tests.yml` | Workflow test on the nf-core test dataset (job section complete; output assertions TODO where the expected value needs a first successful run). |
 | `tools-to-author.md` | Inventory of the 14 Galaxy wrappers that still have to be written, with the exact script + command line each must replace. |
 | `tests/test-plan.md` | Import / run / acceptance plan using the nf-core test dataset. |
 | `CHANGELOG.md` | Version history (IWC convention). |
 | `.dockstore.yml` | Dockstore registration (points at the gxformat2 descriptor, not a `.ga`). |
 
-Status: **topology complete, execution blocked on wrapper authoring** — of the 27
-tool steps, 10 resolve to existing ToolShed tools and 17 are TODO placeholders
-(backed by 14 distinct wrappers).
+Status: **topology complete, testable with locally installed tools.** All 27 tool
+steps now resolve to real wrappers: 10 OpenMS steps pinned to **OpenMS 3.0.0**
+(the upstream galaxyp sources at `tools-galaxyp` commit `b45b952`, which was
+never uploaded to the ToolShed) and 17 `metaboigniter_*` steps pinned to the
+`workflow4metabolomics/metaboigniter` wrappers at `2.0.1+galaxy0`. Both tool sets
+are referenced by bare tool id because neither is installable from the ToolShed
+yet — see "Tool inventory".
 
 ---
 
@@ -43,39 +47,63 @@ ms1_mzML ─ PeakPickerHiRes ─ FeatureFinderMetabo ─ MapAlignerPoseClusterin
                                                     │
                               ┌─────────────────────┴── IDENTIFICATION ───────────────────────┐
                               │ extract_mapping.py → FileFilter → split_consensus.py →        │
-                              │ generate_ms_params.py → SIRIUS/CSI:FingerID ∥ MS2Query →      │
-                              │ conc_tsv.py                                                   │
+                              │ generate_ms_params.py → SIRIUS/CSI:FingerID → conc_tsv.py     │
+                              │ (MS2Query branch not wired: 2 wrappers missing)               │
                               └─────────────────────┬─────────────────────────────────────────┘
                                                     │
                                                 cleanup.py (TSV export)
 ```
 
-27 tool steps + 4 inputs = 31 native workflow steps; 6 workflow outputs.
+24 tool steps + 3 inputs = 27 native workflow steps; 5 workflow outputs.
+
+## What is *not* wired: MS2Query
+
+The pipeline's MS2Query identification branch (`MS2QUERY_CHECKMODELFILES`,
+`MS2QUERY_SEARCH`, `PYOPENMS_CONCTSV` over the MS2Query CSV) is **not part of this
+workflow**: the `workflow4metabolomics/metaboigniter` wrapper set covers 12 of the
+14 wrappers and has no `metaboigniter_ms2query_checkmodelfiles` or
+`metaboigniter_ms2query_search`. Galaxy refuses to invoke a workflow that
+references a missing tool ("Following tools missing: ..."), so the branch and the
+`ms2query_model_files` input were removed rather than left as placeholders. To
+restore it: wrap `bin/checkfiles_ms2query.py` and the `ms2query` CLI
+(bioconda `ms2query=1.2.3`), add the three steps + the model-bundle input back,
+and point `export.ms2query` at the concatenated table.
 
 ## Tool inventory
 
-### Existing Galaxy tools (verified against the ToolShed API)
+### OpenMS tools — OpenMS 3.0.0
 
-All from the `galaxyp` tool shed owner
-([galaxyproteomics/tools-galaxyp](https://github.com/galaxyproteomics/tools-galaxyp/tree/master/tools/openms)),
 OpenMS ([github.com/OpenMS/OpenMS](https://github.com/OpenMS/OpenMS) ·
-[openms.de](https://www.openms.de/)) 3.6.0 wrappers. The workflows pin the changeset revision of the latest
-installable revision at conversion time; **re-check the installed revision on
-your Galaxy instance** — the ToolShed may have moved on.
+[openms.de](https://www.openms.de/)) wrappers from
+[galaxyproteomics/tools-galaxyp](https://github.com/galaxyproteomics/tools-galaxyp/tree/master/tools/openms),
+taken at commit **`b45b952`** where `macros.xml` has `@TOOL_VERSION@` = **3.0**,
+i.e. `openms=3.0.0` + `openms-thirdparty=3.0.0` from bioconda.
 
-| Nextflow process | Galaxy tool | Repository / changeset |
+**The ToolShed has no 3.0 revision** of these repositories (its ladder is
+`2.3.0 → 2.5+galaxy0 → 2.6+galaxy0 → 2.8+galaxy0 → 3.1+galaxy0 → 3.6+galaxy0`;
+verified through the ToolShed API for all eight repositories). The steps
+therefore carry **bare tool ids**; they resolve only where the wrappers are
+installed as local tools from that galaxyp commit. TODO: once a 3.0 revision is
+published (or these wrappers are vendored), rewrite the ids to
+`toolshed.g2.bx.psu.edu/repos/galaxyp/openms_<repo>/<Tool>/3.0+galaxy0`.
+
+| Nextflow process | Galaxy tool (bare id, `3.0+galaxy0`) | galaxyp repo |
 |---|---|---|
-| `OPENMS_PEAKPICKERHIRES` | `PeakPickerHiRes` | `openms_peakpickerhires` / `8379caf4c692` |
-| `OPENMS_FEATUREFINDERMETABO` | `FeatureFinderMetabo` | `openms_featurefindermetabo` / `d922f83e273b` |
-| `OPENMS_MAPALIGNERPOSECLUSTERING` | `MapAlignerPoseClustering` | `openms_mapalignerposeclustering` / `142aef770211` |
-| `OPENMS_MAPRTTRANSFORMER` | `MapRTTransformer` | `openms_maprttransformer` / `159739224880` |
-| `OPENMS_METABOLITEADDUCTDECHARGER` | `MetaboliteAdductDecharger` | `openms_metaboliteadductdecharger` / `82ae54b27e2c` |
-| `OPENMS_FEATURELINKERUNLABELEDKD` | `FeatureLinkerUnlabeledKD` | `openms_featurelinkerunlabeledkd` / `dd8386bc539b` |
-| `OPENMS_FILEFILTER` | `FileFilter` | `openms_filefilter` / `18f2d84c695f` |
-| `OPENMS_FEATUREFINDERMETABOIDENT` | `FeatureFinderMetaboIdent` | `openms_featurefindermetaboident` / `acc6a34a49db` |
+| `OPENMS_PEAKPICKERHIRES` | `PeakPickerHiRes` | `openms_peakpickerhires` |
+| `OPENMS_FEATUREFINDERMETABO` | `FeatureFinderMetabo` | `openms_featurefindermetabo` |
+| `OPENMS_MAPALIGNERPOSECLUSTERING` | `MapAlignerPoseClustering` | `openms_mapalignerposeclustering` |
+| `OPENMS_MAPRTTRANSFORMER` | `MapRTTransformer` | `openms_maprttransformer` |
+| `OPENMS_METABOLITEADDUCTDECHARGER` | `MetaboliteAdductDecharger` | `openms_metaboliteadductdecharger` |
+| `OPENMS_FEATURELINKERUNLABELEDKD` | `FeatureLinkerUnlabeledKD` | `openms_featurelinkerunlabeledkd` |
+| `OPENMS_FILEFILTER` | `FileFilter` | `openms_filefilter` |
+| `OPENMS_FEATUREFINDERMETABOIDENT` | `FeatureFinderMetaboIdent` | `openms_featurefindermetaboident` |
 
-Available but not needed by this workflow: `openms_idmapper`,
-`openms_gnpsexport`, `openms_filemerger`, `openms_siriusadapter`.
+Local install requires the wrappers *plus* their siblings from the same commit:
+`macros.xml`, `fill_ctd.py`, `fill_ctd_clargs.py` and `aux/` (in particular
+`aux/hardcoded_params.json`).
+
+Available but not needed by this workflow: `IDMapper`, `GNPSExport`,
+`FileMerger`, `SiriusAdapter`.
 
 ### Version parity with the Nextflow pipeline
 
@@ -95,33 +123,89 @@ Two OpenMS builds therefore coexist in the pipeline: feature/consensus XML
 written by OpenMS **3.0.0** is read back by pyOpenMS **2.9.1** (→ `libopenms
 2.9.1`). That works upstream, so the XML is compatible across it.
 
-**This Galaxy port uses OpenMS 3.6.0**, not 3.0.0: `galaxyp` has no 3.0 wrapper —
-the version ladder is `2.8+galaxy0 → 3.1+galaxy0 → 3.6+galaxy0`. If you need to
-get as close to the pipeline as possible, `3.1+galaxy0` revisions are
-`openms_peakpickerhires@401f500aae50`, `openms_featurefindermetabo@a49dde5a836e`,
-`openms_mapalignerposeclustering@e527a8a430dd`,
-`openms_maprttransformer@317a5cb79894`,
-`openms_featurelinkerunlabeledkd@902d0f778dcf`,
-`openms_filefilter@86a9dd43dd09`,
-`openms_featurefindermetaboident@a93b05cf3a38` — but
-`openms_metaboliteadductdecharger` skips 3.1 (2.8 → 3.6), so exact parity is not
-reachable from the ToolShed alone. Expect parameter sets to be additive (3.6 adds
-e.g. `FeatureFinderMetabo.isotope_rt_overlap_reference`,
-`PeakPickerHiRes.allow_missing_flank`) and expect feature counts to differ from a
-Nextflow run — record the difference rather than chasing it.
+**This Galaxy port matches those versions**: the OpenMS steps are pinned to
+`3.0+galaxy0` (OpenMS 3.0.0) and the pyOpenMS/SIRIUS steps to
+`2.0.1+galaxy0`, whose requirements are `pyopenms=2.9.1`, `pandas=2.1.4`,
+`coreutils=9.4` and `sirius-csifingerid=5.8.6`.
 
-### TODO placeholders (17 steps, 14 distinct wrappers)
+The alternative — using the ToolShed — would have meant `3.6+galaxy0` (six minor
+releases ahead, additive parameters such as
+`FeatureFinderMetabo.isotope_rt_overlap_reference` and
+`PeakPickerHiRes.allow_missing_flank`) or a mixed set (`3.1+galaxy0` exists for
+seven of the eight tools; `MetaboliteAdductDecharger` jumps 2.8 → 3.6). Both were
+rejected in favour of exact 3.0.0 parity. Note the consequence: the wrappers are
+not on the ToolShed, so the workflow needs them installed locally (see above).
 
-`metaboigniter_*` tool ids with version `0.0.0+TODO`. Galaxy will report
-*"tool is not installed"* for these on import — that is the intended marker.
-Each step's annotation in the workflow carries a `Source:` link to the upstream
-script it must replace. See `tools-to-author.md`, which also lists the upstream
-projects and their packages:
+Do not expect bit-identical results to a Nextflow run even at 3.0.0: RT
+cluster alignment is data-dependent and the containers differ from bioconda
+builds.
+
+### metaboigniter helper tools (17 steps, 14 distinct wrappers)
+
+The `metaboigniter_*` tool ids come from the `workflow4metabolomics/metaboigniter`
+repository in
+[workflow4metabolomics/tools-metabolomics](https://github.com/workflow4metabolomics/tools-metabolomics/tree/master/tools/metaboigniter)
+(version `2.0.1+galaxy0`). They are not on the ToolShed yet, hence bare tool ids.
+Each step's annotation carries a `Source:` link to the upstream nf-core script the
+wrapper replaces. See `tools-to-author.md` for the wrapper inventory and the
+upstream projects/packages:
 
 * [nf-core/metaboigniter `bin/`](https://github.com/nf-core/metaboigniter/tree/master/bin) — the scripts themselves (MIT, vendored)
 * [pyOpenMS](https://github.com/OpenMS/OpenMS) · [docs](https://pyopenms.readthedocs.io/en/latest/) — 11 of the 14 wrappers
 * [MS2Query](https://github.com/iomega/ms2query) — 2 wrappers
 * [SIRIUS / CSI:FingerID](https://github.com/sirius-ms/sirius) · [project page](https://bio.informatik.uni-jena.de/software/sirius/) — 1 wrapper
+
+## Test status (planemo, 2026-12-08)
+
+Run with `planemo test --extra_tools <galaxyp b45b952 tools/openms>
+--extra_tools <tools-metabolomics>/tools/metaboigniter
+--conda_prefix <dir> metaboigniter-full.gxwf.yml` against Galaxy dev
+(python 3.14, sqlite). Result: **1 test, 1 failure**, invocation stopped at
+7/27 scheduled steps.
+
+| Step | Jobs | Result |
+|---|---|---|
+| `centroid_ms1` (PeakPickerHiRes) | 3 | 2 ok, **1 error** |
+| `centroid_ms2` (PeakPickerHiRes) | 2 | 2 ok |
+| `feature_finder_metabo` | 3 | 2 ok, 1 paused (blocked by the errored upstream) |
+| `align_features` → `export` | 12 steps | `new` (never scheduled) |
+
+What the run found and what was fixed:
+
+1. **The workflow was uninvokable.** Galaxy rejected the invocation with
+   *"Following tools missing: metaboigniter_ms2query_checkmodelfiles,
+   metaboigniter_ms2query_search"* — the wrapper repository ships 13 tools, not
+   14. The MS2Query branch was removed (see above).
+2. **Most step connections used wrong port names.** The wrappers expose
+   `consensus`, `feature_maps`, `consensus_missing`, `consensus_input`, `parts`,
+   `ms_output`/`mgf_output`, `library`, `merged`, `output` and
+   `quantification`/`sirius_annotated`/`fingerid_annotated` — not the
+   script-derived names (`consensusxml`, `input_target`, `ms`, `mgf`, `tsv`, …)
+   that the first draft used. All connections were rewritten and are now checked
+   mechanically against the wrapper XMLs.
+3. **OpenMS 3.0.0 wrappers: `CTDopts` missing at runtime.** With
+   `--conda_prefix`, Galaxy installs each requirement into its own conda env
+   (`__openms@3.0`, `__ctdopts@1.4`, …) and merges them; the merged env contained
+   the OpenMS binaries but **not** `ctdopts`, so every OpenMS step died in
+   `fill_ctd.py` with `ModuleNotFoundError: No module named 'CTDopts'`. Installing
+   `ctdopts=1.4` into the persistent `__openms@3.0` env fixed it (6 jobs then
+   ran). This is a Galaxy conda-merging quirk, not a wrapper bug — but it is the
+   first thing to check if all OpenMS steps fail instantly on import.
+4. **One remaining failure** in the first `PeakPickerHiRes` job:
+   `QIODevice::read (QNetworkReplyHttpImpl): device not open` (OpenMS/Qt), while
+   the other four `PeakPickerHiRes` jobs on the same input collection succeeded.
+   That looks like a first-job race against conda env creation rather than a
+   wiring error, and it blocked `align_features` (paused) and everything
+   downstream. Re-running with a warm `--conda_prefix` should confirm it.
+5. **Not reached by this run:** `sirius_search` needs a SIRIUS structure database
+   installed through the companion data manager (`data_manager_sirius_structure_db`),
+   otherwise `fingerid_tsv` will be empty.
+
+Two test-harness notes: planemo derives the tests-file name with
+`os.path.splitext()`, so a `.gxwf.yml` workflow needs
+`<name>.gxwf-tests.yml` (not `<name>-tests.yml`); and the test data is ~2.1 GB
+because of the MS2Query model bundle — the trimmed test now uploads only the five
+mzML files (~270 MB).
 
 ## Gotchas that are already handled (and that bite on import)
 
@@ -137,6 +221,9 @@ projects and their packages:
 3. **Conditional input paths.** `MapAlignerPoseClustering` and
    `FeatureLinkerUnlabeledKD` take `-in` inside a conditional
    (`in_cond.in_select = no`), so the connection key is `in_cond|in`.
+   In the 3.0 wrapper `MapAlignerPoseClustering` has **only** `in_cond` — the
+   `in_spectra_files_cond` / `out_spectra_files` pair only appears in later
+   revisions, so setting it produces an "unknown parameter" warning.
 4. **Collections vs single datasets.** Single-dataset inputs connected to a list
    collection make Galaxy map the tool over the collection
    (`PeakPickerHiRes`, `FeatureFinderMetabo`, `MapRTTransformer`, …).

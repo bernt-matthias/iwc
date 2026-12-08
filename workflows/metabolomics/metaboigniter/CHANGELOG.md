@@ -15,14 +15,33 @@
   needs, with the command line and upstream project/package of each.
 - `tests/test-plan.md`: 3-stage validation plan (static checks, import checks,
   quantification-only smoke run, full run).
-- `metaboigniter-full-tests.yml`: workflow test on the nf-core test dataset.
+- `metaboigniter-full.gxwf-tests.yml`: workflow test on the nf-core test dataset.
 - `.dockstore.yml`.
+- OpenMS steps pinned to **OpenMS 3.0.0** (`3.0+galaxy0`), matching the version
+  used by the Nextflow pipeline's 12 `openms=3.0.0` modules, instead of the
+  `3.6+galaxy0` ToolShed revisions. The wrappers are the upstream galaxyp
+  sources at tools-galaxyp `b45b952`; the ToolShed has no 3.0 revision, so the
+  steps use bare tool ids.
+- `metaboigniter_*` steps pinned to the real wrapper version `2.0.1+galaxy0`
+  (previously `0.0.0+TODO`).
+
+### Changed
+- Rewired all helper-tool steps to the real wrapper ports after a planemo run
+  showed that most connections used script-derived names instead of the wrapper
+  parameter names.
+- Removed the MS2Query branch (`ms2query_check_models`, `ms2query_search`,
+  `ms2query_concat`) and the `ms2query_model_files` input / `ms2query_tsv`
+  output: those two wrappers do not exist yet and Galaxy refuses to invoke a
+  workflow that references missing tools.
 
 ### Known limitations
-- 17 of the 27 tool steps are TODO placeholders (tool ids `metaboigniter_*`,
-  version `0.0.0+TODO`) for the pipeline's `bin/*.py` scripts, which have no
-  Galaxy wrapper yet. The workflow is therefore not runnable as committed and
-  the test above is expected to fail at `split_consensus`.
+- The OpenMS 3.0.0 wrappers and the `metaboigniter_*` wrappers are not on the
+  ToolShed, so both are referenced by bare tool id and must be installed locally
+  (see README).
+- The MS2Query identification branch is not implemented (2 wrappers missing).
+- The planemo run stopped at `centroid_ms1`: one of five `PeakPickerHiRes` jobs
+  failed with `QIODevice::read (QNetworkReplyHttpImpl): device not open` after
+  the `ctdopts` workaround; see "Test status" in the README.
 - The workflow uses OpenMS 3.6.0 (`galaxyp` wrappers; no 3.0 wrapper exists),
   while the Nextflow pipeline pins OpenMS 3.0.0 for its CLI steps. Feature
   counts will not match a Nextflow run.
