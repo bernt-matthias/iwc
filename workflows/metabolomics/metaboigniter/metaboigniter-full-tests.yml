@@ -1,0 +1,116 @@
+# Workflow tests for metaboigniter-full.gxwf.yml
+#
+# STATUS: draft. The workflow still contains TODO placeholder steps (tool ids
+# `metaboigniter_*`, version `0.0.0+TODO`) for the nf-core/metaboigniter
+# `bin/*.py` scripts, which have no Galaxy wrapper on the ToolShed. Until those
+# wrappers are installed on the target Galaxy instance, this test is expected to
+# fail at the first placeholder step (`split_consensus`).
+#
+# The `job` section below is complete and does not need changing. Assertions are
+# marked TODO where the expected value cannot be known before the first
+# successful run; see also tests/test-plan.md.
+- doc: |
+    Test outline for metaboigniter-full.gxwf.yml.
+
+    Full nf-core/metaboigniter graph on the nf-core test dataset: three MS1
+    mzML files (positive mode, quantification) and two MS2 mzML files
+    (identification), with the MS2Query positive-mode model bundle from
+    Zenodo record 7947603.
+  job:
+    ms1_mzml:
+      class: Collection
+      collection_type: list
+      elements:
+      - class: File
+        identifier: X2_Rep1
+        location: https://raw.githubusercontent.com/nf-core/test-datasets/metaboigniter/mzML_POS_Quant/X2_Rep1.mzML
+        filetype: mzml
+        # TODO: add SHA-1 hashes (nf-core test-data files are stable)
+      - class: File
+        identifier: X3_Rep1
+        location: https://raw.githubusercontent.com/nf-core/test-datasets/metaboigniter/mzML_POS_Quant/X3_Rep1.mzML
+        filetype: mzml
+      - class: File
+        identifier: X6_Rep1
+        location: https://raw.githubusercontent.com/nf-core/test-datasets/metaboigniter/mzML_POS_Quant/X6_Rep1.mzML
+        filetype: mzml
+    ms2_mzml:
+      class: Collection
+      collection_type: list
+      elements:
+      - class: File
+        identifier: Pilot_MS_Control_2_peakpicked
+        location: https://raw.githubusercontent.com/nf-core/test-datasets/metaboigniter/mzML_POS_ID/Pilot_MS_Control_2_peakpicked.mzML
+        filetype: mzml
+      - class: File
+        identifier: Pilot_MS_Pool_2_peakpicked
+        location: https://raw.githubusercontent.com/nf-core/test-datasets/metaboigniter/mzML_POS_ID/Pilot_MS_Pool_2_peakpicked.mzML
+        filetype: mzml
+    ms2query_model_files:
+      class: Collection
+      collection_type: list
+      elements:
+      - class: File
+        identifier: ms2query_library
+        location: https://zenodo.org/record/7947603/files/ms2query_library.sqlite
+      - class: File
+        identifier: spec2vec_model_GNPS_15_12_2021
+        location: https://zenodo.org/record/7947603/files/spec2vec_model_GNPS_15_12_2021.model
+      - class: File
+        identifier: spec2vec_model_syn1neg
+        location: https://zenodo.org/record/7947603/files/spec2vec_model_GNPS_15_12_2021.model.syn1neg.npy
+      - class: File
+        identifier: spec2vec_model_wv_vectors
+        location: https://zenodo.org/record/7947603/files/spec2vec_model_GNPS_15_12_2021.model.wv.vectors.npy
+      - class: File
+        identifier: ms2ds_model_GNPS_15_12_2021
+        location: https://zenodo.org/record/7947603/files/ms2ds_model_GNPS_15_12_2021.hdf5
+      - class: File
+        identifier: ms2query_random_forest_model
+        location: https://zenodo.org/record/7947603/files/ms2query_random_forest_model.onnx
+      - class: File
+        identifier: library_GNPS_ms2ds_embeddings
+        location: https://zenodo.org/record/7947603/files/library_GNPS_15_12_2021_ms2ds_embeddings.pickle
+      - class: File
+        identifier: library_GNPS_s2v_embeddings
+        location: https://zenodo.org/record/7947603/files/library_GNPS_15_12_2021_s2v_embeddings.pickle
+    polarity: positive
+  outputs:
+    # RT-aligned featureXML maps, one element per MS1 input. The element
+    # identifiers follow the input identifiers; verify on the first run and
+    # replace the has_text checks with has_size once sizes are stable.
+    aligned_features:
+      class: Collection
+      collection_type: list
+      element_tests:
+        X2_Rep1:
+          has_text:
+            text: "<featureList"
+        X3_Rep1:
+          has_text:
+            text: "<featureList"
+        X6_Rep1:
+          has_text:
+            text: "<featureList"
+    # OpenMS consensusXML: features linked across runs
+    consensusxml:
+      has_text:
+        text: "<consensusElement"
+    # cleanup.py writes the consensus-map dataframe plus a feature_ids column
+    quantification_tsv:
+      has_text:
+        text: "feature_ids"
+    # TODO: assert the identification outputs once a run produces reference
+    # tables. sirius_tsv / fingerid_tsv carry the header emitted by
+    # siriussearch.sh (Feature_ID, Scan_Index, Scan_ID, Spectra_RT, ...);
+    # ms2query_tsv columns come from the MS2Query model bundle.
+    #
+    #   sirius_tsv:
+    #     has_text:
+    #       text: "Feature_ID"
+    #   fingerid_tsv:
+    #     has_text:
+    #       text: "Feature_ID"
+    #   ms2query_tsv:
+    #     has_n_columns:
+    #       n: TODO

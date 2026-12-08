@@ -1,0 +1,14 @@
+version: 1.2
+workflows:
+- name: main
+  subclass: Galaxy
+  publish: true
+  primaryDescriptorPath: /metaboigniter-full.gxwf.yml
+  testParameterFiles:
+  - /metaboigniter-full-tests.yml
+  authors:
+  # TODO: replace with the author(s) of the Galaxy port (the upstream
+  # nf-core/metaboigniter authors are credited via `is_based_on` in the
+  # workflow itself).
+  - name: TODO
+    url: https://github.com/bernt-matthias/iwc
