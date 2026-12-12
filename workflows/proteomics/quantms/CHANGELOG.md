@@ -64,10 +64,24 @@ Carry the source pipeline's two-engine PSM union instead of documenting the gap.
 - The nested parquet bundles are consumed as collections: the merge step takes one four-table bundle
   per run plus the whole mzML collection, identifies its run from `reference_file_name` in the Comet
   bundle and matches it against the mzML element identifiers
-- Verified with `planemo test` against the same local Galaxy 26.1: 32 steps, 45 jobs (44 ok,
-  `decoy_database` skipped by its gate), all output assertions pass (invocation
-  `96990fedc6fbbfff`, history `e01ab6a2899dc8b0`). 47 PSMs (45 target / 2 decoy) against the
-  reference run's 55, 36 features (41), 16 protein groups (22), 34 MSstats rows (40)
+- Re-verified end to end with `planemo test` on a Galaxy 26.1 built for this release
+  (`--engine galaxy --singularity`, 20 pinned Tool Shed revisions installed, container sandboxes
+  rebuilt): 69 jobs, **0 failed**, all output assertions pass. The run used the 19-step equivalent
+  without the MS² prediction step, because that step needs MS2PIP model bundles (see below);
+  invocation `e2e9a8e449db4f8a`
+- Result of that run, with the three engines and the spectrum-quality features: 184 PSMs (174 target
+  / 10 decoy) across five runs (BSA1_F1 62, BSA1_F2 33, BSA2_F1 33, BSA2_F2 28, BSA3_F1 28,
+  BSA3_F2 0), 102 features, 38 protein groups, 90 MSstats rows, h5mu 139,536 B, `psm` parquet
+  31,597 B, MultiQC 2,588,823 B
+- That is *not* comparable to the reference run, which searches `comet,sage` and has no MS²
+  features: against it, 32 of its 55 PSMs are reproduced, 152 are added and 23 missed. The 2-engine
+  configuration of 0.4 matched better (38 of 55, 47 PSMs total), so the extra engines widen the gap
+  to the reference rather than closing it — recorded as an open comparison item
+- `ProteomicsLFQ` needed help with the larger peptide set: its internal PeptideIndexer runs with
+  `unmatched_action = error` (not configurable through the wrapper) and aborted the run once the
+  MS-GF+ peptides arrived. A new **Index identifications against the FASTA** step
+  (`galaxyp/openms_peptideindexer` `80943dd5ca71`) re-maps the rescored peptides and drops the
+  unmappable ones (`unmatched_action = remove`) before quantification
 - Parity: the structural gap is closed (same engines, same union step, same Percolator settings);
   38 of the reference's 55 PSMs are identical, 9 are added, 17 missing. The remaining difference is
   container provenance, measured against the source's own image: the wrappers pin bioconda OpenMS

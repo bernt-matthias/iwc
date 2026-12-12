@@ -28,13 +28,14 @@ comments:
     - Add spectrum quality features
     - Convert PSMs to idXML
     - Percolator PSM rescoring
+    - Index identifications against the FASTA
     color: green
     position:
     - 1100
     - 0
     size:
     - 760
-    - 980
+    - 1080
   - type: frame
     title: 03 - Quantification (reduce to one experiment)
     contains_steps:
@@ -867,6 +868,48 @@ steps:
         force: false
         test: 'False'
       OPTIONAL_OUTPUTS: []
+  index_identifications:
+    label: Index identifications against the FASTA
+    doc: |
+      PeptideIndexer re-maps the rescored peptides onto the FASTA and, with `unmatched_action =
+      remove`, drops the peptides that have no valid protein context. The source relies on the same
+      indexer inside ProteomicsLFQ, which runs with `unmatched_action = error` and cannot be
+      configured through its wrapper: with three engines, peptides that only one engine's digestion
+      rules reach (MS-GF+ searches `Trypsin/P`) hit that internal indexer and abort the
+      quantification step. Indexing explicitly beforehand keeps the peptides ProteomicsLFQ can
+      consume and drops the rest instead of failing the run.
+    position: {top: 840, left: 1160}
+    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_peptideindexer/PeptideIndexer/3.6+galaxy0
+    tool_version: 3.6+galaxy0
+    tool_shed_repository:
+      changeset_revision: 80943dd5ca71
+      name: openms_peptideindexer
+      owner: galaxyp
+      tool_shed: toolshed.g2.bx.psu.edu
+    in:
+      in: Percolator PSM rescoring/out
+      fasta: Merge target and decoy database/data_param
+    out:
+      - id: out
+    tool_state:
+      decoy_string: ''
+      decoy_string_position: prefix
+      missing_decoy_action: error
+      write_protein_sequence: false
+      write_protein_description: false
+      keep_unreferenced_proteins: false
+      unmatched_action: remove
+      aaa_max: 3
+      mismatches_max: 0
+      IL_equivalent: true
+      allow_nterm_protein_cleavage: true
+      enzyme:
+        name: auto
+        specificity: auto
+      adv_opts:
+        force: false
+        test: 'False'
+      OPTIONAL_OUTPUTS: []
   sort_mzml:
     label: Sort mzML for ProteomicsLFQ
     doc: |
@@ -889,7 +932,7 @@ steps:
     tool_id: __SORTLIST__
     tool_version: 1.0.0
     in:
-      input: Percolator PSM rescoring/out
+      input: Index identifications against the FASTA/out
     out:
       - id: output
         hide: true

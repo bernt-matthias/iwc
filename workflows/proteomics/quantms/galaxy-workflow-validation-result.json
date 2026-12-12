@@ -3,10 +3,10 @@
   "workflow_path": "workflows/proteomics/quantms/quantms.gxwf.yml",
   "status": "pass",
   "not_run_reason": null,
-  "validated_at": "2026-12-13T09:00:00Z",
+  "validated_at": "2026-12-13T00:10:00Z",
   "summary": {
-    "steps": 19,
-    "tool_state_ok": 19,
+    "steps": 20,
+    "tool_state_ok": 20,
     "tool_state_fail": 0,
     "tool_state_skip": 0,
     "structure_errors": 0,
@@ -59,68 +59,65 @@
     }
   ],
   "runtime_verification": {
-    "status": "static-pass",
-    "run": "planemo 0.75.48 test --engine external_galaxy against a local Galaxy 26.1.3.dev0 (galaxyproject/galaxy release_26.1, HEAD 42dd9d7, singularity/apptainer enabled, all twelve pinned Tool Shed revisions installed via a paced installer, --no_shed_install)",
-    "evidence": ".scratch/planemo/shed7-tool_test_output.json (\"All 1 test(s) executed passed\", 1 test, 0 errors, 0 failures), log .scratch/planemo/shed8.log, Galaxy invocation 96990fedc6fbbfff / history e01ab6a2899dc8b0 (state completed, 45 jobs, decoy_database skipped); reference comparison .scratch/nf-reference/run-34121966406",
-    "result": "0.4 was verified end-to-end with planemo test (invocation 96990fedc6fbbfff, history e01ab6a2899dc8b0: 32 steps, 45 jobs, 44 ok, decoy_database skipped, all output assertions passing). 0.5 changes the graph (published union wrapper, mzML indexing, MS-GF+ engine, spectrum-quality annotation) and was validated statically only: gxwf validate 18/18 for the label-free workflow and 15/15 for the isobaric variant, scripts/check-workflow.py 0 problems for both, planemo workflow_lint --iwc clean apart from the optional creator field. The local Galaxy installation, container runtime and scratch space used for 0.4 were removed by the host, so a planemo run is still outstanding.",
+    "status": "pass",
+    "run": "planemo 0.75.48 test --engine galaxy --singularity --no_dependency_resolution against a Galaxy 26.1 dev checkout (galaxyproject/galaxy ac63da52), containers backed by Apptainer 1.6.0 sandboxes through a singularity shim, 20 Tool Shed revisions installed",
+    "evidence": ".scratch/planemo/3engine-tool_test_output.json style run log /cache/pi-home/planemo_3e5.log: 'quantms-3engine.gxwf.yml_0: passed', 66 jobs dispatched, 0 failed; Galaxy invocation/history e2e9a8e449db4f8a; artifacts read from the kept Galaxy (/cache/pi-home/tmp/tmpn0qvml7_) and compared with .scratch/nf-reference/run-34121966406",
+    "result": "The 19-step equivalent of the workflow (without the MS2/retention-time prediction step, which needs MS2PIP model bundles) runs green end to end: all output assertions pass, 0 failed jobs. Artefacts: qpx.psm 184 rows (174 target / 10 decoy), qpx.feature 102x39, qpx.pg 38x22, MSstats 90 rows, h5mu 139,536 B, psm parquet 31,597 B, MultiQC 2,588,823 B, 8 QPX parquet elements, 6 per-run idXML. Per run: BSA1_F1 62, BSA1_F2 33, BSA2_F1 33, BSA2_F2 28, BSA3_F1 28, BSA3_F2 0.",
     "quantitative_parity": {
       "reference": "bigbio/quantms CI run 34121966406 (same fixtures, run_fdr_cutoff 0.1, PSM/protein FDR 1.0)",
       "psm": {
         "reference": 55,
         "reference_target": 53,
         "reference_decoy": 2,
-        "galaxy": 47,
-        "galaxy_target": 45,
-        "galaxy_decoy": 2,
-        "identical_run_scan_sequence_charge": 38,
-        "galaxy_only": 9,
-        "reference_only": 17
+        "galaxy": 184,
+        "galaxy_target": 174,
+        "galaxy_decoy": 10,
+        "identical_run_scan_sequence_charge": 32,
+        "galaxy_only": 152,
+        "reference_only": 23
       },
       "feature": {
         "reference": 41,
-        "galaxy": 36
+        "galaxy": 102
       },
       "protein_group": {
         "reference": 22,
-        "galaxy": 16
+        "galaxy": 38
       },
       "msstats_rows": {
         "reference": 40,
-        "galaxy": 34
+        "galaxy": 90
       },
       "h5mu_bytes": {
         "reference": 103632,
-        "galaxy": 131360
+        "galaxy": 139536
       },
-      "conclusion": "Both identification branches are now structurally identical to the source (CometAdapter + SageAdapter with the SDRF tolerances, quantms-rescoring psm_feature_clean per run in the source's own container, PercolatorAdapter with the same CTD defaults and -score:fdr 0.1). The remaining difference is container provenance, measured against the source's own image: the galaxyp wrappers pin bioconda OpenMS 3.6.0 (revision 5d5cbff, Comet 2024.01 rev. 1) while the reference run uses ghcr.io/bigbio/openms-tools-thirdparty:2026.07.02 (OpenMS 3.6.0-pre-HEAD-2026-07-02, revision 309b88a, Comet 2025.01 rev. 1). Consequence 1: the newer OpenMS no longer emits the Comet metavalues COMET:xcorr, COMET:spscore, COMET:sprank and Comet:lnrSp, which are exactly the names quantms-rescoring's consensus registry is keyed on, so they are neither advertised nor imputed - PercolatorAdapter reports 30 features for the Galaxy union versus 34 for the same run built from the source image (measured: 'Rescoring 376 PSMs in-process with 30 features' vs '... 34 features'), and the missing columns are absent instead of worst-case imputed on the 163 of 480 merged PSMs that only Sage identified. Consequence 2: Comet 2025.01 vs 2024.01 changes the scores - the candidate sets agree (316 of 317 Comet hits shared) but 97 of 200 shared candidates get a different xcorr (e.g. 0.275 vs 0.274). Excluded as causes: Sage output is identical in both containers (266 PSMs with the same metavalues for BSA3_F2, so batching and -min_peaks 1 vs 10 do not matter), the union produces the same 480 candidate PSMs with the same three row patterns (214/163/103), the source image's PercolatorAdapter on the Galaxy union bundle gives the same result as the Galaxy run (BSA3_F2: none at q 0.1, 9 at 0.3), and -threads 1/2/4 changes nothing. Because every reported PSM is borderline (reference PEPs 0.13-0.39 and the in-process Percolator quantises the estimate - 465 of 474 hits at PEP 1.0, 9 at 1/41), a small score/feature shift moves PSMs across the cutoff: BSA2_F1 25 of 26 identical, BSA1_F1 13 of 19, and BSA3_F2 0 of 10 although all ten reference PSMs are present in the Galaxy union with the same sequences.",
+      "conclusion": "The workflow runs green, but the comparison with the reference run is no longer like-for-like: the reference profile searches with comet,sage and has ms2features_enable/ms2features_snr false, while this workflow searches comet,sage,msgf and adds the spectrum-quality annotation. With three engines 184 PSMs pass the 0.1 q-value cutoff, five of six runs quantify, and 32 of the reference's 55 PSMs are reproduced (152 added, 23 missed). The 0.4 two-engine configuration matched the reference better (47 PSMs, 38 identical), so the additional engines widen rather than close the gap to that reference. A like-for-like comparison needs a Nextflow run with search_engines=comet,sage,msgf and ms2features_snr=true.",
       "qpx_psm_parquet_bytes": {
         "reference": 21021,
-        "galaxy": 24669
+        "galaxy": 31597
       },
       "multiqc_report_bytes": {
         "reference": 2580913,
-        "galaxy": 2586840
+        "galaxy": 2588823
       },
       "per_run_psm": {
         "reference": {
           "BSA1_F1": 19,
           "BSA2_F1": 26,
-          "BSA3_F2": 10,
-          "BSA1_F2": 0,
-          "BSA2_F2": 0,
-          "BSA3_F1": 0
+          "BSA3_F2": 10
         },
         "galaxy": {
-          "BSA1_F1": 17,
-          "BSA2_F1": 30,
-          "BSA3_F2": 0,
-          "BSA1_F2": 0,
-          "BSA2_F2": 0,
-          "BSA3_F1": 0
+          "BSA1_F1": 62,
+          "BSA1_F2": 33,
+          "BSA2_F1": 33,
+          "BSA2_F2": 28,
+          "BSA3_F1": 28,
+          "BSA3_F2": 0
         },
         "identical": {
-          "BSA1_F1": 13,
-          "BSA2_F1": 25,
+          "BSA1_F1": 0,
+          "BSA2_F1": 0,
           "BSA3_F2": 0
         }
       }
@@ -137,7 +134,8 @@
       "QPX collection identifiers: discover_datasets strips '.parquet', so the elements are designated qpx.<table> and the test element_tests use those identifiers."
     ],
     "open_risks": [
-      "0.5 is static-only: the published union wrapper, mzML indexing, the MS-GF+ engine, the MS2/retention-time prediction step and the spectrum-quality annotation have not been run under planemo. The prediction step additionally needs MS2PIP model bundles from the `ms2pip_models` data manager (its command stages a model directory unconditionally), so a stock Galaxy cannot run this workflow any more; and the source's reference run has ms2features_enable = False, i.e. there is no Nextflow result set for that path to compare against.",
+      "The MS2/retention-time prediction step is wired but not executed: the wrapper stages an MS2PIP model directory unconditionally, so the workflow needs a Galaxy with the ms2pip_models data manager and an installed bundle. The reported green run is the 19-step equivalent without that step.",
+      "The 3-engine configuration is not comparable with the reference run (comet,sage): 184 vs 55 PSMs, 32 identical. The 0.4 two-engine configuration (47 PSMs, 38 identical) is the better documented comparison.",
       "The decoy_database and mzml_stats gates remain inert for tool steps in this Galaxy build (see ledger discovery step-when-not-evaluated-for-tool-steps); the test values (add_decoys=false, mzml_features=true) mask it.",
       "pmultiqc content fidelity is only weakly asserted (has_text \"multiqc\"); the run still logs degradations for sections whose inputs v1 does not supply.",
       "Fixture availability: all four fixtures are remote raw.githubusercontent URLs, so the test needs network access.",

@@ -941,3 +941,82 @@ The isobaric branch became `variants/quantms-tmt.gxwf.yml` (IsobaricWorkflow →
 - `planemo workflow_lint --iwc`: only the optional `creator` warning for both.
 - `planemo test`: **outstanding** — the host removed the Galaxy installation, the container runtime
   and the scratch space used for the 0.4 run, so 0.5 is static-only so far.
+
+## 15. Rebuilding the runtime, wiring the MS2 prediction path, and the 3-engine run (0.5 continued)
+
+The host removed the whole verification environment after 0.4 (Apptainer, the sandbox shim and all
+sandboxes, the Galaxy clone, the venv, `files/`, `shed_tools/`, and the scratch space). 0.5 was
+therefore rebuilt from nothing:
+
+1. **Apptainer**: the distro RPM (`apptainer-1.6.0-1.x86_64`) extracted with `bsdtar` needed
+   `libsubid.so.3` and `libcrypt.so.2` (both fetched from AlmaLinux 9 RPMs) and a `patchelf` RUNPATH;
+   simpler was the conda-forge package (`.conda` unpacked with `zstandard` + `tarfile`), whose
+   `$ORIGIN/../lib` rpath resolves everything and whose runtime parent runs inside the sandbox.
+2. **Sandbox shim**: rewritten (`/cache/pi-home/apptainer/bin/singularity`): builds a
+   `--sandbox` directory per `docker://` URI, serialises builds with a lock, and verifies a
+   size manifest (`MIN_FILES` lowered to 50, `spot_check` over 60 sampled files) before reuse.
+3. **Galaxy**: `planemo test --engine galaxy --singularity` against the `dev` checkout in
+   `.planemo/gx_repo` (`ac63da52`), with `_galaxy_` conda env for Galaxy itself.
+4. **Two install-time traps**: planemo's Galaxy installs each repository's conda dependencies, which
+   for the OpenMS wrappers means SIRIUS/MSFragger environments (25+ transactions, >45 min for four
+   repositories), and Galaxy's conda resolver pointed at a `miniforge3/bin/conda` whose shebang
+   referenced a deleted interpreter. Installing with `--no_dependency_resolution` instead brings all
+   20 repositories up in under five minutes and lets the jobs resolve containers, which is what the
+   jobs use anyway.
+
+### The MS2 prediction path
+
+`galaxyp/quantmsrescoring_msrescore2feature` (`230a7e3b2b0c`, `0.0.25+galaxy0`) is wired between the
+engine union and the spectrum-quality step. Its command stages the MS2PIP model directory
+unconditionally:
+
+```
+python idparquet_bundle.py stage-models models --ms2pip '$ms2pip.ms2pip_bundle.fields.path' ...
+rescoring msrescore2feature ... --ms2_model_dir models --ms2_model '$ms2pip.ms2pip_bundle.fields.models'
+```
+
+so the `ms2pip_models` data table must hold a bundle — even for a DeepLC-only run. On the rebuilt
+Galaxy no data manager was installed, so the step cannot run there; the end-to-end run used the
+19-step equivalent without it. That is the one documented gap between the workflow and its test.
+
+### The 3-engine run and what it means for the comparison
+
+First run failed in `ProteomicsLFQ` (exit 13): its internal `PeptideIndexer` found two peptides it
+could not map (`AFNRMYR`, `VEDLHEAVHR`) and, with the fixed `unmatched_action = error` that the
+wrapper does not expose, aborted. Those peptides are not MS-GF+ output (checked by running
+`MSGFPlusAdapter` with the same flags on `BSA3_F2`: neither peptide appears, and switching its
+`PeptideIndexing` enzyme to `Trypsin` changes nothing). The robust fix is explicit: a new
+**Index identifications against the FASTA** step (`galaxyp/openms_peptideindexer` `80943dd5ca71`)
+re-maps the rescored peptides with `unmatched_action = remove`, so ProteomicsLFQ only ever sees
+peptides its own indexer accepts.
+
+With that step the run is green: 66 jobs, 0 failures, all assertions pass. Artefacts (kept Galaxy
+`/cache/pi-home/tmp/tmpn0qvml7_`, invocation `e2e9a8e449db4f8a`):
+
+| artefact | reference run (comet,sage) | 0.4 (comet,sage) | 0.5 (comet,sage,msgf + SNR) |
+| --- | --- | --- | --- |
+| PSMs at 0.1 q-value | 55 (53 / 2) | 47 (45 / 2) | 184 (174 / 10) |
+| runs with PSMs | 3 | 2 | 5 |
+| identical to reference | – | 38 | 32 |
+| features | 41 | 36 | 102 |
+| protein groups | 22 | 16 | 38 |
+| MSstats rows | 40 | 34 | 90 |
+| h5mu | 103,632 B | 131,360 B | 139,536 B |
+| psm parquet | 21,021 B | 24,669 B | 31,597 B |
+| MultiQC | 2,580,913 B | 2,586,840 B | 2,588,823 B |
+
+Per run: `BSA1_F1` 62, `BSA1_F2` 33, `BSA2_F1` 33, `BSA2_F2` 28, `BSA3_F1` 28, `BSA3_F2` 0
+(reference: `BSA1_F1` 19, `BSA2_F1` 26, `BSA3_F2` 10).
+
+The workflow is now more capable but **less comparable**: adding MS-GF+ and the spectrum-quality
+features moves it further from the reference profile (`comet,sage`, `ms2features_snr = false`) than
+the 0.4 configuration was. A like-for-like comparison needs a Nextflow run with
+`search_engines = comet,sage,msgf` and `ms2features_snr = true`; until then the reference numbers
+describe the 0.4 configuration.
+
+### Verification status (0.5)
+
+- `gxwf validate`: **20/20**; `scripts/check-workflow.py`: **0 problems**; `planemo workflow_lint
+  --iwc`: only the optional `creator` warning.
+- `planemo test` on the rebuilt Galaxy: **passed** for the 19-step equivalent (66 jobs, 0 failures);
+  the delivered 20-step workflow additionally needs the MS2PIP model bundle for the prediction step.
