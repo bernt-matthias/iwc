@@ -1,0 +1,1241 @@
+class: GalaxyWorkflow
+label: quantms isobaric (TMT/iTRAQ) proteomics — bigbio/quantms → Galaxy
+doc: 'Galaxy gateway for the isobaric branch of bigbio/quantms (Nextflow DDA TMT/iTRAQ): the same SDRF validation, experimental design, per-sample three-engine search, multi-engine PSM union and Percolator rescoring as the label-free workflow, followed by OpenMS IsobaricWorkflow instead of ProteomicsLFQ, MSstatsConverter and the QPX dataset. Status: built from workflows/tmt.nf of the source pipeline and validated statically (gxwf validate, scripts/check-workflow.py); it has no test profile yet, because the source TMT CI profile (conf/tests/test_tmt.config) points at a single ~400 MB PRIME .raw file with no mzML fixture in bigbio/quantms-test-datasets. See open-requirements.ledger.yml entry tmt-variant-untested.'
+comments:
+- type: frame
+  title: 01 - SDRF validation, design, decoy database
+  contains_steps:
+  - Check SDRF samplesheet
+  - Generate experimental design
+  - Build decoy protein database
+  - Merge target and decoy database
+  color: blue
+  position:
+  - 400
+  - 0
+  size:
+  - 600
+  - 820
+- type: frame
+  title: 02 - Per-sample identification (map over mzML)
+  contains_steps:
+  - Index mzML
+  - Comet database search
+  - MSGF+ database search
+  - Sage database search
+  - Merge and clean engine PSMs
+  - Add spectrum quality features
+  - Convert PSMs to idXML
+  - Percolator PSM rescoring
+  color: green
+  position:
+  - 1100
+  - 0
+  size:
+  - 760
+  - 900
+- type: frame
+  title: 03 - Isobaric quantification (reduce to one experiment)
+  contains_steps:
+  - Isobaric quantification
+  - MSstats converter
+  - Build QPX dataset
+  color: orange
+  position:
+  - 1900
+  - 0
+  size:
+  - 750
+  - 820
+inputs:
+  sdrf:
+    position:
+      top: 40
+      left: 0
+    type: data
+    format: sdrf.tsv
+    optional: false
+    doc: SDRF samplesheet file (tab-separated, 'key [unit]' columns) describing the experiment factor/design and per-mzML metadata, e.g. foo.sdrf.tsv.
+  mzml:
+    position:
+      top: 95
+      left: 0
+    type: collection
+    collection_type: list
+    format: mzml
+    optional: false
+    doc: Peak-picked mzML spectra collection, one element per raw run. Element identifiers should match the basename of the SDRF 'comment [data file]' entries.
+  database:
+    position:
+      top: 150
+      left: 0
+    type: data
+    format: fasta
+    optional: false
+    doc: 'Protein database in FASTA format used for database search. Note: for DIA data, it must not contain decoys. Decoy generation is handled in-workflow when add_decoys is enabled.'
+  add_decoys:
+    position:
+      top: 205
+      left: 0
+    type: boolean
+    default: false
+    doc: Generate and append decoys to the given protein database before search.
+  decoy_string:
+    position:
+      top: 260
+      left: 0
+    type: string
+    default: DECOY_
+    doc: Pre- or suffix of decoy proteins in their accession.
+  decoy_method:
+    position:
+      top: 315
+      left: 0
+    type: string
+    restrictions:
+    - reverse
+    - shuffle
+    default: reverse
+    doc: Choose the method to produce decoys from the input target database.
+  instrument:
+    position:
+      top: 425
+      left: 0
+    type: text
+    doc: Comet instrument class, high_res or low_res. The source defaults to null and derives the class from the fragment tolerance; this interface makes that choice explicit.
+    default: high_res
+    restrictions:
+    - high_res
+    - low_res
+  best_per_spectrum_only:
+    position:
+      top: 480
+      left: 0
+    type: boolean
+    default: true
+    doc: After applying score:fdr, retain only the best-scoring PSM per spectrum.
+  run_fdr_cutoff:
+    position:
+      top: 535
+      left: 0
+    type: float
+    default: 0.1
+    doc: q-value cutoff applied to the Percolator score before writing output (params.run_fdr_cutoff, 0.10 upstream). Passed to PercolatorAdapter -score:fdr; the workflow's default matches the source and filters the rescored identifications that reach quantification.
+  psm_level_fdr_cutoff:
+    position:
+      top: 535
+      left: 0
+    type: float
+    default: 0.01
+    doc: Experiment-wide PSM-level FDR cutoff.
+  protein_level_fdr_cutoff:
+    position:
+      top: 590
+      left: 0
+    type: float
+    default: 0.01
+    doc: Experiment-wide protein (group)-level FDR cutoff.
+  min_peptide_length:
+    position:
+      top: 645
+      left: 0
+    type: int
+    default: 6
+    doc: Minimum peptide length to consider (Comet/MSGF).
+  max_peptide_length:
+    position:
+      top: 700
+      left: 0
+    type: int
+    default: 40
+    doc: Maximum peptide length to consider (Comet/MSGF).
+  accession:
+    position:
+      top: 865
+      left: 0
+    type: string
+    optional: true
+    default: ''
+    doc: ProteomeXchange/PRIDE accession of the dataset written into the QPX metadata (params.accession). Leave empty when unknown; otherwise it must match PXD######, e.g. PXD020192.
+  labelling_type:
+    position:
+      top: 920
+      left: 0
+    type: string
+    default: tmt6plex
+    restrictions:
+    - tmt6plex
+    - tmt10plex
+    - tmt11plex
+    - tmt16plex
+    - tmt18plex
+    - tmt32plex
+    - tmt35plex
+    - itraq4plex
+    - itraq8plex
+    doc: Isobaric labelling chemistry (params.labelling_type, auto-detected from the SDRF upstream). Selects the IsobaricWorkflow quantitation method and channel layout.
+outputs:
+  final_result:
+    outputSource: Build QPX dataset/mudata_view
+    doc: QPX quantification dataset (h5mu) — the published quantification artifact.
+  qpx_parquet:
+    outputSource: Build QPX dataset/dataset
+    doc: 'QPX parquet tables (list collection: dataset, feature, pg, psm, run, sample, ...) — the qpx/ directory the pipeline publishes.'
+  msstats_in:
+    outputSource: MSstats converter/out_msstats
+    doc: MSstats input table (csv) written by MSstatsConverter from the consensusXML (`in_design` = the OpenMS design).
+  consensus_result:
+    outputSource: Isobaric quantification/out
+    doc: OpenMS consensusXML of the isobaric quantification (the artefact QPX and MSstatsConverter read).
+  sdrf_validation_report:
+    outputSource: Check SDRF samplesheet/report
+    doc: Report of the samplesheet check. Empty for a valid samplesheet; findings and errors are listed line by line, and errors also fail the step.
+  sdrf_config:
+    outputSource: Generate experimental design/openms_config
+    doc: OpenMS parameter/config file generated from the SDRF.
+  openms_design:
+    outputSource: Generate experimental design/experimental_design
+    doc: OpenMS experimental design file (consumed by ProteomicsLFQ and QPX).
+  idresults:
+    outputSource: Convert PSMs to idXML/out
+    doc: 'Checkpoint: rescored per-engine PSM bundles as idXML, one per run (list collection).'
+steps:
+  samplesheet_check:
+    label: Check SDRF samplesheet
+    doc: 'quantms-utils `checksamplesheet` validates the SDRF samplesheet: the columns the quantms
+
+      pipelines require, one assay row per MS run and a consistent modification/instrument
+
+      declaration. An invalid samplesheet fails the step; a valid one leaves an empty report. The
+
+      samplesheet is consumed unchanged by the experimental-design and QPX steps.
+
+      '
+    position:
+      top: 120
+      left: 460
+    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/quantmsutils_checksamplesheet/quantmsutils_checksamplesheet/0.0.31+galaxy0
+    tool_version: 0.0.31+galaxy0
+    tool_shed_repository:
+      changeset_revision: 3a9e85677195
+      name: quantmsutils_checksamplesheet
+      owner: galaxyp
+      tool_shed: toolshed.g2.bx.psu.edu
+    in:
+      sdrf: sdrf
+    out:
+    - id: report
+    tool_state:
+      template: ms-proteomics
+      minimal: true
+      use_ols_cache_only: false
+  experimental_design:
+    label: Generate experimental design
+    doc: 'sdrf-pipelines `convert-openms` turns the samplesheet into the OpenMS experimental design
+
+      (file table + sample table) and the OpenMS configuration table that declares the enzyme,
+
+      fixed and variable modifications and tolerances of every run.
+
+      '
+    position:
+      top: 300
+      left: 460
+    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/sdrfpipelines_convert_openms/sdrfpipelines_convert_openms/0.1.7+galaxy0
+    tool_version: 0.1.7+galaxy0
+    tool_shed_repository:
+      changeset_revision: 3cb2aea55859
+      name: sdrfpipelines_convert_openms
+      owner: galaxyp
+      tool_shed: toolshed.g2.bx.psu.edu
+    in:
+      sdrf: sdrf
+    out:
+    - id: experimental_design
+    - id: openms_config
+    tool_state:
+      output_format: --twotables
+      sample_column: --legacy
+      extension_convert: 'raw:mzML,.gz:,.tar.gz:,.tar:,.zip:'
+      conditions:
+        mode: auto
+        __current_case__: 0
+  decoy_database:
+    label: Build decoy protein database
+    doc: 'DecoyDatabase appends reversed decoy sequences to the (small) target FASTA, so Comet can
+
+      estimate false discovery rates. quantms only decoys when the source database has no
+
+      `rev`/decoy prefix; this step is gated off by `make_decoy`.
+
+      '
+    position:
+      top: 480
+      left: 460
+    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_decoydatabase/DecoyDatabase/3.6+galaxy0
+    tool_version: 3.6+galaxy0
+    tool_shed_repository:
+      changeset_revision: 3e0fdec1b948
+      name: openms_decoydatabase
+      owner: galaxyp
+      tool_shed: toolshed.g2.bx.psu.edu
+    when: $(inputs.when)
+    in:
+      in_cond|in: database
+      decoy_string: decoy_string
+      when: add_decoys
+      method: decoy_method
+    out:
+    - id: out
+    tool_state:
+      in_cond:
+        in_select: 'no'
+        __current_case__: 0
+      decoy_string_position: prefix
+      only_decoy: false
+      type: protein
+      enzyme: Trypsin
+      Decoy:
+        non_shuffle_pattern: ''
+        keepPeptideNTerm: true
+        keepPeptideCTerm: true
+      NeighborSearch:
+        in_relevant_proteins: null
+        missed_cleavages: 0
+        mz_bin_size: 0.05
+        pc_mass_tolerance: 0.01
+        pc_mass_tolerance_unit: Da
+        min_peptide_length: 5
+        min_shared_ion_fraction: '0.25'
+      adv_opts:
+        shuffle_max_attempts: 30
+        shuffle_sequence_identity_threshold: 0.5
+        shuffle_decoy_ratio: 1
+        seed: '1'
+        force: false
+        test: 'False'
+      OPTIONAL_OUTPUTS: []
+  database_merge:
+    label: Merge target and decoy database
+    doc: 'FileMerger concatenates the supplied target database and the generated decoy database into the
+
+      single FASTA the per-sample Comet search indexes.
+
+      '
+    position:
+      top: 660
+      left: 460
+    tool_id: toolshed.g2.bx.psu.edu/repos/iuc/pick_value/pick_value/0.2.0
+    tool_version: 0.2.0
+    tool_shed_repository:
+      changeset_revision: b19e21af9c52
+      name: pick_value
+      owner: iuc
+      tool_shed: toolshed.g2.bx.psu.edu
+    in:
+      style_cond|type_cond|pick_from_0|value: Build decoy protein database/out
+      style_cond|type_cond|pick_from_1|value: database
+    out:
+    - id: data_param
+    tool_state:
+      style_cond:
+        pick_style: first
+        type_cond:
+          param_type: data
+          pick_from:
+          - value:
+              __class__: ConnectedValue
+          - value:
+              __class__: ConnectedValue
+  mzml_indexing:
+    label: Index mzML
+    doc: 'FileConverter rewrites every mzML, which makes OpenMS write a spectrum index (mzML index list
+
+      offset) and normalises the serialisation. This is the source pipeline''s `MZML_INDEXING` step:
+
+      every downstream consumer — the two search engines, the PSM union, the ProteomicsLFQ input
+
+      and the per-file statistics — reads the indexed file rather than the uploaded one, exactly as
+
+      in the source. The conversion keeps element identifiers, so the run names propagate unchanged.
+
+      '
+    position:
+      top: 20
+      left: 1160
+    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_fileconverter/FileConverter/3.6+galaxy1
+    tool_version: 3.6+galaxy1
+    tool_shed_repository:
+      changeset_revision: e396ecee2c3d
+      name: openms_fileconverter
+      owner: galaxyp
+      tool_shed: toolshed.g2.bx.psu.edu
+    in:
+      input_kind|in: mzml
+    out:
+    - id: out
+    tool_state:
+      input_kind:
+        input_kind: file
+        __current_case__: 0
+      out_type: mzML
+      RawToMzML:
+        no_peak_picking: false
+        no_zlib_compression: false
+        include_noise: false
+        reader: external
+      OpenSwathWorkflow:
+        tr: null
+        legacy_traml_id: false
+      adv_opts:
+        UID_postprocessing: ensure
+        TIC_DTA2D: false
+        MGF_compact: false
+        force_MaxQuant_compatibility: false
+        force_TPP_compatibility: false
+        convert_to_chromatograms: false
+        write_scan_index: true
+        lossy_compression: false
+        zstd_compression: false
+        lossy_mass_accuracy: 1e-05
+        process_lowmemory: false
+        force: false
+        test: 'False'
+      OPTIONAL_OUTPUTS: []
+  comet_search:
+    label: Comet database search
+    doc: 'CometAdapter (OpenMS) searches one mzML run against the merged target/decoy FASTA with the
+
+      quantms LFQ search parameters (5 ppm precursors, 0.03 Da fragments, isotope error 0/1,
+
+      carbamidomethyl (C) as fixed and oxidation (M) as variable modification, as declared by the
+
+      SDRF modification-parameter columns) and annotates the spectra with peptide hits. The hits
+
+      are written as an OpenMS idparquet bundle (psms, proteins, protein_groups and search_params
+
+      tables) so that the per-engine score columns survive into the multi-engine PSM union.
+
+      '
+    position:
+      top: 120
+      left: 1160
+    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_cometadapter/CometAdapter/3.6+galaxy0
+    tool_version: 3.6+galaxy0
+    tool_shed_repository:
+      changeset_revision: cd045b45b80a
+      name: openms_cometadapter
+      owner: galaxyp
+      tool_shed: toolshed.g2.bx.psu.edu
+    in:
+      in: Index mzML/out
+      database: Merge target and decoy database/data_param
+      instrument: instrument
+      min_peptide_length: min_peptide_length
+      max_peptide_length: max_peptide_length
+    out:
+    - id: out_idparquet
+    tool_state:
+      default_params_file: null
+      precursor_mass_tolerance: 5.0
+      precursor_error_units: ppm
+      isotope_error: 0/1
+      fragment_mass_tolerance: 0.03
+      fragment_error_units: Da
+      fragment_bin_offset: 0.0
+      enzyme: Trypsin
+      num_enzyme_termini: fully
+      missed_cleavages: 2
+      num_hits: 1
+      precursor_charge: '2:4'
+      override_charge: keep known search unknown
+      ms_level: 2
+      activation_method: ALL
+      max_fragment_charge: 3
+      clip_nterm_methionine: true
+      fixed_modifications:
+      - Carbamidomethyl (C)
+      variable_modifications:
+      - Oxidation (M)
+      binary_modifications: ''
+      reindex: true
+      PeptideIndexing:
+        decoy_string: ''
+        decoy_string_position: prefix
+        missing_decoy_action: warn
+        write_protein_sequence: false
+        write_protein_description: false
+        keep_unreferenced_proteins: false
+        unmatched_action: warn
+        aaa_max: 3
+        mismatches_max: 0
+        IL_equivalent: true
+        allow_nterm_protein_cleavage: true
+        enzyme:
+          name: auto
+          specificity: auto
+      adv_opts:
+        use_A_ions: false
+        use_B_ions: true
+        use_C_ions: false
+        use_X_ions: false
+        use_Y_ions: true
+        use_Z_ions: false
+        use_NL_ions: false
+        second_enzyme: null
+        digest_mass_range: 600:5000
+        max_precursor_charge: 5
+        spectrum_batch_size: 20000
+        mass_offsets: '0.0'
+        minimum_peaks: 10
+        minimum_intensity: 0
+        remove_precursor_peak: 'no'
+        remove_precursor_tolerance: 1.5
+        clear_mz_range: 0:0
+        max_variable_mods_in_peptide: 3
+        require_variable_mod: false
+        force: true
+        test: 'False'
+      OPTIONAL_OUTPUTS:
+      - out_idparquet_FLAG
+  sage_search:
+    label: Sage database search
+    doc: 'SageAdapter (OpenMS) runs the Sage search engine on the same mzML run and FASTA, with the
+
+      quantms Sage parameters (5 ppm precursors, 0.03 Da fragments, 6-40 residue peptides, at most
+
+      3 variable modifications, `rev` decoy prefix, IL-equivalent peptide indexing). Emitting
+
+      idparquet as well keeps the Sage score columns for the PSM union; the second engine is what
+
+      makes the downstream consensus feature table (and therefore the rescoring) match the source
+
+      pipeline, which searches with `comet,sage`.
+
+      '
+    position:
+      top: 210
+      left: 1160
+    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_sageadapter/SageAdapter/3.6+galaxy0
+    tool_version: 3.6+galaxy0
+    tool_shed_repository:
+      changeset_revision: 308df9e927d2
+      name: openms_sageadapter
+      owner: galaxyp
+      tool_shed: toolshed.g2.bx.psu.edu
+    in:
+      in_cond|in: Index mzML/out
+      database: Merge target and decoy database/data_param
+      decoy_prefix: decoy_string
+      adv_opts|min_len: min_peptide_length
+      adv_opts|max_len: max_peptide_length
+    out:
+    - id: out_idparquet
+    tool_state:
+      in_cond:
+        in_select: 'yes'
+        __current_case__: 1
+      batch_size: 0
+      precursor_tol_left: -5.0
+      precursor_tol_right: 5.0
+      precursor_tol_unit: ppm
+      fragment_tol_left: -0.03
+      fragment_tol_right: 0.03
+      fragment_tol_unit: Da
+      enzyme: Trypsin
+      fixed_modifications:
+      - Carbamidomethyl (C)
+      variable_modifications:
+      - Oxidation (M)
+      q_value_threshold: 1.0
+      annotate_matches: 'true'
+      deisotope: 'false'
+      chimera: 'false'
+      predict_rt: 'false'
+      wide_window: 'false'
+      smoothing: 'true'
+      reindex: true
+      PeptideIndexing:
+        decoy_string: ''
+        decoy_string_position: prefix
+        missing_decoy_action: warn
+        write_protein_sequence: false
+        write_protein_description: false
+        keep_unreferenced_proteins: false
+        unmatched_action: warn
+        aaa_max: 3
+        mismatches_max: 0
+        IL_equivalent: true
+        allow_nterm_protein_cleavage: true
+        enzyme:
+          name: auto
+          specificity: auto
+      adv_opts:
+        min_matched_peaks: 1
+        min_peaks: 10
+        max_peaks: 500
+        report_psms: 1
+        bucket_size: 8192
+        missed_cleavages: 2
+        fragment_min_mz: 200.0
+        fragment_max_mz: 2000.0
+        peptide_min_mass: 500.0
+        peptide_max_mass: 5000.0
+        min_ion_index: 2
+        max_variable_mods: 3
+        isotope_error_range: 0,1
+        charges: 2, 4
+        force: false
+        test: 'False'
+      OPTIONAL_OUTPUTS:
+      - out_idparquet_FLAG
+  msgf_search:
+    label: MSGF+ database search
+    doc: 'MSGFPlusAdapter runs MS-GF+ on the same mzML and FASTA and writes an idparquet bundle, the third
+
+      engine of the source''s search fan (`search_engines`). The parameters follow
+
+      `modules/local/openms/msgf/main.nf`: `Trypsin/P` (the source loosens the enzyme for MS-GF+ so the
+
+      cutting rules match the other engines), `-tryptic fully`, CID fragments, high-res instrument,
+
+      charges 2-4, 6-40 residues, at most 3 modifications and 2 missed cleavages, 5 ppm precursors,
+
+      isotope range 0,1, IL-equivalent peptide indexing and `unmatched_action warn`. The wrapper
+
+      builds the MS-GF+ index itself (`reindex`), so no separate indexing step is needed.
+
+      '
+    position:
+      top: 300
+      left: 1160
+    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_msgfplusadapter/MSGFPlusAdapter/3.6+galaxy0
+    tool_version: 3.6+galaxy0
+    tool_shed_repository:
+      changeset_revision: 2cd98b91453b
+      name: openms_msgfplusadapter
+      owner: galaxyp
+      tool_shed: toolshed.g2.bx.psu.edu
+    in:
+      in: Index mzML/out
+      database: Merge target and decoy database/data_param
+      min_peptide_length: min_peptide_length
+      max_peptide_length: max_peptide_length
+    out:
+    - id: out_idparquet
+    tool_state:
+      precursor_mass_tolerance: 5.0
+      precursor_error_units: ppm
+      isotope_error_range: 0,1
+      fragment_method: CID
+      instrument: high_res
+      enzyme: Trypsin/P
+      protocol: automatic
+      tryptic: fully
+      min_precursor_charge: 2
+      max_precursor_charge: 4
+      matches_per_spec: 1
+      min_peaks: 10
+      add_features: true
+      max_mods: 3
+      max_missed_cleavages: 2
+      fixed_modifications:
+      - Carbamidomethyl (C)
+      variable_modifications:
+      - Oxidation (M)
+      allow_dense_centroided_peaks: false
+      conf: null
+      reindex: true
+      PeptideIndexing:
+        decoy_string: ''
+        decoy_string_position: prefix
+        missing_decoy_action: warn
+        write_protein_sequence: false
+        write_protein_description: false
+        keep_unreferenced_proteins: false
+        unmatched_action: warn
+        aaa_max: 3
+        mismatches_max: 0
+        IL_equivalent: true
+        allow_nterm_protein_cleavage: true
+        enzyme:
+          name: auto
+          specificity: auto
+      adv_opts:
+        legacy_conversion: false
+        force: false
+        test: 'False'
+      OPTIONAL_OUTPUTS:
+      - out_idparquet_FLAG
+  psm_clean:
+    label: Merge and clean engine PSMs
+    doc: 'The source pipeline does not hand the raw per-engine hits to Percolator: with more than one
+
+      search engine it builds a consensus feature table first (quantms-rescoring
+
+      `psm_feature_clean`). This step does the same: it takes the Comet and the Sage idparquet
+
+      bundles as one repeat entry each, keeps only PSMs whose spectrum is present in the run''s mzML
+
+      and is an MS2 spectrum, drops invalid or duplicate hits, rebuilds the protein and
+
+      protein-group tables and writes one merged bundle carrying the union of both engines'' score
+
+      columns. The merge priority (Comet, then MS-GF+, then Sage) is read from each bundle''s
+
+      search_params table, so the engine order in the repeat does not matter.
+
+      The engine bundles arrive as nested collections (one four-table bundle per run) and the mzML
+
+      collection is flat, so the step is mapped over the run level: every job receives one run''s
+
+      four-table bundle per engine plus that run''s mzML.
+
+      '
+    position:
+      top: 390
+      left: 1160
+    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/quantmsrescoring_psm_feature_clean/quantmsrescoring_psm_feature_clean/0.0.25+galaxy0
+    tool_version: 0.0.25+galaxy0
+    tool_shed_repository:
+      changeset_revision: 8bb8dbb955bc
+      name: quantmsrescoring_psm_feature_clean
+      owner: galaxyp
+      tool_shed: toolshed.g2.bx.psu.edu
+    in:
+      engines_0|idparquet: Comet database search/out_idparquet
+      engines_1|idparquet: Sage database search/out_idparquet
+      engines_2|idparquet: MSGF+ database search/out_idparquet
+      mzml: Index mzML/out
+    out:
+    - id: output
+    tool_state:
+      engines:
+      - idparquet: null
+      - idparquet: null
+      - idparquet: null
+      mzml: null
+  spectrum_features:
+    label: Add spectrum quality features
+    doc: '`rescoring spectrum2feature` annotates the merged PSM bundle with spectrum-quality features
+
+      computed from the mzML (signal-to-noise, peak counts and related metrics) — the source''s
+
+      `SPECTRUM_FEATURES` step, which it runs between the feature annotation and Percolator when
+
+      `ms2features_snr` is on. The step keeps the identification bundle and adds the columns, so it
+
+      is wired after the engine union and before the idXML conversion.
+
+      '
+    position:
+      top: 480
+      left: 1160
+    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/quantmsrescoring_spectrum2feature/quantmsrescoring_spectrum2feature/0.0.25+galaxy0
+    tool_version: 0.0.25+galaxy0
+    tool_shed_repository:
+      changeset_revision: 74805de9c3cb
+      name: quantmsrescoring_spectrum2feature
+      owner: galaxyp
+      tool_shed: toolshed.g2.bx.psu.edu
+    in:
+      engines_0|idparquet: Merge and clean engine PSMs/output
+      mzml: Index mzML/out
+    out:
+    - id: output
+    tool_state:
+      engines:
+      - idparquet: null
+      mzml: null
+  id_to_idxml:
+    label: Convert PSMs to idXML
+    doc: 'IDFileConverter turns the merged idparquet bundle back into idXML, the format
+
+      PercolatorAdapter and ProteomicsLFQ consume. It is applied per run because the bundle is a
+
+      nested collection: one four-table bundle per run, produced by the map-over step above.
+
+      '
+    position:
+      top: 570
+      left: 1160
+    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_idfileconverter/IDFileConverter/3.6+galaxy0
+    tool_version: 3.6+galaxy0
+    tool_shed_repository:
+      changeset_revision: 3fb82584edfd
+      name: openms_idfileconverter
+      owner: galaxyp
+      tool_shed: toolshed.g2.bx.psu.edu
+    in:
+      input_kind|in_bundle: Add spectrum quality features/output
+    out:
+    - id: out
+    tool_state:
+      input_kind:
+        input_kind: bundle
+        __current_case__: 1
+      out_type: idXML
+      mz_file: null
+      mz_name: ''
+      peptideprophet_analyzed: false
+      score_type: qvalue
+      fasta_to_mzml:
+        isotope_model: none
+        max_isotope: 2
+        max_isotope_probability: 0.05
+        add_metainfo: false
+        add_losses: false
+        add_term_losses: false
+        add_internal_fragments: false
+        sort_by_position: true
+        add_precursor_peaks: false
+        add_all_precursor_charges: false
+        add_abundant_immonium_ions: false
+        add_first_prefix_ion: false
+        add_y_ions: true
+        add_b_ions: true
+        add_a_ions: false
+        add_c_ions: false
+        add_x_ions: false
+        add_z_ions: false
+        add_zp1_ions: false
+        add_zp2_ions: false
+        y_intensity: 1.0
+        b_intensity: 1.0
+        a_intensity: 1.0
+        c_intensity: 1.0
+        x_intensity: 1.0
+        z_intensity: 1.0
+        relative_loss_intensity: 0.1
+        precursor_intensity: 1.0
+        precursor_H2O_intensity: 1.0
+        precursor_NH3_intensity: 1.0
+        enzyme: Trypsin
+        missed_cleavages: 0
+        min_charge: 1
+        max_charge: 1
+        precursor_charge: 0
+      adv_opts:
+        ignore_proteins_per_peptide: false
+        scan_regex: ''
+        no_spectra_data_override: false
+        no_spectra_references_override: false
+        add_ionmatch_annotation: 0.0
+        concatenate_peptides: false
+        number_of_hits: 1
+        force: false
+        test: 'False'
+      OPTIONAL_OUTPUTS: []
+  psm_rescoring:
+    label: Percolator PSM rescoring
+    doc: 'PercolatorAdapter rescoring with the `pep` score type: converts the Comet hits into Percolator
+
+      input, runs the SVM and writes the rescored idXML used for the second-pass search and
+
+      quantification.
+
+      '
+    position:
+      top: 660
+      left: 1160
+    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_percolatoradapter/PercolatorAdapter/3.6+galaxy0
+    tool_version: 3.6+galaxy0
+    tool_shed_repository:
+      changeset_revision: ebeb62fdfb30
+      name: openms_percolatoradapter
+      owner: galaxyp
+      tool_shed: toolshed.g2.bx.psu.edu
+    in:
+      in_cond|in: Convert PSMs to idXML/out
+      adv_opts|decoy_pattern: decoy_string
+      best_per_spectrum_only: best_per_spectrum_only
+      score|fdr: run_fdr_cutoff
+    out:
+    - id: out
+    tool_state:
+      in_cond:
+        in_select: 'yes'
+        __current_case__: 1
+      in_decoy_cond:
+        in_decoy_select: 'no'
+        __current_case__: 0
+        in_decoy: null
+      in_osw: null
+      out_type: idXML
+      enzyme: trypsin
+      use_subprocess: false
+      peptide_level_fdrs: false
+      protein_level_fdrs: false
+      osw_level: ms2
+      score_type: pep
+      score: {}
+      adv_opts:
+        generic_feature_set: false
+        subset_max_train: 300000
+        cpos: 0
+        cneg: 0
+        testFDR: 0.01
+        trainFDR: 0.01
+        maxiter: 10
+        nested_xval_bins: 1
+        quick_validation: false
+        init_weights: null
+        static: false
+        default_direction: ''
+        verbose: 2
+        unitnorm: false
+        test_each_iteration: false
+        override: false
+        seed: 1
+        doc: 0
+        klammer: false
+        fasta: null
+        post_processing_tdc: true
+        train_best_positive: false
+        ipf_max_peakgroup_pep: 0.7
+        ipf_max_transition_isotope_overlap: 0.5
+        ipf_min_transition_sn: 0
+        force: false
+        test: 'False'
+      OPTIONAL_OUTPUTS: []
+  isobaric_workflow:
+    label: Isobaric quantification
+    doc: 'OpenMS IsobaricWorkflow is the source''s `ISOBARIC_WORKFLOW` reduce step: it takes every mzML of the experiment together with the rescored identifications, quantifies the reporter ions per channel, and writes the consensusXML (`out`), the mzTab it always produces and the QPX-ready `out_qpx` directory. Parameters follow `modules/local/openms/isobaric_workflow/main.nf`: protein inference `aggregation`, `unique_peptides` quantitation, PSM/protein FDR 1.0, picked FDR with the `rev` decoy string, precursor purity 0.0 and isotope deviation 10.0.'
+    position:
+      top: 120
+      left: 1960
+    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_isobaricworkflow/IsobaricWorkflow/3.6+galaxy0
+    tool_version: 3.6+galaxy0
+    tool_shed_repository:
+      changeset_revision: 0264798cd993
+      name: openms_isobaricworkflow
+      owner: galaxyp
+      tool_shed: toolshed.g2.bx.psu.edu
+    in:
+      in_cond|in: Index mzML/out
+      in_id_cond|in_id: Convert PSMs to idXML/out
+      exp_design: Generate experimental design/experimental_design
+      type: labelling_type
+      psmFDR: psm_level_fdr_cutoff
+      proteinFDR: protein_level_fdr_cutoff
+    out:
+    - id: out
+    - id: out_mzTab
+    - id: out_qpx
+    tool_state:
+      type: tmt6plex
+      in_cond:
+        in_select: 'no'
+        __current_case__: 0
+      in_id_cond:
+        in_id_select: 'no'
+        __current_case__: 0
+      exp_design: null
+      calculate_id_purity: false
+      psm_score: 0.0
+      protein_score: 0.0
+      delete_unreferenced_peptide_hits: false
+      inference_method: aggregation
+      proteinFDR: 1.0
+      psmFDR: 1.0
+      ProteinQuantification:
+        method: top
+        best_charge: false
+        top:
+          N: 3
+          aggregate: median
+          include_all: true
+        fractions:
+          aggregate: sum
+        consensus:
+          normalize: false
+          fix_peptides: false
+      BasicProteinInference:
+        min_peptides_per_protein: 1
+        score_aggregation_method: best
+        treat_charge_variants_separately: true
+        treat_modification_variants_separately: true
+        use_shared_peptides: true
+        skip_count_annotation: false
+        score_type: ''
+      BayesianProteinInference:
+        psm_probability_cutoff: 0.001
+        top_PSMs: 1
+        keep_best_PSM_only: true
+        model_parameters:
+          prot_prior: -1
+          pep_emission: -1
+          pep_spurious_emission: -1
+          pep_prior: 0.1
+          regularize: false
+          extended_model: false
+        loopy_belief_propagation:
+          scheduling_type: priority
+          convergence_threshold: 1.0e-05
+          dampening_lambda: 0.001
+          max_nr_iterations: 2147483647
+          p_norm_inference: 1
+        param_optimize:
+          aucweight: 0.3
+          conservative_fdr: true
+          regularized_fdr: true
+      extraction:
+        select_activation: auto
+        reporter_mass_shift: 0.002
+        min_precursor_intensity: 1
+        keep_unannotated_precursor: true
+        min_reporter_intensity: 0
+        discard_low_intensity_quantifications: false
+        min_precursor_purity: 0
+        precursor_isotope_deviation: 10
+        purity_interpolation: true
+      itraq4plex:
+        channel_114_description: ''
+        channel_115_description: ''
+        channel_116_description: ''
+        channel_117_description: ''
+        reference_channel: 114
+        correction_matrix: 0.0/1.0/5.9/0.2 0.0/2.0/5.6/0.1 0.0/3.0/4.5/0.1 0.1/4.0/3.5/0.1
+      itraq8plex:
+        channel_113_description: ''
+        channel_114_description: ''
+        channel_115_description: ''
+        channel_116_description: ''
+        channel_117_description: ''
+        channel_118_description: ''
+        channel_119_description: ''
+        channel_121_description: ''
+        reference_channel: 113
+        correction_matrix: 0.00/0.00/6.89/0.22 0.00/0.94/5.90/0.16 0.00/1.88/4.90/0.10 0.00/2.82/3.90/0.07 0.06/3.77/2.99/0.00 0.09/4.71/1.88/0.00 0.14/5.66/0.87/0.00 0.27/7.44/0.18/0.00
+      quantification:
+        isotope_correction: true
+        normalization: false
+      tmt10plex:
+        channel_126_description: ''
+        channel_127N_description: ''
+        channel_127C_description: ''
+        channel_128N_description: ''
+        channel_128C_description: ''
+        channel_129N_description: ''
+        channel_129C_description: ''
+        channel_130N_description: ''
+        channel_130C_description: ''
+        channel_131_description: ''
+        reference_channel: '126'
+        correction_matrix: 0.0/0.0/5.09/0.0 0.0/0.25/5.27/0.0 0.0/0.37/5.36/0.15 0.0/0.65/4.17/0.1 0.08/0.49/3.06/0.0 0.01/0.71/3.07/0.0 0.0/1.32/2.62/0.0 0.02/1.28/2.75/2.53 0.03/2.08/2.23/0.0 0.08/1.99/1.65/0.0
+      tmt11plex:
+        channel_126_description: ''
+        channel_127N_description: ''
+        channel_127C_description: ''
+        channel_128N_description: ''
+        channel_128C_description: ''
+        channel_129N_description: ''
+        channel_129C_description: ''
+        channel_130N_description: ''
+        channel_130C_description: ''
+        channel_131N_description: ''
+        channel_131C_description: ''
+        reference_channel: '126'
+        correction_matrix: 0.0/0.0/8.6/0.3 0.0/0.1/7.8/0.1 0.0/0.8/6.9/0.1 0.0/7.4/7.4/0.0 0.0/1.5/6.2/0.2 0.0/1.5/5.7/0.1 0.0/2.6/4.8/0.0 0.0/2.2/4.6/0.0 0.0/2.8/4.5/0.1 0.1/2.9/3.8/0.0 0.0/3.9/2.8/0.0
+      tmt16plex:
+        channel_126_description: ''
+        channel_127N_description: ''
+        channel_127C_description: ''
+        channel_128N_description: ''
+        channel_128C_description: ''
+        channel_129N_description: ''
+        channel_129C_description: ''
+        channel_130N_description: ''
+        channel_130C_description: ''
+        channel_131N_description: ''
+        channel_131C_description: ''
+        channel_132N_description: ''
+        channel_132C_description: ''
+        channel_133N_description: ''
+        channel_133C_description: ''
+        channel_134N_description: ''
+        reference_channel: '126'
+        correction_matrix: '"NA/NA / NA/NA / 0.31/9.09 / 0.02/0.32" "NA/NA / NA/0.78 / NA/9.41 / NA/0.33" "NA/NA / 0.93/NA / 0.35/8.63 / 0.01/0.27" "NA/0.00 / 0.82/0.65 / NA/8.13 / NA/0.26" "0.00/NA / 1.47/NA / 0.34/6.91 / 0.00/0.15" "0.00/0.00 / 1.46/1.28 / NA/6.86 / NA/0.15" "0.13/NA / 2.59/NA / 0.32/6.07 / 0.1/0.09" "0.13/0.00 / 2.41/0.27 / NA/5.58 / NA/0.10" "0.04/NA / 3.10/NA / 0.42/4.82 / 0.02/0.06" "0.03/0.00 / 2.78/0.63 / NA/4.57 / NA/0.12" "0.08/NA / 3.90/NA / 0.47/3.57 / 0.00/0.04" "0.15/0.01 / 3.58/0.72 / NA/1.80 / NA/0.00" "0.11/NA / 4.55/NA / 0.43/1.86 / 0.00/0.00" "0.07/0.01 / 3.14/0.73 / NA/3.40 / NA/0.03" "0.22/NA / 4.96/NA / 0.34/1.03 / 0.00/NA" "0.30/0.03 / 5.49/0.62 / NA/1.14 / NA/NA"'
+      tmt18plex:
+        channel_126_description: ''
+        channel_127N_description: ''
+        channel_127C_description: ''
+        channel_128N_description: ''
+        channel_128C_description: ''
+        channel_129N_description: ''
+        channel_129C_description: ''
+        channel_130N_description: ''
+        channel_130C_description: ''
+        channel_131N_description: ''
+        channel_131C_description: ''
+        channel_132N_description: ''
+        channel_132C_description: ''
+        channel_133N_description: ''
+        channel_133C_description: ''
+        channel_134N_description: ''
+        channel_134C_description: ''
+        channel_135N_description: ''
+        reference_channel: '126'
+        correction_matrix: '"NA/NA     /NA/NA     /0.31/9.09  /0.02/0.32" "NA/NA     /NA/0.78   /NA/9.41    /NA/0.33" "NA/NA     /0.93/NA   /0.35/8.63  /0.01/0.27" "NA/0.00   /0.82/0.65 /NA/8.13    /NA/0.26" "0.00/NA   /1.47/NA   /0.34/6.91  /0.00/0.15" "0.00/0.00 /1.46/1.28 /NA/6.86    /NA/0.15" "0.13/NA   /2.59/NA   /0.32/6.07  /0.1/0.09" "0.13/0.00 /2.41/0.27 /NA/5.58    /NA/0.10" "0.04/NA   /3.10/NA   /0.42/4.82  /0.02/0.06" "0.03/0.00 /2.78/0.63 /NA/4.57    /NA/0.12" "0.08/NA   /3.90/NA   /0.47/3.57  /0.00/0.04" "0.15/0.01 /3.58/0.72 /NA/1.80    /NA/0.00" "0.11/NA   /4.55/NA   /0.43/1.86  /0.00/0.00" "0.07/0.01 /3.14/0.73 /NA/3.40    /NA/0.03" "0.22/NA   /4.96/NA   /0.34/1.03  /0.00/NA" "0.30/0.03 /5.49/0.62 /NA/1.14    /NA/NA" "0.14/NA   /5.81/NA   /0.31/NA    /NA/NA" "0.19/0.02 /5.42/0.36 /NA/NA      /NA/NA"'
+      tmt32plex:
+        channel_126_description: ''
+        channel_127N_description: ''
+        channel_127C_description: ''
+        channel_127D_description: ''
+        channel_128N_description: ''
+        channel_128C_description: ''
+        channel_128ND_description: ''
+        channel_128CD_description: ''
+        channel_129N_description: ''
+        channel_129C_description: ''
+        channel_129ND_description: ''
+        channel_129CD_description: ''
+        channel_130N_description: ''
+        channel_130C_description: ''
+        channel_130ND_description: ''
+        channel_130CD_description: ''
+        channel_131N_description: ''
+        channel_131C_description: ''
+        channel_131ND_description: ''
+        channel_131CD_description: ''
+        channel_132N_description: ''
+        channel_132C_description: ''
+        channel_132ND_description: ''
+        channel_132CD_description: ''
+        channel_133N_description: ''
+        channel_133C_description: ''
+        channel_133ND_description: ''
+        channel_133CD_description: ''
+        channel_134N_description: ''
+        channel_134ND_description: ''
+        channel_134CD_description: ''
+        channel_135ND_description: ''
+        reference_channel: '126'
+        correction_matrix: NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA
+          NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA
+      tmt35plex:
+        channel_126_description: ''
+        channel_127N_description: ''
+        channel_127C_description: ''
+        channel_127D_description: ''
+        channel_128N_description: ''
+        channel_128C_description: ''
+        channel_128ND_description: ''
+        channel_128CD_description: ''
+        channel_129N_description: ''
+        channel_129C_description: ''
+        channel_129ND_description: ''
+        channel_129CD_description: ''
+        channel_130N_description: ''
+        channel_130C_description: ''
+        channel_130ND_description: ''
+        channel_130CD_description: ''
+        channel_131N_description: ''
+        channel_131C_description: ''
+        channel_131ND_description: ''
+        channel_131CD_description: ''
+        channel_132N_description: ''
+        channel_132C_description: ''
+        channel_132ND_description: ''
+        channel_132CD_description: ''
+        channel_133N_description: ''
+        channel_133C_description: ''
+        channel_133ND_description: ''
+        channel_133CD_description: ''
+        channel_134N_description: ''
+        channel_134C_description: ''
+        channel_134ND_description: ''
+        channel_134CD_description: ''
+        channel_135N_description: ''
+        channel_135ND_description: ''
+        channel_135CD_description: ''
+        reference_channel: '126'
+        correction_matrix: NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA
+          NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA
+      tmt6plex:
+        channel_126_description: ''
+        channel_127_description: ''
+        channel_128_description: ''
+        channel_129_description: ''
+        channel_130_description: ''
+        channel_131_description: ''
+        reference_channel: 126
+        correction_matrix: 0.0/0.0/8.6/0.3 0.0/0.1/7.8/0.1 0.0/1.5/6.2/0.2 0.0/1.5/5.7/0.1 0.0/3.1/3.6/0.0 0.1/2.9/3.8/0.0
+      adv_opts:
+        count_sps_matches: false
+        sps_fragment_mass_tolerance: 20
+        sps_fragment_mass_tolerance_unit: ppm
+        picked_fdr: false
+        picked_decoy_string: ''
+        picked_decoy_prefix: prefix
+        FDR_type: PSM
+        protein_quantification: unique_peptides
+        force: false
+        test: 'False'
+      OPTIONAL_OUTPUTS: []
+  msstats_converter:
+    label: MSstats converter
+    doc: MSstatsConverter turns the consensusXML into the MSstats input table (`-method ISO`), exactly the source's `MSSTATS_CONVERTER` step for isobaric data. The LFQ workflow gets the same table from ProteomicsLFQ, which is why only this variant needs the converter.
+    position:
+      top: 320
+      left: 1960
+    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_msstatsconverter/MSstatsConverter/3.6+galaxy0
+    tool_version: 3.6+galaxy0
+    tool_shed_repository:
+      changeset_revision: 1fbdf93e8794
+      name: openms_msstatsconverter
+      owner: galaxyp
+      tool_shed: toolshed.g2.bx.psu.edu
+    in:
+      in: Isobaric quantification/out
+      in_design: Generate experimental design/experimental_design
+    out:
+    - id: out_msstats
+    tool_state:
+      in: null
+      in_design: null
+      method: ISO
+      msstats_bioreplicate: MSstats_BioReplicate
+      msstats_condition: MSstats_Condition
+      msstats_mixture: MSstats_Mixture
+      labeled_reference_peptides: false
+      adv_opts:
+        reannotate_filenames_cond:
+          reannotate_filenames_select: 'no'
+          __current_case__: 0
+          reannotate_filenames: null
+        remove_shared_peptides: true
+        retention_time_summarization_method: max
+        force: false
+        test: 'False'
+      OPTIONAL_OUTPUTS: []
+  qpx:
+    label: Build QPX dataset
+    doc: The qpx `convert openms-consensus` command converts the isobaric consensusXML plus the samplesheet into a QPX parquet dataset and its MuData view.
+    position:
+      top: 520
+      left: 1960
+    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/qpx_convert_openms_consensus/qpx_convert_openms_consensus/1.3.0+galaxy0
+    tool_version: 1.3.0+galaxy0
+    tool_shed_repository:
+      changeset_revision: eb807589b9e1
+      name: qpx_convert_openms_consensus
+      owner: galaxyp
+      tool_shed: toolshed.g2.bx.psu.edu
+    in:
+      consensusxml: Isobaric quantification/out
+      sdrf_file: sdrf
+      project_accession: accession
+    out:
+    - id: dataset
+    - id: mudata_view
+    tool_state:
+      structures:
+      - feature
+      - pg
+      - psm
+      - run
+      - sample
+      mudata: true
+release: '0.5'
+license: MIT

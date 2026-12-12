@@ -1,5 +1,42 @@
 # Changelog
 
+## [0.5] - 2026-12-13
+
+Run every remaining source step from a published wrapper; add the isobaric variant.
+
+- **The workflow embeds no user-defined tool any more.** `Merge and clean engine PSMs` now runs the
+  published `galaxyp/quantmsrescoring_psm_feature_clean` wrapper (`8bb8dbb955bc`,
+  `0.0.25+galaxy0`, container `ghcr.io/bigbio/quantms-rescoring:0.0.25`) instead of the inline
+  `GalaxyUserTool`: one `repeat engines` entry per search engine, each taking that engine's
+  four-table idparquet bundle, plus the run's mzML
+- New **Index mzML** (`galaxyp/openms_fileconverter` `e396ecee2c3d`, `FileConverter/3.6+galaxy1`) at
+  the source's `MZML_INDEXING` position: every mzML is rewritten with a spectrum index and all
+  downstream steps — both searches, the union, the ProteomicsLFQ input, the per-file statistics —
+  read the indexed file, as in the source
+- New **MSGF+ database search** (`galaxyp/openms_msgfplusadapter` `2cd98b91453b`) with the parameters
+  of `modules/local/openms/msgf/main.nf`. The union takes it as the third engine
+  (`engines_2`), so the workflow now covers the source's `comet,sage,msgf` fan; note that the
+  reference profile runs `comet,sage` only, so the parity numbers in `README.md` and
+  `parity-root-cause.md` describe the two-engine 0.4 configuration
+- New **Add spectrum quality features** (`galaxyp/quantmsrescoring_spectrum2feature`
+  `74805de9c3cb`, `0.0.25+galaxy0`), the source's `SPECTRUM_FEATURES` step, between the union and the
+  idXML conversion
+- New **`variants/quantms-tmt.gxwf.yml`**: the isobaric branch (TMT/iTRAQ) of the source pipeline. Same SDRF
+  validation, design, decoy handling, three-engine search, union and rescoring, then
+  `openms_isobaricworkflow` (`0264798cd993`) instead of ProteomicsLFQ,
+  `openms_msstatsconverter` (`1fbdf93e8794`) with `-method ISO` for the MSstats table and the same
+  QPX step. Statically validated (`gxwf validate` 15/15, `check-workflow.py` 0 problems); it has no
+  test profile yet: the source's TMT CI profile points at a single ~400 MB PRIDE `.raw` file, and
+  the draft test added with it (tmt_ci SDRF + FASTA + the 732 kB truncated mzML from the
+  quantms-rescoring wrapper test data) has never been executed
+- Not wired, with the wrapper pins recorded in the ledger: the MS² prediction path
+  (`quantmsrescoring_msrescore2feature` `230a7e3b2b0c`, `quantmsrescoring_transfer_learning`
+  `8a757d5a2d77`) needs MS2PIP/AlphaPeptDeep model bundles from data managers and its model select is
+  unconditional, so a stock Galaxy cannot run it; raw-format preparation
+  (`thermo_raw_file_converter` `5c04f9decc01`, `openms_peakpickerhires` `8379caf4c692`) needs a second
+  spectra input merged with the mzML collection, which gxformat2 cannot express (no collection
+  concatenation)
+
 ## [0.4] - 2026-12-04
 
 Carry the source pipeline's two-engine PSM union instead of documenting the gap.

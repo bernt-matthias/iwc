@@ -5,6 +5,12 @@ This note explains why this workflow and the Nextflow reference run
 same peptide-spectrum matches, after the two-engine union chain of release 0.4 closed the
 structural gap.
 
+**Scope of this note.** Everything below was measured on release 0.4, whose search set is the
+reference profile's `comet,sage`. Release 0.5 also runs the MS-GF+ engine (the source's
+`search_engines` fan), so the workflow's own PSM counts moved again; the reference comparison has to
+be recomputed with a three-engine Nextflow run before the numbers can be quoted for 0.5. The root
+cause analysis — container builds of the Tool Shed wrappers versus the source image — is unaffected.
+
 **Short answer: the remaining difference is container provenance, not workflow logic.**
 The Tool Shed wrappers pin the bioconda OpenMS `3.6.0` build, while the source pipeline runs
 its own `ghcr.io/bigbio/openms-tools-thirdparty:2026.07.02` image. The two builds differ in

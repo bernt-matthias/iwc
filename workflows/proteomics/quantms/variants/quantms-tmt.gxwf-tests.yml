@@ -1,0 +1,63 @@
+- doc: |
+    Test outline for the isobaric (TMT) variant — DRAFT, never executed.
+
+    Built from the source's `conf/tests/test_tmt.config` (TMT 6-plex PXD000001, Erwinia
+    carotovora, `search_engines = "comet,msgf"`, `add_decoys = true`, `decoy_string = "rev"`)
+    and the fixture set of the published quantms-rescoring wrappers, whose test data contains a
+    732 kB truncated mzML of the same run.
+
+    Status: this file has never been run. The environment in which the label-free workflow was
+    verified lost its Galaxy installation and container runtime, so the file exists to make the
+    variant lint-clean and to record the intended inputs; the first `planemo test` run will need
+    to confirm that the truncated spectra still yield identifications and that the design/decoy
+    parameters fit. See ledger entry tmt-variant-untested.
+  job:
+    sdrf:
+      class: File
+      location: https://raw.githubusercontent.com/bigbio/quantms-test-datasets/quantms/testdata/tmt_ci/PXD000001.sdrf.tsv
+      filetype: sdrf.tsv
+    mzml:
+      class: Collection
+      collection_type: list
+      elements:
+      - class: File
+        identifier: TMT_Erwinia_1uLSike_Top10HCD_isol2_45stepped_60min_01
+        location: https://raw.githubusercontent.com/galaxyproteomics/tools-galaxyp/master/tools/quantms-rescoring/test-data/TMT_Erwinia_1uLSike_Top10HCD_isol2_45stepped_60min_01.mzML
+        filetype: mzml
+    database:
+      class: File
+      location: https://raw.githubusercontent.com/bigbio/quantms-test-datasets/quantms/testdata/tmt_ci/erwinia_carotovora.fasta
+      filetype: fasta
+    add_decoys: true
+    decoy_string: rev
+    decoy_method: reverse
+    instrument: high_res
+    best_per_spectrum_only: true
+    run_fdr_cutoff: 0.1
+    psm_level_fdr_cutoff: 1.0
+    protein_level_fdr_cutoff: 1.0
+    min_peptide_length: 6
+    max_peptide_length: 40
+    accession: ''
+    labelling_type: tmt6plex
+  outputs:
+    consensus_result:
+      class: File
+      asserts:
+      - that: has_text
+        text: consensusXML
+    msstats_in:
+      class: File
+      asserts:
+      - that: has_text
+        text: ProteinName
+    sdrf_validation_report:
+      class: File
+      asserts:
+      - that: not_has_text
+        text: ERROR
+    openms_design:
+      class: File
+      asserts:
+      - that: has_text
+        text: Spectra_Filepath

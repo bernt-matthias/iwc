@@ -4,8 +4,9 @@ Galaxy conversion of [bigbio/quantms](https://github.com/bigbio/quantms) (tag `1
 Nextflow pipeline for quantitative mass-spectrometry-based proteomics. This workflow carries the
 **label-free (LFQ) DDA spine** that the source pipeline's own `test_lfq` profile exercises:
 
-SDRF validation → experimental design → per-sample Comet and Sage database search → multi-engine
-PSM union → Percolator rescoring → ProteomicsLFQ quantification → QPX dataset → MultiQC report.
+SDRF validation → experimental design → mzML indexing → per-sample Comet, MS-GF+ and Sage database
+search → multi-engine PSM union → spectrum-quality features → Percolator rescoring → ProteomicsLFQ
+quantification → QPX dataset → MultiQC report.
 
 The FDR pipeline follows the source pipeline's defaults: Percolator scores PSMs with
 `-score_type pep` and applies `-score:fdr` at the experiment level (`run_fdr_cutoff`, default
@@ -59,16 +60,22 @@ the source pipeline.
 
 02 - Per-sample identification (map over mzML)
 
+- **Index mzML** (`mzml_indexing`): FileConverter rewrites every mzML with a spectrum index, the
+  source's `MZML_INDEXING`; all downstream steps read the indexed file
 - **Comet database search** (`comet_search`): CometAdapter search of every mzML against the database
   with the modifications the SDRF declares (carbamidomethyl (C) fixed, oxidation (M) variable),
   written as an OpenMS idparquet bundle
 - **Sage database search** (`sage_search`): SageAdapter search of the same mzML with the source's
   Sage parameters (5 ppm / 0.03 Da, 6–40 residues, `rev` decoy prefix, IL-equivalent indexing),
   also as an idparquet bundle
+- **MSGF+ database search** (`msgf_search`): MSGFPlusAdapter with the source's MS-GF+ parameters
+  (`Trypsin/P`, CID, high-res, charges 2–4, at most 3 modifications), also as an idparquet bundle
 - **Merge and clean engine PSMs** (`psm_clean`): `quantms-rescoring psm_feature_clean` on one run —
   keeps PSMs that have an MS2 spectrum, drops invalid/duplicate hits, rebuilds the protein tables
-  and writes the union Percolator feature table of both engines (the step the source pipeline runs
+  and writes the union Percolator feature table of all engines (the step the source pipeline runs
   whenever more than one search engine is configured)
+- **Add spectrum quality features** (`spectrum_features`): `rescoring spectrum2feature` annotates the
+  merged bundle with spectrum-quality columns (the source's `SPECTRUM_FEATURES`)
 - **Convert PSMs to idXML** (`id_to_idxml`): IDFileConverter turns each run's merged bundle into the
   idXML that Percolator and ProteomicsLFQ consume
 - **Percolator PSM rescoring** (`psm_rescoring`): PercolatorAdapter (target-decoy FDR, `-score_type pep`)
@@ -102,24 +109,47 @@ the source pipeline.
 
 ## Tool sources
 
-All but one step come from a Tool Shed repository pinned to an explicit changeset revision. The
-galaxyp **OpenMS 3.6+galaxy0** wrappers do the mass-spectrometry work (DecoyDatabase
-`17:3e0fdec1b948`, CometAdapter `10:cd045b45b80a`, SageAdapter `308df9e927d2`, IDFileConverter
+Every step comes from a Tool Shed repository pinned to an explicit changeset revision; **the workflow
+embeds no user-defined tool**. The galaxyp **OpenMS 3.6+galaxy0/galaxy1** wrappers do the
+mass-spectrometry work (DecoyDatabase `17:3e0fdec1b948`, FileConverter `e396ecee2c3d`, CometAdapter
+`10:cd045b45b80a`, MSGFPlusAdapter `2cd98b91453b`, SageAdapter `308df9e927d2`, IDFileConverter
 `3fb82584edfd`, PercolatorAdapter `10:ebeb62fdfb30`, ProteomicsLFQ `0:88dc3dbdcaed`), the
-quantms-utils / sdrf-pipelines / QPX / pmultiqc steps the same owner's published wrappers
-(quantmsutils_checksamplesheet `3a9e85677195`, sdrfpipelines_convert_openms `3cb2aea55859`,
-quantmsutils_mzmlstats `d250f3160155`, qpx_convert_openms_consensus `eb807589b9e1`, pmultiqc
-`e984dbc15307`), plus the iuc `pick_value` utility (`1:b19e21af9c52`) and the core `__SORTLIST__`
-collection-sort utility (`1.0.0`).
+quantms-utils / quantms-rescoring / sdrf-pipelines / QPX / pmultiqc steps the same owner's published
+wrappers (quantmsutils_checksamplesheet `3a9e85677195`, sdrfpipelines_convert_openms `3cb2aea55859`,
+quantmsrescoring_psm_feature_clean `8bb8dbb955bc`, quantmsrescoring_spectrum2feature
+`74805de9c3cb`, quantmsutils_mzmlstats `d250f3160155`, qpx_convert_openms_consensus
+`eb807589b9e1`, pmultiqc `e984dbc15307`), plus the iuc `pick_value` utility (`1:b19e21af9c52`) and
+the core `__SORTLIST__` collection-sort utility (`1.0.0`).
 
-The one step without a Tool Shed wrapper is **Merge and clean engine PSMs**: quantms-rescoring's
-`psm_feature_clean` has no published Galaxy wrapper, so the workflow carries an inline
-`GalaxyUserTool` (`quantms_psm_feature_clean`, container `ghcr.io/bigbio/quantms-rescoring:0.0.24`,
-the image the source pipeline uses for this step). It takes the two idparquet bundles as nested
-list collections — one four-table bundle per run — plus the whole mzML collection, maps over the
-runs, identifies its run from `reference_file_name` in the Comet bundle, matches that against the
-mzML element identifiers and calls `rescoring psm_feature_clean --idparquet comet --idparquet sage
---mzml <run>`.
+**Merge and clean engine PSMs** runs the published `quantmsrescoring_psm_feature_clean` wrapper: one
+`repeat engines` entry per search engine, each connected to that engine's nested per-run bundle
+collection (four tables per run), plus the run's mzML. The wrapper reads the merge priority from each
+bundle's `search_params.parquet`, so the engines are merged in the source's order (Comet, MS-GF+,
+Sage) whatever order the repeat uses.
+
+**Add spectrum quality features** (`quantmsrescoring_spectrum2feature`) is the source's
+`SPECTRUM_FEATURES` step: it annotates the merged bundle with spectrum-quality columns before the
+idXML conversion.
+
+Source steps whose wrappers exist but are **not** wired, because they need resources a stock Galaxy
+does not have:
+
+- `quantmsrescoring_msrescore2feature` (`230a7e3b2b0c`) and `quantmsrescoring_transfer_learning`
+  (`8a757d5a2d77`) — the MS² prediction path. Their MS2PIP/AlphaPeptDeep model bundle select is
+  unconditional and validated against the `ms2pip_models` / AlphaPeptDeep data tables, so the tool
+  cannot run until those data managers have installed a model bundle
+- `thermo_raw_file_converter` (`5c04f9decc01`) and `openms_peakpickerhires` (`8379caf4c692`) — raw
+  input preparation. It needs a second spectra input (`.raw`) merged with the mzML collection, and
+  gxformat2 has no collection-concatenation primitive, so it cannot live in the same workflow as the
+  mzML input
+
+The isobaric (TMT/iTRAQ) branch is a separate workflow, `variants/quantms-tmt.gxwf.yml`, built from
+the source's `workflows/tmt.nf` with `openms_isobaricworkflow` (`0264798cd993`) and
+`openms_msstatsconverter` (`1fbdf93e8794`). It is statically validated (`gxwf validate` 15/15,
+`check-workflow.py` 0 problems) and carries a **draft** test profile built from the source's
+`test_tmt.config` fixtures plus the 732 kB truncated TMT mzML from the quantms-rescoring wrapper
+test data — a test that has never been executed (see the note at the top of it and ledger entry
+`tmt-variant-untested`).
 
 Because the SDRF-consuming wrappers declare the `sdrf.tsv` format, the workflow needs a Galaxy that
 registers that datatype (`galaxyproject/galaxy` `release_26.1` or newer); the `sdrf` input is
@@ -132,10 +162,17 @@ planemo test quantms.gxwf.yml --singularity
 ```
 
 The test profile is derived from the source pipeline's `conf/tests/test_lfq.config` and runs the
-BSA/SoCe detergent CI dataset (6 mzML runs). It was verified end-to-end against a local Galaxy
-26.1 (`--engine external_galaxy`, singularity enabled) with the twelve pinned Tool Shed revisions
-installed: the 32 workflow steps expand to 45 jobs (44 ok, `decoy_database` skipped by its gate)
-and every output assertion passes (invocation `96990fedc6fbbfff`, history `e01ab6a2899dc8b0`).
+BSA/SoCe detergent CI dataset (6 mzML runs). Release 0.4 was verified end-to-end against a local
+Galaxy 26.1 (`--engine external_galaxy`, singularity enabled): 32 workflow steps expanded to 45 jobs
+(44 ok, `decoy_database` skipped by its gate) and every output assertion passed (invocation
+`96990fedc6fbbfff`, history `e01ab6a2899dc8b0`).
+
+0.5 adds three steps (mzML indexing, the MS-GF+ engine and the spectrum-quality annotation) and
+replaces the inline union tool with the published wrapper. Those changes are validated statically
+(`gxwf validate` 18/18, `scripts/check-workflow.py` 0 problems, `planemo workflow_lint --iwc` clean
+apart from the optional `creator`) but **not yet re-run under planemo**: the environment used for
+0.4 lost its Galaxy installation, container runtime and scratch space, so the next step is one
+`planemo test` run on a working Galaxy.
 
 The quantified result is in the same regime as the Nextflow reference run (bigbio/quantms CI run
 34121966406, same fixtures, `run_fdr_cutoff` 0.1, PSM/protein FDR 1.0):

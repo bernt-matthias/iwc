@@ -897,3 +897,47 @@ Operational note recorded while doing this: the singularity shim's sandbox tree
 (`/cache/pi-home/apptainer/sboxes`) loses files after a build, so the comparisons above run from
 sandboxes built directly into a scratch directory (`/cache/pi-home/scratch/tp_sb`, 19,111 files,
 156 OpenMS binaries, stable) instead of through the shim.
+
+## 14. Replacing the last user-defined tool and covering the remaining source steps (0.5)
+
+The Tool Shed turned out to publish wrappers for everything 0.4 still lacked, including the one step
+that had no wrapper when 0.4 was built:
+
+| source process | wrapper found | revision | wired? |
+| --- | --- | --- | --- |
+| `PSM_CLEAN` | `galaxyp/quantmsrescoring_psm_feature_clean` | `8bb8dbb955bc` (0.0.25) | yes — replaces the inline `GalaxyUserTool` |
+| `SPECTRUM_FEATURES` | `galaxyp/quantmsrescoring_spectrum2feature` | `74805de9c3cb` | yes |
+| `MZML_INDEXING` | `galaxyp/openms_fileconverter` (`FileConverter`) | `e396ecee2c3d` (3.6+galaxy1) | yes |
+| `MSGF` | `galaxyp/openms_msgfplusadapter` | `2cd98b91453b` | yes (third union engine) |
+| `MSRESCORE_FEATURES` | `galaxyp/quantmsrescoring_msrescore2feature` | `230a7e3b2b0c` | no — needs MS2PIP/AlphaPeptDeep model bundles |
+| `MSRESCORE_FINE_TUNING` | `galaxyp/quantmsrescoring_transfer_learning` | `8a757d5a2d77` | no — needs a model file |
+| `THERMORAWFILEPARSER` | `galaxyp/thermo_raw_file_converter` | `5c04f9decc01` | no — second spectra input cannot be merged |
+| `OPENMS_PEAK_PICKER` | `galaxyp/openms_peakpickerhires` | `8379caf4c692` | no — same reason |
+| `TDF2MZML`, `DECOMPRESS` | none published | – | no |
+| `ISOBARIC_WORKFLOW`, `MSSTATS_CONVERTER` | `galaxyp/openms_isobaricworkflow` `0264798cd993`, `galaxyp/openms_msstatsconverter` `1fbdf93e8794` | | isobaric variant |
+| `PHOSPHO_SCORING` | `galaxyp/openms_phosphoscoring` | `c80a1674d75b` | no (phospho branch) |
+
+Three notes on the ones that are not wired:
+
+- `quantmsrescoring_msrescore2feature` declares its MS2PIP and AlphaPeptDeep bundle selects from
+  data tables with a `no_options` validator and without a filter on `feature_generators`, so it
+  cannot start on a Galaxy where those data managers have not installed a bundle. The model-free
+  `spectrum2feature` sibling is wired instead.
+- Raw-format preparation needs a converted `.raw` collection merged into the mzML collection;
+  `__APPLY_RULES__` takes one input collection and gxformat2 has no two-input concatenation, so it
+  cannot be an extra step in the same workflow.
+- The union wrapper takes `repeat engines` entries, one per engine, and reads the merge priority from
+  each bundle's `search_params.parquet`. Galaxy maps it over the run level: the nested per-run bundle
+  collections feed the per-engine `idparquet` params while the flat mzML collection feeds the `mzml`
+  param, one dataset per job.
+
+The isobaric branch became `variants/quantms-tmt.gxwf.yml` (IsobaricWorkflow → MSstatsConverter with
+`-method ISO` → QPX), statically validated with a draft test profile that has never been executed.
+
+### Verification status (0.5)
+
+- `gxwf validate`: **18/18** for `quantms.gxwf.yml`, **15/15** for `variants/quantms-tmt.gxwf.yml`.
+- `scripts/check-workflow.py`: **0 problems** for both.
+- `planemo workflow_lint --iwc`: only the optional `creator` warning for both.
+- `planemo test`: **outstanding** — the host removed the Galaxy installation, the container runtime
+  and the scratch space used for the 0.4 run, so 0.5 is static-only so far.

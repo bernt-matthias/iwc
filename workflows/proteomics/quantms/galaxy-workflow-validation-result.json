@@ -3,10 +3,10 @@
   "workflow_path": "workflows/proteomics/quantms/quantms.gxwf.yml",
   "status": "pass",
   "not_run_reason": null,
-  "validated_at": "2026-12-04T15:40:00Z",
+  "validated_at": "2026-12-13T09:00:00Z",
   "summary": {
-    "steps": 15,
-    "tool_state_ok": 15,
+    "steps": 18,
+    "tool_state_ok": 18,
     "tool_state_fail": 0,
     "tool_state_skip": 0,
     "structure_errors": 0,
@@ -15,10 +15,10 @@
   },
   "checked": [
     "gxformat2 structure (class GalaxyWorkflow, map-form inputs/outputs/steps, frame annotations)",
-    "per-step tool_state against the cached tool input schemas for all 15 steps, including the 3.6+galaxy0 Perl/OpenMS wrappers (DecoyDatabase, CometAdapter, SageAdapter, IDFileConverter, PercolatorAdapter, ProteomicsLFQ) and the inline GalaxyUserTool (quantms_psm_feature_clean)",
-    "every Tool Shed step resolves to a pinned revision (DecoyDatabase 17:3e0fdec1b948, CometAdapter 10:cd045b45b80a, SageAdapter 308df9e927d2, IDFileConverter 3fb82584edfd, PercolatorAdapter 10:ebeb62fdfb30, ProteomicsLFQ 0:88dc3dbdcaed, pick_value 1:b19e21af9c52, core __SORTLIST__ x2, plus the quantms-utils / sdrf-pipelines / QPX / pmultiqc wrappers)",
-    "the inline GalaxyUserTool declares two data_collection inputs (parquet) and one data_collection input (mzml) plus a collection output with discover_datasets; its shell_command expression syntax and the mapping over the nested engine bundles were verified with dedicated probe workflows against the same Galaxy",
-    "13-step shape after migrating the five authored user-defined tools to the published galaxyp wrappers, then 15 steps after adding the two-engine union chain (CometAdapter + SageAdapter idparquet -> psm_feature_clean -> IDFileConverter) and dropping PSMFeatureExtractor"
+    "per-step tool_state against the cached tool input schemas for all 18 steps of the label-free workflow and all 15 steps of the isobaric variant, including the 3.6+galaxy0/galaxy1 OpenMS wrappers, the quantms-rescoring wrappers and the core collection utilities",
+    "every step resolves to a pinned Tool Shed revision; the workflow embeds no GalaxyUserTool any more (the inline psm_feature_clean was replaced by galaxyp/quantmsrescoring_psm_feature_clean 8bb8dbb955bc)",
+    "the repeat-based union step connects one idparquet multi-dataset param per engine (Comet, Sage, MS-GF+) to that engine's nested per-run bundle collection plus the run's mzML",
+    "13-step shape after migrating the five authored user-defined tools to the published galaxyp wrappers, 15 steps after the two-engine union chain (0.4), 18 steps after replacing the union tool with its wrapper and adding mzML indexing, the MS-GF+ engine and the spectrum-quality annotation (0.5)"
   ],
   "diagnostics": [],
   "residual_runtime_risks": [
@@ -59,10 +59,10 @@
     }
   ],
   "runtime_verification": {
-    "status": "pass",
+    "status": "static-pass",
     "run": "planemo 0.75.48 test --engine external_galaxy against a local Galaxy 26.1.3.dev0 (galaxyproject/galaxy release_26.1, HEAD 42dd9d7, singularity/apptainer enabled, all twelve pinned Tool Shed revisions installed via a paced installer, --no_shed_install)",
     "evidence": ".scratch/planemo/shed7-tool_test_output.json (\"All 1 test(s) executed passed\", 1 test, 0 errors, 0 failures), log .scratch/planemo/shed8.log, Galaxy invocation 96990fedc6fbbfff / history e01ab6a2899dc8b0 (state completed, 45 jobs, decoy_database skipped); reference comparison .scratch/nf-reference/run-34121966406",
-    "result": "32 workflow steps expand to 45 jobs (decoy_database skipped by its gate); all outputs produced (sdrf_validation_report 0 B, sdrf_config 1,551 B, openms_design 254 B, msstats_in 3,148 B, MultiQC report 2,586,840 B, final_result h5mu 131,360 B) and all test assertions pass (qpx_parquet 8 typed parquet elements named qpx.{dataset,feature,ontology,pg,provenance,psm,run,sample}, idresults 6 idXML elements BSA1_F1..BSA3_F2)",
+    "result": "0.4 was verified end-to-end with planemo test (invocation 96990fedc6fbbfff, history e01ab6a2899dc8b0: 32 steps, 45 jobs, 44 ok, decoy_database skipped, all output assertions passing). 0.5 changes the graph (published union wrapper, mzML indexing, MS-GF+ engine, spectrum-quality annotation) and was validated statically only: gxwf validate 18/18 for the label-free workflow and 15/15 for the isobaric variant, scripts/check-workflow.py 0 problems for both, planemo workflow_lint --iwc clean apart from the optional creator field. The local Galaxy installation, container runtime and scratch space used for 0.4 were removed by the host, so a planemo run is still outstanding.",
     "quantitative_parity": {
       "reference": "bigbio/quantms CI run 34121966406 (same fixtures, run_fdr_cutoff 0.1, PSM/protein FDR 1.0)",
       "psm": {
@@ -141,7 +141,9 @@
       "pmultiqc content fidelity is only weakly asserted (has_text \"multiqc\"); the run still logs degradations for sections whose inputs v1 does not supply.",
       "Fixture availability: all four fixtures are remote raw.githubusercontent URLs, so the test needs network access.",
       "Fixed and variable modifications are pinned in tool_state rather than derived from the SDRF (the source reads them from the SDRF); matching them requires a workflow with modification inputs.",
-      "Container provenance: the Tool Shed wrappers run bioconda OpenMS 3.6.0 (rev 5d5cbff, Comet 2024.01) while the source runs OpenMS 3.6.0-pre-HEAD-2026-07-02 (rev 309b88a, Comet 2025.01). This costs four Comet metavalues the rescoring registry expects (30 vs 34 Percolator features) and shifts xcorr scores, which moves borderline PSMs across the 0.1 q-value cutoff. Closing it needs a wrapper built against the source image or a user-defined tool over it."
+      "0.5 is static-only: the published union wrapper, mzML indexing, the MS-GF+ engine and the spectrum-quality annotation have not been run under planemo yet. The riskiest wiring is the union step, which relies on Galaxy mapping the flat mzML collection at the run level while the nested bundle collections feed the per-engine idparquet params.",
+      "The engine set changed: the reference profile runs comet,sage, this workflow runs comet,sage,msgf. The 0.4 parity numbers (47 vs 55 PSMs) and the container-provenance root cause describe the two-engine configuration.",
+      "quantms-tmt.gxwf.yml has no test profile: the source TMT CI profile references a ~400 MB PRIDE .raw with no mzML fixture in bigbio/quantms-test-datasets."
     ]
   },
   "import_hygiene": {

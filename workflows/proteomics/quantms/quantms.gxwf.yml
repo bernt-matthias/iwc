@@ -19,9 +19,12 @@ comments:
   - type: frame
     title: 02 - Per-sample identification (map over mzML)
     contains_steps:
+    - Index mzML
     - Comet database search
+    - MSGF+ database search
     - Sage database search
     - Merge and clean engine PSMs
+    - Add spectrum quality features
     - Convert PSMs to idXML
     - Percolator PSM rescoring
     color: green
@@ -30,7 +33,7 @@ comments:
     - 0
     size:
     - 760
-    - 820
+    - 900
   - type: frame
     title: 03 - Quantification (reduce to one experiment)
     contains_steps:
@@ -321,6 +324,54 @@ steps:
                 __class__: ConnectedValue
             - value:
                 __class__: ConnectedValue
+  mzml_indexing:
+    label: Index mzML
+    doc: |
+      FileConverter rewrites every mzML, which makes OpenMS write a spectrum index (mzML index list
+      offset) and normalises the serialisation. This is the source pipeline's `MZML_INDEXING` step:
+      every downstream consumer — the two search engines, the PSM union, the ProteomicsLFQ input
+      and the per-file statistics — reads the indexed file rather than the uploaded one, exactly as
+      in the source. The conversion keeps element identifiers, so the run names propagate unchanged.
+    position: {top: 20, left: 1160}
+    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_fileconverter/FileConverter/3.6+galaxy1
+    tool_version: 3.6+galaxy1
+    tool_shed_repository:
+      changeset_revision: e396ecee2c3d
+      name: openms_fileconverter
+      owner: galaxyp
+      tool_shed: toolshed.g2.bx.psu.edu
+    in:
+      input_kind|in: mzml
+    out:
+      - id: out
+    tool_state:
+      input_kind:
+        input_kind: file
+        __current_case__: 0
+      out_type: mzML
+      RawToMzML:
+        no_peak_picking: false
+        no_zlib_compression: false
+        include_noise: false
+        reader: external
+      OpenSwathWorkflow:
+        tr: null
+        legacy_traml_id: false
+      adv_opts:
+        UID_postprocessing: ensure
+        TIC_DTA2D: false
+        MGF_compact: false
+        force_MaxQuant_compatibility: false
+        force_TPP_compatibility: false
+        convert_to_chromatograms: false
+        write_scan_index: true
+        lossy_compression: false
+        zstd_compression: false
+        lossy_mass_accuracy: 1e-05
+        process_lowmemory: false
+        force: false
+        test: 'False'
+      OPTIONAL_OUTPUTS: []
   comet_search:
     label: Comet database search
     doc: |
@@ -339,7 +390,7 @@ steps:
       owner: galaxyp
       tool_shed: toolshed.g2.bx.psu.edu
     in:
-      in: mzml
+      in: Index mzML/out
       database: Merge target and decoy database/data_param
       instrument: instrument
       min_peptide_length: min_peptide_length
@@ -418,7 +469,7 @@ steps:
       idparquet as well keeps the Sage score columns for the PSM union; the second engine is what
       makes the downstream consensus feature table (and therefore the rescoring) match the source
       pipeline, which searches with `comet,sage`.
-    position: {top: 220, left: 1160}
+    position: {top: 210, left: 1160}
     tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_sageadapter/SageAdapter/3.6+galaxy0
     tool_version: 3.6+galaxy0
     tool_shed_repository:
@@ -427,7 +478,7 @@ steps:
       owner: galaxyp
       tool_shed: toolshed.g2.bx.psu.edu
     in:
-      in_cond|in: mzml
+      in_cond|in: Index mzML/out
       database: Merge target and decoy database/data_param
       decoy_prefix: decoy_string
       adv_opts|min_len: min_peptide_length
@@ -492,92 +543,142 @@ steps:
         test: 'False'
       OPTIONAL_OUTPUTS:
       - out_idparquet_FLAG
+  msgf_search:
+    label: MSGF+ database search
+    doc: |
+      MSGFPlusAdapter runs MS-GF+ on the same mzML and FASTA and writes an idparquet bundle, the third
+      engine of the source's search fan (`search_engines`). The parameters follow
+      `modules/local/openms/msgf/main.nf`: `Trypsin/P` (the source loosens the enzyme for MS-GF+ so the
+      cutting rules match the other engines), `-tryptic fully`, CID fragments, high-res instrument,
+      charges 2-4, 6-40 residues, at most 3 modifications and 2 missed cleavages, 5 ppm precursors,
+      isotope range 0,1, IL-equivalent peptide indexing and `unmatched_action warn`. The wrapper
+      builds the MS-GF+ index itself (`reindex`), so no separate indexing step is needed.
+    position: {top: 300, left: 1160}
+    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_msgfplusadapter/MSGFPlusAdapter/3.6+galaxy0
+    tool_version: 3.6+galaxy0
+    tool_shed_repository:
+      changeset_revision: 2cd98b91453b
+      name: openms_msgfplusadapter
+      owner: galaxyp
+      tool_shed: toolshed.g2.bx.psu.edu
+    in:
+      in: Index mzML/out
+      database: Merge target and decoy database/data_param
+      min_peptide_length: min_peptide_length
+      max_peptide_length: max_peptide_length
+    out:
+      - id: out_idparquet
+    tool_state:
+      precursor_mass_tolerance: 5.0
+      precursor_error_units: ppm
+      isotope_error_range: '0,1'
+      fragment_method: CID
+      instrument: high_res
+      enzyme: Trypsin/P
+      protocol: automatic
+      tryptic: fully
+      min_precursor_charge: 2
+      max_precursor_charge: 4
+      matches_per_spec: 1
+      min_peaks: 10
+      add_features: true
+      max_mods: 3
+      max_missed_cleavages: 2
+      fixed_modifications:
+      - Carbamidomethyl (C)
+      variable_modifications:
+      - Oxidation (M)
+      allow_dense_centroided_peaks: false
+      conf: null
+      reindex: true
+      PeptideIndexing:
+        decoy_string: ''
+        decoy_string_position: prefix
+        missing_decoy_action: warn
+        write_protein_sequence: false
+        write_protein_description: false
+        keep_unreferenced_proteins: false
+        unmatched_action: warn
+        aaa_max: 3
+        mismatches_max: 0
+        IL_equivalent: true
+        allow_nterm_protein_cleavage: true
+        enzyme:
+          name: auto
+          specificity: auto
+      adv_opts:
+        legacy_conversion: false
+        force: false
+        test: 'False'
+      OPTIONAL_OUTPUTS:
+      - out_idparquet_FLAG
   psm_clean:
     label: Merge and clean engine PSMs
     doc: |
       The source pipeline does not hand the raw per-engine hits to Percolator: with more than one
       search engine it builds a consensus feature table first (quantms-rescoring
-      `psm_feature_clean`). This step does the same for one run: it reads the Comet and the Sage
-      idparquet bundles, keeps only PSMs that have an MS2 spectrum in the run's mzML, drops
-      invalid or duplicate hits, rebuilds the protein and protein-group tables and writes one
-      merged idparquet bundle carrying the union of both engines' score columns.
-      The two engine bundles arrive as nested collections (one four-table bundle per run), so the
-      step is executed once per run while the mzML collection is passed whole; the run is
-      identified from `reference_file_name` in the Comet bundle and matched against the mzML
-      element identifiers, which the search wrappers name after the collection element.
-    position: {top: 320, left: 1160}
+      `psm_feature_clean`). This step does the same: it takes the Comet and the Sage idparquet
+      bundles as one repeat entry each, keeps only PSMs whose spectrum is present in the run's mzML
+      and is an MS2 spectrum, drops invalid or duplicate hits, rebuilds the protein and
+      protein-group tables and writes one merged bundle carrying the union of both engines' score
+      columns. The merge priority (Comet, then MS-GF+, then Sage) is read from each bundle's
+      search_params table, so the engine order in the repeat does not matter.
+      The engine bundles arrive as nested collections (one four-table bundle per run) and the mzML
+      collection is flat, so the step is mapped over the run level: every job receives one run's
+      four-table bundle per engine plus that run's mzML.
+    position: {top: 390, left: 1160}
+    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/quantmsrescoring_psm_feature_clean/quantmsrescoring_psm_feature_clean/0.0.25+galaxy0
+    tool_version: 0.0.25+galaxy0
+    tool_shed_repository:
+      changeset_revision: 8bb8dbb955bc
+      name: quantmsrescoring_psm_feature_clean
+      owner: galaxyp
+      tool_shed: toolshed.g2.bx.psu.edu
     in:
-      comet_bundle: Comet database search/out_idparquet
-      sage_bundle: Sage database search/out_idparquet
-      mzml: mzml
+      engines_0|idparquet: Comet database search/out_idparquet
+      engines_1|idparquet: Sage database search/out_idparquet
+      engines_2|idparquet: MSGF+ database search/out_idparquet
+      mzml: Index mzML/out
     out:
-      - id: out_idparquet
-    run:
-      class: GalaxyUserTool
-      id: quantms_psm_feature_clean
-      version: 0.0.24
-      name: quantms PSM feature clean
-      container: ghcr.io/bigbio/quantms-rescoring:0.0.24
-      shell_command: |-
-        mkdir -p comet.idparquet sage.idparquet tmp
-        export TMPDIR="$PWD/tmp"
-        $(inputs.comet_bundle.map((e) => `ln -sf '${e.path}' 'comet.idparquet/${e.element_identifier}'`).join("\n"))
-        $(inputs.sage_bundle.map((e) => `ln -sf '${e.path}' 'sage.idparquet/${e.element_identifier}'`).join("\n"))
-        run=\$(python3 -c '
-        import os, sys
-        import pyarrow.parquet as pq
-        table = pq.read_table(sys.argv[1], columns=["reference_file_name"])
-        print(os.path.splitext(os.path.basename(table.column(0)[0].as_py()))[0])
-        ' comet.idparquet/psms.parquet)
-        echo "identifying run: $run"
-        mzml_path=""
-        for pair in $(inputs.mzml.map((e) => `${e.element_identifier}=${e.path}`).join(" ")); do
-          case "$pair" in
-            "$run"=*) mzml_path=\$(echo "$pair" | cut -d= -f2-) ;;
-          esac
-        done
-        if [ -z "$mzml_path" ]; then
-          echo "no mzML input matches run '$run'" >&2
-          exit 1
-        fi
-        echo "using spectra: $mzml_path"
-        rescoring psm_feature_clean \
-          --idparquet comet.idparquet \
-          --idparquet sage.idparquet \
-          --mzml "$mzml_path" \
-          --output clean.idparquet
-      inputs:
-        - name: comet_bundle
-          type: data_collection
-          collection_type: list
-          format: [parquet]
-          label: Comet idparquet bundle
-        - name: sage_bundle
-          type: data_collection
-          collection_type: list
-          format: [parquet]
-          label: Sage idparquet bundle
-        - name: mzml
-          type: data_collection
-          collection_type: list
-          format: [mzml]
-          label: mzML runs
-      outputs:
-        - name: out_idparquet
-          type: collection
-          collection_type: list
-          label: Merged and cleaned idparquet bundle
-          discover_datasets:
-            - pattern: (?P<designation>.*\.parquet)
-              directory: clean.idparquet
-              format: parquet
+      - id: output
+    tool_state:
+      engines:
+      - idparquet: null
+      - idparquet: null
+      - idparquet: null
+      mzml: null
+  spectrum_features:
+    label: Add spectrum quality features
+    doc: |
+      `rescoring spectrum2feature` annotates the merged PSM bundle with spectrum-quality features
+      computed from the mzML (signal-to-noise, peak counts and related metrics) — the source's
+      `SPECTRUM_FEATURES` step, which it runs between the feature annotation and Percolator when
+      `ms2features_snr` is on. The step keeps the identification bundle and adds the columns, so it
+      is wired after the engine union and before the idXML conversion.
+    position: {top: 480, left: 1160}
+    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/quantmsrescoring_spectrum2feature/quantmsrescoring_spectrum2feature/0.0.25+galaxy0
+    tool_version: 0.0.25+galaxy0
+    tool_shed_repository:
+      changeset_revision: 74805de9c3cb
+      name: quantmsrescoring_spectrum2feature
+      owner: galaxyp
+      tool_shed: toolshed.g2.bx.psu.edu
+    in:
+      engines_0|idparquet: Merge and clean engine PSMs/output
+      mzml: Index mzML/out
+    out:
+      - id: output
+    tool_state:
+      engines:
+      - idparquet: null
+      mzml: null
   id_to_idxml:
     label: Convert PSMs to idXML
     doc: |
       IDFileConverter turns the merged idparquet bundle back into idXML, the format
       PercolatorAdapter and ProteomicsLFQ consume. It is applied per run because the bundle is a
       nested collection: one four-table bundle per run, produced by the map-over step above.
-    position: {top: 420, left: 1160}
+    position: {top: 570, left: 1160}
     tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_idfileconverter/IDFileConverter/3.6+galaxy0
     tool_version: 3.6+galaxy0
     tool_shed_repository:
@@ -586,7 +687,7 @@ steps:
       owner: galaxyp
       tool_shed: toolshed.g2.bx.psu.edu
     in:
-      input_kind|in_bundle: Merge and clean engine PSMs/out_idparquet
+      input_kind|in_bundle: Add spectrum quality features/output
     out:
       - id: out
     tool_state:
@@ -651,7 +752,7 @@ steps:
       PercolatorAdapter rescoring with the `pep` score type: converts the Comet hits into Percolator
       input, runs the SVM and writes the rescored idXML used for the second-pass search and
       quantification.
-    position: {top: 520, left: 1160}
+    position: {top: 660, left: 1160}
     tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_percolatoradapter/PercolatorAdapter/3.6+galaxy0
     tool_version: 3.6+galaxy0
     tool_shed_repository:
@@ -721,7 +822,7 @@ steps:
     tool_id: __SORTLIST__
     tool_version: 1.0.0
     in:
-      input: mzml
+      input: Index mzML/out
     out:
       - id: output
         hide: true
@@ -1013,7 +1114,7 @@ steps:
       tool_shed: toolshed.g2.bx.psu.edu
     when: $(inputs.when)
     in:
-      ms_path: mzml
+      ms_path: Index mzML/out
       when: mzml_features
     out:
       - id: ms_info
@@ -1062,4 +1163,4 @@ steps:
       title: ''
       comment: ''
 license: MIT
-release: "0.4"
+release: "0.5"

@@ -570,6 +570,63 @@ discoveries:
   impact: >-
     Container-level experiments must build their sandbox outside the shim's sboxes directory; jobs run
     through the shim can otherwise fail on a container that was complete when it was built.
+- id: quantms-rescoring-wrappers-published
+  raised_by: discover-shed-tool (0.5 pass)
+  evidence: >-
+    The galaxyp Tool Shed now publishes quantmsrescoring_psm_feature_clean (revision 8bb8dbb955bc,
+    0.0.25+galaxy0), quantmsrescoring_spectrum2feature (74805de9c3cb), quantmsrescoring_msrescore2feature
+    (230a7e3b2b0c) and quantmsrescoring_transfer_learning (8a757d5a2d77), all built on
+    ghcr.io/bigbio/quantms-rescoring:0.0.25. psm_feature_clean there takes one `repeat engines` entry per
+    engine (a multi-dataset idparquet param) plus the run's mzML, and reads the merge priority from each
+    bundle's search_params table.
+  impact: >-
+    The inline GalaxyUserTool of 0.4 is obsolete: the workflow now embeds no user-defined tool. Note the
+    container moves from 0.0.24 (what the reference Nextflow run uses) to 0.0.25, the version the wrapper
+    pins, so the rescoring code is one patch release ahead of the source.
+- id: msgfplus-and-indexing-wrappers-available
+  raised_by: discover-shed-tool (0.5 pass)
+  evidence: >-
+    galaxyp/openms_msgfplusadapter (revision 2cd98b91453b, 3.6+galaxy0) sets `reindex: true` and builds the
+    MS-GF+ index itself (`executable: $(msgf_plus -get_jar_path)` in its hardcoded JSON), so no separate
+    MSGF_DB_INDEXING step is needed. galaxyp/openms_fileconverter (e396ecee2c3d, 3.6+galaxy1) covers the
+    source's MZML_INDEXING with `out_type: mzML`.
+  impact: >-
+    Both source processes are now steps in the workflow: the mzML indexing in front of every consumer and
+    MS-GF+ as the third union engine.
+- id: msrescore2feature-needs-model-bundles
+  raised_by: discover-shed-tool (0.5 pass)
+  evidence: >-
+    quantmsrescoring_msrescore2feature declares its MS2PIP and AlphaPeptDeep model bundle selects from the
+    `ms2pip_models` / AlphaPeptDeep data tables with a `no_options` validator, and the select is not guarded
+    by a filter on `feature_generators`; quantmsrescoring_transfer_learning needs a model file as input too.
+  impact: >-
+    Neither can be wired into a workflow that must run on a stock Galaxy: the job would fail before running
+    because no model bundle is installed. The spectrum-quality sibling (spectrum2feature) needs no models and
+    is wired instead. Recorded with pins so a server with the data managers can add the steps.
+- id: raw-input-needed-by-separate-workflow
+  raised_by: implement-galaxy-tool-step (0.5 pass)
+  evidence: >-
+    THERMORAWFILEPARSER (galaxyp/thermo_raw_file_converter 5c04f9decc01) and OPENMS_PEAK_PICKER
+    (galaxyp/openms_peakpickerhires 8379caf4c692) would have to merge a converted .raw collection into the
+    mzML collection before the search. `__APPLY_RULES__` takes exactly one input collection and gxformat2 has
+    no two-input collection concatenation, so the two spectra sources cannot be merged in one workflow.
+  impact: >-
+    Raw-format support needs a separate workflow (or a workflow input of raw files plus a conversion chain),
+    not an extra step in this one. Documented in README and CHANGELOG.
+- id: tmt-variant-untested
+  raised_by: run-workflow-test (0.5 pass)
+  evidence: >-
+    workflows/tmt.nf drives IsobaricWorkflow -> MSstatsConverter -> QPX_OPENMSCONSENSUS, which
+    quantms-tmt.gxwf.yml reproduces with galaxyp/openms_isobaricworkflow (0264798cd993) and
+    galaxyp/openms_msstatsconverter (1fbdf93e8794). The source's TMT CI profile
+    (conf/tests/test_tmt.config) uses one PXD000001 .raw file referenced by a PRIDE URL inside the SDRF;
+    bigbio/quantms-test-datasets ships only that SDRF and the FASTA for testdata/tmt_ci, no mzML.
+  impact: >-
+    The variant is statically validated (gxwf validate 15/15, check-workflow.py 0 problems) and ships a
+    DRAFT test profile (variants/quantms-tmt.gxwf-tests.yml: tmt_ci SDRF + FASTA + the 732 kB truncated
+    TMT_Erwinia mzML committed in the quantms-rescoring wrapper test data) that has never been executed, so
+    it is not part of the tested deliverable yet; running that test and checking that the truncated spectra
+    still yield identifications is the prerequisite for promoting it.
 
 decisions:
 - id: protein-database-required-fasta-input
@@ -1022,3 +1079,34 @@ decisions:
   evidence:
   - wrapper-containers-differ-from-source-image
   - sage-version-and-batching-difference
+- id: add-all-available-source-steps
+  decided_by: operator (0.5 scope decision)
+  decision: >-
+    Wire every remaining source process whose wrapper exists and that does not need external resources into
+    the single label-free workflow (mzML indexing, MS-GF+ engine, spectrum-quality features), replace the
+    inline union tool with the published wrapper, and add the isobaric TMT branch as a second workflow.
+  rationale: >-
+    The operator asked for full wrapper coverage rather than variant workflows. The two exceptions are
+    forced by the environment rather than by preference: the MS2 prediction tools cannot start without
+    data-manager model bundles, and raw-format preparation needs a second input collection that gxformat2
+    cannot merge with the mzML one.
+  supersedes:
+  - document-container-provenance-as-the-residual-cause
+  evidence:
+  - quantms-rescoring-wrappers-published
+  - msgfplus-and-indexing-wrappers-available
+  - msrescore2feature-needs-model-bundles
+  - raw-input-needed-by-separate-workflow
+- id: note-engine-set-change-in-parity-docs
+  decided_by: run-workflow-test (0.5 pass)
+  decision: >-
+    Keep the 0.4 parity measurements (47 vs 55 PSMs) and the container-provenance root cause as the
+    documented comparison, and state explicitly that they describe the two-engine configuration, because the
+    workflow now also searches with MS-GF+.
+  rationale: >-
+    The reference profile runs `comet,sage`; adding MS-GF+ changes the union feature table and therefore the
+    PSMs that pass the 0.1 q-value cutoff. Recomputing the comparison needs a new Nextflow run with the same
+    three engines, which is out of reach here; leaving the old numbers unqualified would misrepresent both
+    sides.
+  evidence:
+  - wrapper-containers-differ-from-source-image
