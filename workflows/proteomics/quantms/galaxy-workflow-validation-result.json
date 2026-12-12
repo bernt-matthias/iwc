@@ -143,7 +143,8 @@
       "Fixed and variable modifications are pinned in tool_state rather than derived from the SDRF (the source reads them from the SDRF); matching them requires a workflow with modification inputs.",
       "0.5 is static-only: the published union wrapper, mzML indexing, the MS-GF+ engine and the spectrum-quality annotation have not been run under planemo yet. The riskiest wiring is the union step, which relies on Galaxy mapping the flat mzML collection at the run level while the nested bundle collections feed the per-engine idparquet params.",
       "The engine set changed: the reference profile runs comet,sage, this workflow runs comet,sage,msgf. The 0.4 parity numbers (47 vs 55 PSMs) and the container-provenance root cause describe the two-engine configuration.",
-      "quantms-tmt.gxwf.yml has no test profile: the source TMT CI profile references a ~400 MB PRIDE .raw with no mzML fixture in bigbio/quantms-test-datasets."
+      "quantms-tmt.gxwf.yml ships a DRAFT test profile (variants/quantms-tmt.gxwf-tests.yml, tmt_ci SDRF + FASTA + the 732 kB truncated TMT mzML from the quantms-rescoring wrapper test data) that has never been executed; it must be run at least once before the variant is promoted.",
+      "IWC submission hygiene: the workflow directory still carries Foundry working files (foundry-run.yml, galaxy-test-plan.yml, iwc-comparison-notes.md, nextflow-galaxy-*.md, summary-nextflow.json, test-data-refs.json, scripts/check-workflow.py). They should be moved out before opening a PR against IWC."
     ]
   },
   "import_hygiene": {
