@@ -89,13 +89,14 @@ def walk_schema(params, state, path, connected, missing, unknown, out, deviation
             }
         else:
             extra = set()
-            options = [o["value"] for o in param.get("options", [])]
+            # data-table backed selects carry "options": null in the schema cache
+            options = [o["value"] for o in (param.get("options") or [])]
             if kind == "select" and options and not param.get("is_dynamic"):
                 picked = value if isinstance(value, list) else [value]
                 for item in picked:
                     if item is not None and item not in options:
                         out.append(f"{here}: value {item!r} is not one of {options}")
-                defaults = [o["value"] for o in param["options"] if o.get("selected")]
+                defaults = [o["value"] for o in (param.get("options") or []) if o.get("selected")]
                 if param.get("multiple"):
                     deviation = sorted(value or []) != sorted(defaults)
                 else:

@@ -5,8 +5,8 @@
   "not_run_reason": null,
   "validated_at": "2026-12-13T09:00:00Z",
   "summary": {
-    "steps": 18,
-    "tool_state_ok": 18,
+    "steps": 19,
+    "tool_state_ok": 19,
     "tool_state_fail": 0,
     "tool_state_skip": 0,
     "structure_errors": 0,
@@ -15,7 +15,7 @@
   },
   "checked": [
     "gxformat2 structure (class GalaxyWorkflow, map-form inputs/outputs/steps, frame annotations)",
-    "per-step tool_state against the cached tool input schemas for all 18 steps of the label-free workflow and all 15 steps of the isobaric variant, including the 3.6+galaxy0/galaxy1 OpenMS wrappers, the quantms-rescoring wrappers and the core collection utilities",
+    "per-step tool_state against the cached tool input schemas for all 19 steps of the label-free workflow and all 15 steps of the isobaric variant, including the 3.6+galaxy0/galaxy1 OpenMS wrappers, the quantms-rescoring wrappers and the core collection utilities",
     "every step resolves to a pinned Tool Shed revision; the workflow embeds no GalaxyUserTool any more (the inline psm_feature_clean was replaced by galaxyp/quantmsrescoring_psm_feature_clean 8bb8dbb955bc)",
     "the repeat-based union step connects one idparquet multi-dataset param per engine (Comet, Sage, MS-GF+) to that engine's nested per-run bundle collection plus the run's mzML",
     "13-step shape after migrating the five authored user-defined tools to the published galaxyp wrappers, 15 steps after the two-engine union chain (0.4), 18 steps after replacing the union tool with its wrapper and adding mzML indexing, the MS-GF+ engine and the spectrum-quality annotation (0.5)"
@@ -137,11 +137,11 @@
       "QPX collection identifiers: discover_datasets strips '.parquet', so the elements are designated qpx.<table> and the test element_tests use those identifiers."
     ],
     "open_risks": [
+      "0.5 is static-only: the published union wrapper, mzML indexing, the MS-GF+ engine, the MS2/retention-time prediction step and the spectrum-quality annotation have not been run under planemo. The prediction step additionally needs MS2PIP model bundles from the `ms2pip_models` data manager (its command stages a model directory unconditionally), so a stock Galaxy cannot run this workflow any more; and the source's reference run has ms2features_enable = False, i.e. there is no Nextflow result set for that path to compare against.",
       "The decoy_database and mzml_stats gates remain inert for tool steps in this Galaxy build (see ledger discovery step-when-not-evaluated-for-tool-steps); the test values (add_decoys=false, mzml_features=true) mask it.",
       "pmultiqc content fidelity is only weakly asserted (has_text \"multiqc\"); the run still logs degradations for sections whose inputs v1 does not supply.",
       "Fixture availability: all four fixtures are remote raw.githubusercontent URLs, so the test needs network access.",
       "Fixed and variable modifications are pinned in tool_state rather than derived from the SDRF (the source reads them from the SDRF); matching them requires a workflow with modification inputs.",
-      "0.5 is static-only: the published union wrapper, mzML indexing, the MS-GF+ engine and the spectrum-quality annotation have not been run under planemo yet. The riskiest wiring is the union step, which relies on Galaxy mapping the flat mzML collection at the run level while the nested bundle collections feed the per-engine idparquet params.",
       "The engine set changed: the reference profile runs comet,sage, this workflow runs comet,sage,msgf. The 0.4 parity numbers (47 vs 55 PSMs) and the container-provenance root cause describe the two-engine configuration.",
       "quantms-tmt.gxwf.yml ships a DRAFT test profile (variants/quantms-tmt.gxwf-tests.yml, tmt_ci SDRF + FASTA + the 732 kB truncated TMT mzML from the quantms-rescoring wrapper test data) that has never been executed; it must be run at least once before the variant is promoted.",
       "IWC submission hygiene: the workflow directory still carries Foundry working files (foundry-run.yml, galaxy-test-plan.yml, iwc-comparison-notes.md, nextflow-galaxy-*.md, summary-nextflow.json, test-data-refs.json, scripts/check-workflow.py). They should be moved out before opening a PR against IWC."

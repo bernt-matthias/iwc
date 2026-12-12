@@ -29,10 +29,15 @@ Run every remaining source step from a published wrapper; add the isobaric varia
   test profile yet: the source's TMT CI profile points at a single ~400 MB PRIDE `.raw` file, and
   the draft test added with it (tmt_ci SDRF + FASTA + the 732 kB truncated mzML from the
   quantms-rescoring wrapper test data) has never been executed
-- Not wired, with the wrapper pins recorded in the ledger: the MS² prediction path
-  (`quantmsrescoring_msrescore2feature` `230a7e3b2b0c`, `quantmsrescoring_transfer_learning`
-  `8a757d5a2d77`) needs MS2PIP/AlphaPeptDeep model bundles from data managers and its model select is
-  unconditional, so a stock Galaxy cannot run it; raw-format preparation
+- New **Predict MS2 and retention-time features** (`galaxyp/quantmsrescoring_msrescore2feature`
+  `230a7e3b2b0c`, `0.0.25+galaxy0`), the source's `MSRESCORE_FEATURES` step, between the union and the
+  spectrum-quality annotation. The wrapper stages an MS2PIP model directory unconditionally (its command
+  always passes `--ms2pip <bundle>/models`, even for DeepLC-only runs), so the target Galaxy must have the
+  `ms2pip_models` data manager installed with a bundle — a hard prerequisite, recorded in the ledger. Note
+  that the source's own reference run has `ms2features_enable = False`, so this path has no Nextflow
+  counterpart to compare against
+- Not wired, with the wrapper pins recorded in the ledger: the fine-tuning path
+  (`quantmsrescoring_transfer_learning` `8a757d5a2d77`, needs a model file as input); raw-format preparation
   (`thermo_raw_file_converter` `5c04f9decc01`, `openms_peakpickerhires` `8379caf4c692`) needs a second
   spectra input merged with the mzML collection, which gxformat2 cannot express (no collection
   concatenation)

@@ -600,9 +600,12 @@ discoveries:
     `ms2pip_models` / AlphaPeptDeep data tables with a `no_options` validator, and the select is not guarded
     by a filter on `feature_generators`; quantmsrescoring_transfer_learning needs a model file as input too.
   impact: >-
-    Neither can be wired into a workflow that must run on a stock Galaxy: the job would fail before running
-    because no model bundle is installed. The spectrum-quality sibling (spectrum2feature) needs no models and
-    is wired instead. Recorded with pins so a server with the data managers can add the steps.
+    msrescore2feature is nevertheless wired (0.5) because it is the source's MSRESCORE_FEATURES step, but the
+    workflow now requires a Galaxy with an installed MS2PIP model bundle: its command stages
+    `--ms2pip <bundle>/models` unconditionally, so even a DeepLC-only configuration fails without one. That
+    makes the step a hard deployment prerequisite, and it means the workflow can no longer run on a stock
+    Galaxy. transfer_learning stays unwired: it needs a trained model as input, which only makes sense with
+    the prediction bundles installed.
 - id: raw-input-needed-by-separate-workflow
   raised_by: implement-galaxy-tool-step (0.5 pass)
   evidence: >-

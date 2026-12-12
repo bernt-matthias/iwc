@@ -24,6 +24,7 @@ comments:
     - MSGF+ database search
     - Sage database search
     - Merge and clean engine PSMs
+    - Predict MS2 and retention-time features
     - Add spectrum quality features
     - Convert PSMs to idXML
     - Percolator PSM rescoring
@@ -33,7 +34,7 @@ comments:
     - 0
     size:
     - 760
-    - 900
+    - 980
   - type: frame
     title: 03 - Quantification (reduce to one experiment)
     contains_steps:
@@ -647,6 +648,59 @@ steps:
       - idparquet: null
       - idparquet: null
       mzml: null
+  ms_rescore_features:
+    label: Predict MS2 and retention-time features
+    doc: |
+      `rescoring msrescore2feature` annotates the PSM bundle with predicted features — MS2PIP fragment
+      intensities, DeepLC retention times and optionally AlphaPeptDeep predictions, plus the
+      calibration/valid-correlation bookkeeping — and writes the annotated bundle. This is the
+      source's `MSRESCORE_FEATURES` step, which it runs instead of the plain union when
+      `ms2features_enable` is set; here it runs *after* the union so the workflow keeps both the
+      cleaned multi-engine table and the predictions.
+      Requirement: the tool stages an MS2PIP model directory supplied by a data table, so the target
+      Galaxy must have the `ms2pip_models` data manager installed with a bundle; without it the step
+      cannot be configured. The run environment used for the 0.4/0.5 verification had no model bundle,
+      so this step has not been executed (see ledger entry msrescore2feature-needs-model-bundles).
+    position: {top: 480, left: 1160}
+    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/quantmsrescoring_msrescore2feature/quantmsrescoring_msrescore2feature/0.0.25+galaxy0
+    tool_version: 0.0.25+galaxy0
+    tool_shed_repository:
+      changeset_revision: 230a7e3b2b0c
+      name: quantmsrescoring_msrescore2feature
+      owner: galaxyp
+      tool_shed: toolshed.g2.bx.psu.edu
+    in:
+      engines_0|idparquet: Merge and clean engine PSMs/output
+      mzml: Index mzML/out
+    out:
+      - id: output
+    tool_state:
+      engines:
+      - idparquet: null
+      mzml: null
+      feature_generators:
+      - ms2pip
+      - deeplc
+      ms2pip:
+        ms2pip_bundle: null
+        force_model: false
+        find_best_model: false
+      deeplc:
+        calibration_set_size: 0.2
+        skip_deeplc_retrain: false
+      alphapeptdeep:
+        alphapeptdeep_bundle: null
+        retrained_model: null
+        consider_modloss: false
+        transfer:
+          enabled: 'no'
+          __current_case__: 0
+      prediction:
+        ms2_tolerance: 0.05
+        ms2_tolerance_unit: Da
+        valid_correlations_size: 0.7
+      feature_selection:
+        only_features: ''
   spectrum_features:
     label: Add spectrum quality features
     doc: |
@@ -655,7 +709,7 @@ steps:
       `SPECTRUM_FEATURES` step, which it runs between the feature annotation and Percolator when
       `ms2features_snr` is on. The step keeps the identification bundle and adds the columns, so it
       is wired after the engine union and before the idXML conversion.
-    position: {top: 480, left: 1160}
+    position: {top: 570, left: 1160}
     tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/quantmsrescoring_spectrum2feature/quantmsrescoring_spectrum2feature/0.0.25+galaxy0
     tool_version: 0.0.25+galaxy0
     tool_shed_repository:
@@ -664,7 +718,7 @@ steps:
       owner: galaxyp
       tool_shed: toolshed.g2.bx.psu.edu
     in:
-      engines_0|idparquet: Merge and clean engine PSMs/output
+      engines_0|idparquet: Predict MS2 and retention-time features/output
       mzml: Index mzML/out
     out:
       - id: output
@@ -678,7 +732,7 @@ steps:
       IDFileConverter turns the merged idparquet bundle back into idXML, the format
       PercolatorAdapter and ProteomicsLFQ consume. It is applied per run because the bundle is a
       nested collection: one four-table bundle per run, produced by the map-over step above.
-    position: {top: 570, left: 1160}
+    position: {top: 660, left: 1160}
     tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_idfileconverter/IDFileConverter/3.6+galaxy0
     tool_version: 3.6+galaxy0
     tool_shed_repository:
@@ -752,7 +806,7 @@ steps:
       PercolatorAdapter rescoring with the `pep` score type: converts the Comet hits into Percolator
       input, runs the SVM and writes the rescored idXML used for the second-pass search and
       quantification.
-    position: {top: 660, left: 1160}
+    position: {top: 750, left: 1160}
     tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_percolatoradapter/PercolatorAdapter/3.6+galaxy0
     tool_version: 3.6+galaxy0
     tool_shed_repository:

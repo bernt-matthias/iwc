@@ -74,6 +74,12 @@ the source pipeline.
   keeps PSMs that have an MS2 spectrum, drops invalid/duplicate hits, rebuilds the protein tables
   and writes the union Percolator feature table of all engines (the step the source pipeline runs
   whenever more than one search engine is configured)
+- **Predict MS2 and retention-time features** (`ms_rescore_features`): `rescoring msrescore2feature`
+  annotates the bundle with MS2PIP fragment intensities, DeepLC retention times and (optionally)
+  AlphaPeptDeep predictions — the source's `MSRESCORE_FEATURES` step, run here after the union so the
+  workflow keeps both the cleaned multi-engine table and the predictions. **It needs MS2PIP model
+  bundles** installed through the `ms2pip_models` data manager, because the wrapper stages a model
+  directory unconditionally
 - **Add spectrum quality features** (`spectrum_features`): `rescoring spectrum2feature` annotates the
   merged bundle with spectrum-quality columns (the source's `SPECTRUM_FEATURES`)
 - **Convert PSMs to idXML** (`id_to_idxml`): IDFileConverter turns each run's merged bundle into the
@@ -134,10 +140,9 @@ idXML conversion.
 Source steps whose wrappers exist but are **not** wired, because they need resources a stock Galaxy
 does not have:
 
-- `quantmsrescoring_msrescore2feature` (`230a7e3b2b0c`) and `quantmsrescoring_transfer_learning`
-  (`8a757d5a2d77`) — the MS² prediction path. Their MS2PIP/AlphaPeptDeep model bundle select is
-  unconditional and validated against the `ms2pip_models` / AlphaPeptDeep data tables, so the tool
-  cannot run until those data managers have installed a model bundle
+- `quantmsrescoring_transfer_learning` (`8a757d5a2d77`) — the model fine-tuning path: it needs a
+  model file as input and a trained model to hand on, so it only makes sense with MS2PIP/AlphaPeptDeep
+  bundles installed
 - `thermo_raw_file_converter` (`5c04f9decc01`) and `openms_peakpickerhires` (`8379caf4c692`) — raw
   input preparation. It needs a second spectra input (`.raw`) merged with the mzML collection, and
   gxformat2 has no collection-concatenation primitive, so it cannot live in the same workflow as the
