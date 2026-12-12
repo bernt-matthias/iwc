@@ -239,8 +239,14 @@ PercolatorAdapter -in clean.idparquet -out perc.idXML -out_type idXML -threads 1
 ```
 
 The Galaxy side is reproducible from history `e01ab6a2899dc8b0` (invocation
-`96990fedc6fbbfff`); the intermediate bundles of every step are still on disk under
-`job_working_directory/000/{845,851,857,869}` of that run.
+`96990fedc6fbbfff`). The per-step bundles quoted above were read from that run's
+`job_working_directory/000/{845,851,857,869}` (Comet, Sage, union and Percolator for
+`BSA3_F2`); it is scratch space, so a later Galaxy cleanup removed it — the numbers are
+reproducible, the files are not permanent.
+
+Both scratch sandboxes used for this pass were also temporary: they live under
+`/cache/pi-home/scratch`, which the host cleaned after the run. Re-running the experiment
+means rebuilding them with the two `apptainer build --sandbox` commands above.
 
 ## Related
 
