@@ -113,6 +113,19 @@ the source pipeline.
 - `multiqc_report`: MultiQC HTML report
 - `idresults`: the rescored idXML collection (checkpoint, promoted for testing)
 
+## One workflow for both branches
+
+`variants/quantms-single.gxwf.yml` (25 steps) reproduces the source's single-workflow behaviour: two
+`tp_awk_tool` steps read `comment[label]` from the SDRF, `param_value_from_file` turns that into an
+`expression.json` boolean, and the label-free and isobaric quantification tails are gated on it with
+`when: $(inputs['adv_opts|force'])`; `pick_value` (pick_style `first`) then selects the consensusXML
+and MSstats table of whichever branch ran, feeding one shared QPX step. The gate has to ride on a real
+parameter (`adv_opts|force`, "Overrides tool-specific checks") because Galaxy evaluates `when` over the
+step's own parameter values, and a value only takes part in that evaluation when it arrives as an
+`expression.json` dataset — a `when` pseudo-input fed from a step output is dropped. See
+`interaction-log.md` §16 for the probe evidence, and note that this variant has no complete green run
+yet: two attempts were torn down when the ephemeral test Galaxy was shut down mid-flight.
+
 ## Tool sources
 
 Every step comes from a Tool Shed repository pinned to an explicit changeset revision; **the workflow

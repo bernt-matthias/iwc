@@ -1039,3 +1039,79 @@ describe the 0.4 configuration.
   --iwc`: only the optional `creator` warning.
 - `planemo test` on the rebuilt Galaxy: **passed** for the 19-step equivalent (66 jobs, 0 failures);
   the delivered 20-step workflow additionally needs the MS2PIP model bundle for the prediction step.
+
+## 16. One workflow for both branches: what Galaxy actually supports (0.6)
+
+Section 13 ended with "a dataset cannot drive `when`". That was too broad, and the mechanism is worth
+recording precisely, because it decides whether bigbio/quantms can be one Galaxy workflow.
+
+### What the source does
+
+`workflows/quantms.nf` instantiates both tails unconditionally and lets dataflow decide:
+
+```groovy
+FILE_PREPARATION(...).results.branch { iso: ...tmt|itraq ; lfq: ...label free }   // per row, from row.Label
+if (params.id_only) { DDA_ID(...) } else { TMT(iso); LFQ(lfq) }
+```
+
+`row.Label` comes from `parse_sdrf convert-openms`'s `Label` column, which is derived from the SDRF
+`comment[label]` (`label free sample` for the BSA fixtures, `TMT126`… for the TMT one). A subworkflow whose
+channel is empty schedules no tasks, so one file holds both branches.
+
+### Galaxy's step conditionals, measured
+
+Four probes against Galaxy 26.1 (dev `ac63da52`), each a two-step workflow plus a Galaxy-DB query of the
+resulting job states:
+
+| how the gate is fed | result |
+| --- | --- |
+| `when: $(inputs.when)` + `in: {when: <workflow boolean input>}` (this is what `decoy_database` and `mzml_stats` use) | **works** — the `DecoyDatabase` job is `skipped` when `add_decoys=false` |
+| `when: $(inputs.when)` + `in: {when: <step output>}` | **fails open** — Galaxy logs `Failed to use input connections for inputs [{'when'}]`, the connection is dropped and the step runs |
+| `when: $(inputs.<real boolean param>)` with the param connected from a `text`-datatype dataset | step runs regardless — the value reaching the expression is a CWL `File` reference |
+| `when: $(inputs.<real boolean param>)` with the param connected from an `expression.json` dataset | **works** — `param_value_from_file`'s `boolean_param` is stored as `expression.json` (verified in `history_dataset_association`), `to_cwl()` parses it (`read_expression_json`, `modules.py:310`), and the gated job is `skipped` for `false` / `ok` for `true` |
+
+Galaxy's own regression workflow `lib/galaxy_test/workflow/optional_text_to_bool.gxwf.yml` documents the
+same pattern ("expression tool (text→boolean conversion, like map_param_value) … allowing conditional
+(`when`) steps to be correctly skipped", IWC PR 1128).
+
+### The single-file variant
+
+`variants/quantms-single.gxwf.yml` (25 steps) applies it:
+
+```
+sdrf ─┬─ tp_awk_tool  (prints true/false from comment[label])
+      ├─ tp_awk_tool  (same, for "label free")
+      └─ param_value_from_file (x2)  → expression.json booleans is_isobaric / is_label_free
+                                     │
+   shared identification chain ─────┴─► ProteomicsLFQ      when: $(inputs['adv_opts|force'])  ← is_label_free
+                                    └─► IsobaricWorkflow   when: $(inputs['adv_opts|force'])  ← is_isobaric
+                                        └─► MSstatsConverter (same gate)
+   pick_value (first) ×2 → consensusXML / MSstats table → one QPX step
+```
+
+The gate rides on `adv_opts|force` because a `when` expression only sees the step's own parameters; `-force`
+("Overrides tool-specific checks") is the one boolean the OpenMS wrappers expose on every quant step, and it
+is only ever true on the branch that runs. `pick_value` with `pick_style: first` then drops the skipped
+branch's output (a skipped dataset is a null for pick_value — the same behaviour that lets the existing
+`database_merge` fall back to the supplied FASTA). `pmultiqc` and the mzML statistics stay out: their wrappers
+expose no boolean to gate on.
+
+### Run status
+
+The pieces are proven separately and inside the variant's own runs: `tp_awk_tool` ×2, `param_value_from_file`
+×2, the skipped `DecoyDatabase` and a gate-driven skip all appear green in a real invocation. Two end-to-end
+attempts of the variant did not finish, though, and neither failure is a workflow defect:
+
+1. first attempt: a `CometAdapter` job lost its sandbox mid-run (the shim rebuilt the mulled image while
+   jobs were using it — `build-start docker://quay.io/biocontainers/mulled-v2-6e745b3e…` appears between
+   `job dispatched` lines) and Galaxy recorded the job as `error` with exit code 0 and no datasets;
+2. second attempt: Galaxy was sent `SIGTERM` by planemo 11 minutes after the invocation started (a job had
+   already been marked failed), and the in-flight `SageAdapter` job was recorded as
+   "This job was killed when Galaxy was restarted."
+
+The remaining step is a clean end-to-end run against a *persistent* Galaxy (the ephemeral one is torn down the
+moment planemo considers the invocation failed, which cascades into more killed jobs). Two mechanical fixes
+are needed there: start it with `galaxyctl` and the conda env's `bin` on `PATH` (the gravity launcher otherwise
+looks for `/bin/gunicorn`), and note that `text_processing`'s wrapper version is `9.12+galaxy0` — the ToolShed
+metadata `guid` reports `1.0.0`, a stale number from the repo's `.shed.yml`, and pinning that string makes
+Galaxy reject the workflow with "required tools are not installed".

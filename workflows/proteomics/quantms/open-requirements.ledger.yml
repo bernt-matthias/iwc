@@ -646,6 +646,44 @@ discoveries:
     internal indexer has to be satisfied from upstream. The workflow therefore runs PeptideIndexer
     explicitly instead of relying on the wrapper, which also documents the requirement (all peptides
     reaching ProteomicsLFQ must be mappable with the enzyme its indexer derives from the idXML).
+- id: step-when-requires-own-parameter-and-expression-json
+  raised_by: run-workflow-test (0.6 single-workflow investigation)
+  evidence: >-
+    Four probes against Galaxy 26.1-dev. (a) when:$(inputs.when) with the connection coming from a workflow
+    boolean input skips the step (DecoyDatabase job state 'skipped' with add_decoys=false). (b) The same
+    expression fed from a *step output* fails open: Galaxy logs "Failed to use input connections for inputs
+    [{'when'}]", drops the connection and runs the step. (c) when:$(inputs.flag) with flag connected from a
+    text-datatype dataset runs the step anyway, because to_cwl() hands the expression a CWL File reference.
+    (d) The same with an expression.json dataset works: param_value_from_file's boolean output is stored as
+    expression.json, to_cwl() parses it via read_expression_json (modules.py:310) and the gated job is
+    'skipped' for false and 'ok' for true. Galaxy ships the equivalent regression workflow
+    lib/galaxy_test/workflow/optional_text_to_bool.gxwf.yml (IWC PR 1128).
+  impact: >-
+    A workflow can branch on a value derived from a file, but only if (i) the value ends up in an
+    expression.json dataset and (ii) it is connected to a real parameter of the gated step, with the when
+    expression referencing that parameter. The existing add_decoys/mzml_features gates keep working because
+    they are driven by workflow inputs; a *derived* gate cannot use the 'when' pseudo-input.
+- id: sdrf-label-is-the-branch-key
+  raised_by: run-workflow-test (0.6)
+  evidence: >-
+    workflows/quantms.nf branches on item[0].labelling_type, which create_input_channel/main.nf:126 sets from
+    row.Label -- the Label column that parse_sdrf convert-openms writes for the SDRF's comment[label] (values
+    'label free sample' for the BSA fixtures, 'TMT126'..'TMT131' for PXD000001). The pipeline validates that a
+    design has exactly one label type and harmonises protein/peptide parsing upstream of the branch.
+  impact: >-
+    The decisive information for the one-workflow question is a single SDRF column, so it can be read with a
+    text tool (tp_awk_tool) and turned into a boolean with param_value_from_file -- which is what
+    variants/quantms-single.gxwf.yml does.
+- id: toolshed-metadata-guid-version-is-stale
+  raised_by: run-workflow-test (0.6)
+  evidence: >-
+    The ToolShed API metadata for bgruening/text_processing at revision 54b63b99ef63 lists
+    toolshed.../tp_awk_tool/1.0.0, but the installed tool is tp_awk_tool/9.12+galaxy0 (the wrapper builds its
+    version from @TOOL_VERSION@ in macros.xml; the guid came from the repository's .shed.yml). Pinning 1.0.0
+    makes Galaxy refuse to invoke the workflow with "required tools are not installed".
+  impact: >-
+    Tool versions must be taken from the installed wrapper XML (shed_tools/<repo>/<changeset>/...), not from the
+    ToolShed metadata guid. Recorded so the next conversion does not repeat the cycle.
 
 decisions:
 - id: protein-database-required-fasta-input

@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.6] - 2026-12-13
+
+One workflow for both branches: derive the labelling mode from the SDRF and gate the quantification tails.
+
+- New **`variants/quantms-single.gxwf.yml`** (25 steps): the shared identification chain runs once, two
+  `tp_awk_tool` steps read `comment[label]` from the SDRF header, `param_value_from_file` casts the result
+  to an `expression.json` boolean (`is_isobaric` / `is_label_free`), and the two quantification tails —
+  ProteomicsLFQ (label-free) and IsobaricWorkflow + MSstatsConverter (isobaric) — are gated with
+  `when: $(inputs['adv_opts|force'])`. The gate rides on each OpenMS wrapper's `force` parameter because a
+  `when` condition is evaluated over the step's *own parameters*: a connection to a pseudo-input named
+  `when` is dropped by Galaxy (`Failed to use input connections for inputs [{'when'}]`), and a dataset is
+  only parsed for that purpose when its datatype is `expression.json` (see
+  `interaction-log.md` §16 for the probe evidence). `pick_value` (pick_style `first`) then selects the
+  consensusXML and MSstats table of whichever branch ran, so a single QPX step serves both
+- Adds `bgruening/text_processing` (`54b63b99ef63`, `tp_awk_tool/9.12+galaxy0`) and the core
+  `param_value_from_file` expression tool (part of Galaxy's standard tool set) as prerequisites
+- The reporting steps (pmultiqc, mzML statistics) stay in the per-mode workflows: their wrappers expose no
+  boolean parameter to gate on
+- Run status: the mechanism is proven step by step (probe workflows and the variant's own `tp_awk_tool`,
+  `param_value_from_file` and skipped `DecoyDatabase` jobs are green in a Galaxy run), but no complete green
+  run of the variant exists yet — two attempts were torn down when the ephemeral Galaxy was shut down
+  mid-flight (one job each time recorded as "killed when Galaxy was restarted"). Recorded as an open risk
+
 ## [0.5] - 2026-12-13
 
 Run every remaining source step from a published wrapper; add the isobaric variant.

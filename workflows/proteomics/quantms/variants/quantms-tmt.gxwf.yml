@@ -1237,5 +1237,5 @@ steps:
       - run
       - sample
       mudata: true
-release: '0.5'
+release: '0.6'
 license: MIT
