@@ -66,11 +66,55 @@ order is: `test_lfq_sage` (inputs only) → `test_tmt_corr` (expose the correcti
 (add the phospho step) → `test_dda_id_*` (model bundles + `id_only` variant) → `test_full_*` (large
 fixtures, likely out of scope).
 
+## First comparison result (`test_lfq`, engine set matched)
+
+A persistent Galaxy 26.1 was brought up (67 tools, 20 galaxyp/iuc repositories plus the two core expression
+tools; see "Runtime" below) and the workflow was run in the `test_lfq` configuration: `comet,sage`, the MS2
+prediction and SNR steps removed, everything else as delivered. Both sides use the same fixtures, the same
+FDR cutoffs (`run_fdr_cutoff` 0.1, PSM/protein FDR 1.0) and the same search parameters.
+
+| artefact | Nextflow `test_lfq` (run 34121966406) | Galaxy (`comet,sage`) |
+| --- | --- | --- |
+| PSMs at q≤0.1 | 55 (53 target / 2 decoy) | 65 (63 / 2) |
+| identical on (run, scan, sequence, charge) | – | 42 (23 Galaxy-only, 13 Nextflow-only) |
+| runs with PSMs | `BSA1_F1` 19, `BSA2_F1` 26, `BSA3_F2` 10 | `BSA1_F1` 17, `BSA2_F1` 20, `BSA3_F1` 8, `BSA3_F2` 20 |
+| features | 41 | 50 |
+| protein groups | 22 | 24 |
+| h5mu | 103,632 B | 137,488 B |
+| test verdict | nf-test snapshot | `planemo test`: **1/1 passed**, 64 jobs ok, 1 skipped |
+
+Two failures surfaced while getting there, both real:
+
+1. **`index_identifications` aborted on decoy-poor runs.** `PeptideIndexer` inherits `missing_decoy_action`
+   from the wrapper (`error`); the two BSA runs whose peptides hit no decoy sequence made it exit 13 with
+   "No peptides were matched to the decoy portion of the database". Fixed by pinning `missing_decoy_action:
+   warn` (a deliberate non-default, documented in the step).
+2. **`test_lfq_sage` is not portable, and not portable upstream either.** That profile runs
+   `add_decoys=true` on the same FASTA, which is *already* decoyed (`_rev` suffixes); OpenMS
+   `DecoyDatabase` refuses it — `DecoyDatabase.cpp(248): Invalid input … Input file already contains decoys`
+   (exit 11). The profile is not part of either CI matrix, which is consistent with it never having been
+   exercised.
+
 ## Status
 
-- Executed: 1 profile (`test_lfq`, at 0.5, three-engine configuration).
-- Written but never executed: `test_tmt` (variant), and the single-file variant's label-free test.
-- The runtime is the current bottleneck: the ephemeral Galaxy used for the 0.5 run is torn down as soon as
-  planemo marks an invocation failed, and the persisted instance does not boot (`gravity` looks for
-  `/bin/gunicorn` unless the conda env's `bin` is on `PATH`). A persistent server with the 21 Tool Shed
-  revisions installed is the prerequisite for running any further profile.
+- Executed and compared: `test_lfq` (table above).
+- Written but never executed: `test_tmt` (variant) — the persistent Galaxy still lacks
+  `openms_isobaricworkflow` and `openms_msstatsconverter`; and the single-file variant's label-free test.
+- Not portable as-is: `test_lfq_sage` (needs a target-only FASTA that `quantms-test-datasets` does not ship).
+- The comparison for the TMT profile also needs a **Nextflow side**: the reference run at hand is
+  `test_lfq`, so there are no TMT reference artifacts to compare against yet.
+
+## Runtime
+
+`/cache/pi-home/tmp/tmpn0qvml7_` is a persistent Galaxy 26.1 (dev `ac63da52`) with the Tool Shed revisions
+installed, `param_value_from_file` and `expression_text_to_bool` added through `tool_conf.xml`, and the user
+API key `9c178075200833b45b6e4aac728df1d9` (user `planemo@galaxyproject.org`, admin). It is started with
+
+```bash
+PATH=/cache/pi-home/.conda/envs/_galaxy_/bin:$PATH GALAXY_CONFIG_FILE=/cache/pi-home/tmp/tmpn0qvml7_/galaxy.yml GALAXY_VIRTUAL_ENV=/cache/pi-home/.conda/envs/_galaxy_   galaxyctl --state-dir /cache/pi-home/tmp/tmpn0qvml7_/gravity start
+```
+
+(the conda env's `bin` must be on `PATH`, otherwise gravity looks for `/bin/gunicorn`), and tests run against
+it with `planemo test --engine external_galaxy --no_shed_install`. Note that its `master_api_key` is
+deprecated and returns 500 on some endpoints — pass the user key as both `--galaxy_admin_key` and
+`--galaxy_user_key`.

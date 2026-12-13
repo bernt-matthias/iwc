@@ -846,27 +846,8 @@ steps:
       OPTIONAL_OUTPUTS: []
   index_identifications:
     label: Index identifications against the FASTA
-    doc: 'PeptideIndexer re-maps the rescored peptides onto the FASTA and, with `unmatched_action =
-
-      remove`, drops the peptides that have no valid protein context. The source relies on the same
-
-      indexing inside ProteomicsLFQ, which runs its own internal indexer with a fixed
-
-      `unmatched_action = error`: that behaviour is not reachable from outside — ProteomicsLFQ''s own
-
-      `--helphelp` lists no `PeptideIndexing:` option, its CTD has no such node, and its wrapper
-
-      (`88dc3dbdcaed`) exposes nothing for it. The standalone PeptideIndexer wrapper *does* expose
-
-      `-unmatched_action` (error / warn / remove), which is why the filtering is done here: the run
-
-      that aborted had two such peptides (AFNRMYR, VEDLHEAVHR) in one run''s Percolator output, and
-
-      with this step they are dropped (64 -> 62 peptide hits) so ProteomicsLFQ only sees peptides its
-
-      own indexer accepts.
-
-      '
+    doc: "PeptideIndexer re-maps the rescored peptides onto the FASTA and, with `unmatched_action =\nremove`, drops the peptides that have no valid protein context. The source relies on the same\nindexing inside ProteomicsLFQ, which runs its own internal indexer with a fixed\n`unmatched_action = error`: that behaviour is not reachable from outside — ProteomicsLFQ's own\n`--helphelp` lists no `PeptideIndexing:` option, its CTD has no such node, and its wrapper\n(`88dc3dbdcaed`) exposes nothing for it. The standalone PeptideIndexer wrapper *does* expose\n`-unmatched_action` (error / warn / remove), which is why the filtering is done here: the run\nthat aborted had two such peptides (AFNRMYR, VEDLHEAVHR) in one run's Percolator output, and\nwith this step they are dropped (64 -> 62 peptide hits) so ProteomicsLFQ only sees peptides its\nown indexer accepts.\n      `missing_decoy_action` stays at `warn` (wrapper default is `error`): runs whose peptides hit no decoy sequence — e.g. the two empty\
+      \ BSA runs — would otherwise abort the step."
     position:
       top: 840
       left: 1160
@@ -885,7 +866,7 @@ steps:
     tool_state:
       decoy_string: ''
       decoy_string_position: prefix
-      missing_decoy_action: error
+      missing_decoy_action: warn
       write_protein_sequence: false
       write_protein_description: false
       keep_unreferenced_proteins: false

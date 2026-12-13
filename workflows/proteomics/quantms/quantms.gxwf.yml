@@ -1,191 +1,214 @@
 class: GalaxyWorkflow
 label: quantms label-free quantitative proteomics (LFQ) — bigbio/quantms → Galaxy
-doc: "Galaxy gateway for bigbio/quantms (Nextflow DDA label-free proteomics): SDRF samplesheet validation, experimental design generation, per-sample Comet and Sage database search, multi-engine PSM union and cleaning, Percolator rescoring, ProteomicsLFQ quantification, QPX dataset build, and MultiQC reporting. v1 carries the label-free (LFQ) spine exercised by the source pipeline's test profile; the isobaric (TMT) branch is deliberately out of scope (see ledger entry isobaric-branch-not-carried-v1)."
+doc: 'Galaxy gateway for bigbio/quantms (Nextflow DDA label-free proteomics): SDRF samplesheet validation, experimental design generation, per-sample Comet and Sage database search, multi-engine PSM union and cleaning, Percolator rescoring, ProteomicsLFQ quantification, QPX dataset build, and MultiQC reporting. v1 carries the label-free (LFQ) spine exercised by the source pipeline''s test profile; the isobaric (TMT) branch is deliberately out of scope (see ledger entry isobaric-branch-not-carried-v1).'
 comments:
-  - type: frame
-    title: 01 - SDRF validation, design, decoy database
-    contains_steps:
-    - Check SDRF samplesheet
-    - Generate experimental design
-    - Build decoy protein database
-    - Merge target and decoy database
-    color: blue
-    position:
-    - 400
-    - 0
-    size:
-    - 600
-    - 820
-  - type: frame
-    title: 02 - Per-sample identification (map over mzML)
-    contains_steps:
-    - Index mzML
-    - Comet database search
-    - MSGF+ database search
-    - Sage database search
-    - Merge and clean engine PSMs
-    - Predict MS2 and retention-time features
-    - Add spectrum quality features
-    - Convert PSMs to idXML
-    - Percolator PSM rescoring
-    - Index identifications against the FASTA
-    color: green
-    position:
-    - 1100
-    - 0
-    size:
-    - 760
-    - 1080
-  - type: frame
-    title: 03 - Quantification (reduce to one experiment)
-    contains_steps:
-    - Sort mzML for ProteomicsLFQ
-    - Sort idXML for ProteomicsLFQ
-    - ProteomicsLFQ label-free quantification
-    - Build QPX dataset
-    color: orange
-    position:
-    - 1900
-    - 0
-    size:
-    - 750
-    - 820
-  - type: frame
-    title: 04 - Reporting
-    contains_steps:
-    - mzML statistics
-    - pmultiqc quality-control report
-    color: red
-    position:
-    - 2750
-    - 0
-    size:
-    - 600
-    - 520
+- type: frame
+  title: 01 - SDRF validation, design, decoy database
+  contains_steps:
+  - Check SDRF samplesheet
+  - Generate experimental design
+  - Build decoy protein database
+  - Merge target and decoy database
+  color: blue
+  position:
+  - 400
+  - 0
+  size:
+  - 600
+  - 820
+- type: frame
+  title: 02 - Per-sample identification (map over mzML)
+  contains_steps:
+  - Index mzML
+  - Comet database search
+  - MSGF+ database search
+  - Sage database search
+  - Merge and clean engine PSMs
+  - Predict MS2 and retention-time features
+  - Add spectrum quality features
+  - Convert PSMs to idXML
+  - Percolator PSM rescoring
+  - Index identifications against the FASTA
+  color: green
+  position:
+  - 1100
+  - 0
+  size:
+  - 760
+  - 1080
+- type: frame
+  title: 03 - Quantification (reduce to one experiment)
+  contains_steps:
+  - Sort mzML for ProteomicsLFQ
+  - Sort idXML for ProteomicsLFQ
+  - ProteomicsLFQ label-free quantification
+  - Build QPX dataset
+  color: orange
+  position:
+  - 1900
+  - 0
+  size:
+  - 750
+  - 820
+- type: frame
+  title: 04 - Reporting
+  contains_steps:
+  - mzML statistics
+  - pmultiqc quality-control report
+  color: red
+  position:
+  - 2750
+  - 0
+  size:
+  - 600
+  - 520
 inputs:
   sdrf:
-    position: {top: 40, left: 0}
+    position:
+      top: 40
+      left: 0
     type: data
     format: sdrf.tsv
     optional: false
     doc: SDRF samplesheet file (tab-separated, 'key [unit]' columns) describing the experiment factor/design and per-mzML metadata, e.g. foo.sdrf.tsv.
   mzml:
-    position: {top: 95, left: 0}
+    position:
+      top: 95
+      left: 0
     type: collection
     collection_type: list
     format: mzml
     optional: false
     doc: Peak-picked mzML spectra collection, one element per raw run. Element identifiers should match the basename of the SDRF 'comment [data file]' entries.
   database:
-    position: {top: 150, left: 0}
+    position:
+      top: 150
+      left: 0
     type: data
     format: fasta
     optional: false
-    doc: "Protein database in FASTA format used for database search. Note: for DIA data, it must not contain decoys. Decoy generation is handled in-workflow when add_decoys is enabled."
+    doc: 'Protein database in FASTA format used for database search. Note: for DIA data, it must not contain decoys. Decoy generation is handled in-workflow when add_decoys is enabled.'
   add_decoys:
-    position: {top: 205, left: 0}
+    position:
+      top: 205
+      left: 0
     type: boolean
     default: false
     doc: Generate and append decoys to the given protein database before search.
   decoy_string:
-    position: {top: 260, left: 0}
+    position:
+      top: 260
+      left: 0
     type: string
     default: DECOY_
     doc: Pre- or suffix of decoy proteins in their accession.
   decoy_method:
-    position: {top: 315, left: 0}
+    position:
+      top: 315
+      left: 0
     type: string
     restrictions:
-      - reverse
-      - shuffle
+    - reverse
+    - shuffle
     default: reverse
     doc: Choose the method to produce decoys from the input target database.
   quantification_method:
-    position: {top: 370, left: 0}
+    position:
+      top: 370
+      left: 0
     type: string
     restrictions:
-      - feature_intensity
-      - spectral_counting
+    - feature_intensity
+    - spectral_counting
     default: feature_intensity
     doc: Feature-based quantification on integrated MS1 signals (feature_intensity, default) or spectral counting of PSMs (spectral_counting). Only feature_intensity emits the msstats_in output.
   instrument:
-    position: {top: 425, left: 0}
+    position:
+      top: 425
+      left: 0
     type: text
-    doc: >-
-      Comet instrument class, high_res or low_res. The source defaults to null and derives the
-      class from the fragment tolerance; this interface makes that choice explicit.
+    doc: Comet instrument class, high_res or low_res. The source defaults to null and derives the class from the fragment tolerance; this interface makes that choice explicit.
     default: high_res
     restrictions:
-      - high_res
-      - low_res
+    - high_res
+    - low_res
   best_per_spectrum_only:
-    position: {top: 480, left: 0}
+    position:
+      top: 480
+      left: 0
     type: boolean
     default: true
     doc: After applying score:fdr, retain only the best-scoring PSM per spectrum.
   run_fdr_cutoff:
-    position: {top: 535, left: 0}
+    position:
+      top: 535
+      left: 0
     type: float
     default: 0.1
-    doc: >-
-      q-value cutoff applied to the Percolator score before writing output
-      (params.run_fdr_cutoff, 0.10 upstream). Passed to PercolatorAdapter -score:fdr;
-      the workflow's default matches the source and filters the rescored
-      identifications that reach quantification.
+    doc: q-value cutoff applied to the Percolator score before writing output (params.run_fdr_cutoff, 0.10 upstream). Passed to PercolatorAdapter -score:fdr; the workflow's default matches the source and filters the rescored identifications that reach quantification.
   psm_level_fdr_cutoff:
-    position: {top: 535, left: 0}
+    position:
+      top: 535
+      left: 0
     type: float
     default: 0.01
     doc: Experiment-wide PSM-level FDR cutoff.
   protein_level_fdr_cutoff:
-    position: {top: 590, left: 0}
+    position:
+      top: 590
+      left: 0
     type: float
     default: 0.01
     doc: Experiment-wide protein (group)-level FDR cutoff.
   min_peptide_length:
-    position: {top: 645, left: 0}
+    position:
+      top: 645
+      left: 0
     type: int
     default: 6
     doc: Minimum peptide length to consider (Comet/MSGF).
   max_peptide_length:
-    position: {top: 700, left: 0}
+    position:
+      top: 700
+      left: 0
     type: int
     default: 40
     doc: Maximum peptide length to consider (Comet/MSGF).
   quantify_decoys:
-    position: {top: 755, left: 0}
+    position:
+      top: 755
+      left: 0
     type: boolean
     default: false
     doc: Also quantify decoys?
   mzml_features:
-    position: {top: 810, left: 0}
+    position:
+      top: 810
+      left: 0
     type: boolean
     default: false
     doc: Compute MS1-level features per mzML (mzMLStatistics) and feed them to the report; only available for mzML files.
   accession:
-    position: {top: 865, left: 0}
+    position:
+      top: 865
+      left: 0
     type: string
     optional: true
-    default: ""
-    doc: >-
-      ProteomeXchange/PRIDE accession of the dataset written into the QPX metadata
-      (params.accession). Leave empty when unknown; otherwise it must match
-      PXD######, e.g. PXD020192.
+    default: ''
+    doc: ProteomeXchange/PRIDE accession of the dataset written into the QPX metadata (params.accession). Leave empty when unknown; otherwise it must match PXD######, e.g. PXD020192.
 outputs:
   final_result:
     outputSource: Build QPX dataset/mudata_view
     doc: QPX quantification dataset (h5mu) — the published quantification artifact.
   qpx_parquet:
     outputSource: Build QPX dataset/dataset
-    doc: "QPX parquet tables (list collection: dataset, feature, pg, psm, run, sample, ...) — the qpx/ directory the pipeline publishes."
+    doc: 'QPX parquet tables (list collection: dataset, feature, pg, psm, run, sample, ...) — the qpx/ directory the pipeline publishes.'
   msstats_in:
     outputSource: ProteomicsLFQ label-free quantification/out_msstats
     doc: MSstats input table (csv).
   sdrf_validation_report:
     outputSource: Check SDRF samplesheet/report
-    doc: >-
-      Report of the samplesheet check. Empty for a valid samplesheet; findings and errors are
-      listed line by line, and errors also fail the step.
+    doc: Report of the samplesheet check. Empty for a valid samplesheet; findings and errors are listed line by line, and errors also fail the step.
   sdrf_config:
     outputSource: Generate experimental design/openms_config
     doc: OpenMS parameter/config file generated from the SDRF.
@@ -197,16 +220,22 @@ outputs:
     doc: MultiQC HTML report (quantms plugin).
   idresults:
     outputSource: Sort idXML for ProteomicsLFQ/output
-    doc: "Checkpoint: rescored idXML per sample (list collection). Promoted for tests and downstream collection consumption."
+    doc: 'Checkpoint: rescored idXML per sample (list collection). Promoted for tests and downstream collection consumption.'
 steps:
   samplesheet_check:
     label: Check SDRF samplesheet
-    doc: |
-      quantms-utils `checksamplesheet` validates the SDRF samplesheet: the columns the quantms
+    doc: 'quantms-utils `checksamplesheet` validates the SDRF samplesheet: the columns the quantms
+
       pipelines require, one assay row per MS run and a consistent modification/instrument
+
       declaration. An invalid samplesheet fails the step; a valid one leaves an empty report. The
+
       samplesheet is consumed unchanged by the experimental-design and QPX steps.
-    position: {top: 120, left: 460}
+
+      '
+    position:
+      top: 120
+      left: 460
     tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/quantmsutils_checksamplesheet/quantmsutils_checksamplesheet/0.0.31+galaxy0
     tool_version: 0.0.31+galaxy0
     tool_shed_repository:
@@ -217,18 +246,23 @@ steps:
     in:
       sdrf: sdrf
     out:
-      - id: report
+    - id: report
     tool_state:
       template: ms-proteomics
       minimal: true
       use_ols_cache_only: false
   experimental_design:
     label: Generate experimental design
-    doc: |
-      sdrf-pipelines `convert-openms` turns the samplesheet into the OpenMS experimental design
+    doc: 'sdrf-pipelines `convert-openms` turns the samplesheet into the OpenMS experimental design
+
       (file table + sample table) and the OpenMS configuration table that declares the enzyme,
+
       fixed and variable modifications and tolerances of every run.
-    position: {top: 300, left: 460}
+
+      '
+    position:
+      top: 300
+      left: 460
     tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/sdrfpipelines_convert_openms/sdrfpipelines_convert_openms/0.1.7+galaxy0
     tool_version: 0.1.7+galaxy0
     tool_shed_repository:
@@ -239,8 +273,8 @@ steps:
     in:
       sdrf: sdrf
     out:
-      - id: experimental_design
-      - id: openms_config
+    - id: experimental_design
+    - id: openms_config
     tool_state:
       output_format: --twotables
       sample_column: --legacy
@@ -250,11 +284,16 @@ steps:
         __current_case__: 0
   decoy_database:
     label: Build decoy protein database
-    doc: |
-      DecoyDatabase appends reversed decoy sequences to the (small) target FASTA, so Comet can
+    doc: 'DecoyDatabase appends reversed decoy sequences to the (small) target FASTA, so Comet can
+
       estimate false discovery rates. quantms only decoys when the source database has no
+
       `rev`/decoy prefix; this step is gated off by `make_decoy`.
-    position: {top: 480, left: 460}
+
+      '
+    position:
+      top: 480
+      left: 460
     tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_decoydatabase/DecoyDatabase/3.6+galaxy0
     tool_version: 3.6+galaxy0
     tool_shed_repository:
@@ -269,7 +308,7 @@ steps:
       when: add_decoys
       method: decoy_method
     out:
-      - id: out
+    - id: out
     tool_state:
       in_cond:
         in_select: 'no'
@@ -300,10 +339,14 @@ steps:
       OPTIONAL_OUTPUTS: []
   database_merge:
     label: Merge target and decoy database
-    doc: |
-      FileMerger concatenates the supplied target database and the generated decoy database into the
+    doc: 'FileMerger concatenates the supplied target database and the generated decoy database into the
+
       single FASTA the per-sample Comet search indexes.
-    position: {top: 660, left: 460}
+
+      '
+    position:
+      top: 660
+      left: 460
     tool_id: toolshed.g2.bx.psu.edu/repos/iuc/pick_value/pick_value/0.2.0
     tool_version: 0.2.0
     tool_shed_repository:
@@ -315,26 +358,33 @@ steps:
       style_cond|type_cond|pick_from_0|value: Build decoy protein database/out
       style_cond|type_cond|pick_from_1|value: database
     out:
-      - id: data_param
+    - id: data_param
     tool_state:
       style_cond:
         pick_style: first
         type_cond:
           param_type: data
           pick_from:
-            - value:
-                __class__: ConnectedValue
-            - value:
-                __class__: ConnectedValue
+          - value:
+              __class__: ConnectedValue
+          - value:
+              __class__: ConnectedValue
   mzml_indexing:
     label: Index mzML
-    doc: |
-      FileConverter rewrites every mzML, which makes OpenMS write a spectrum index (mzML index list
-      offset) and normalises the serialisation. This is the source pipeline's `MZML_INDEXING` step:
+    doc: 'FileConverter rewrites every mzML, which makes OpenMS write a spectrum index (mzML index list
+
+      offset) and normalises the serialisation. This is the source pipeline''s `MZML_INDEXING` step:
+
       every downstream consumer — the two search engines, the PSM union, the ProteomicsLFQ input
+
       and the per-file statistics — reads the indexed file rather than the uploaded one, exactly as
+
       in the source. The conversion keeps element identifiers, so the run names propagate unchanged.
-    position: {top: 20, left: 1160}
+
+      '
+    position:
+      top: 20
+      left: 1160
     tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_fileconverter/FileConverter/3.6+galaxy1
     tool_version: 3.6+galaxy1
     tool_shed_repository:
@@ -345,7 +395,7 @@ steps:
     in:
       input_kind|in: mzml
     out:
-      - id: out
+    - id: out
     tool_state:
       input_kind:
         input_kind: file
@@ -376,14 +426,22 @@ steps:
       OPTIONAL_OUTPUTS: []
   comet_search:
     label: Comet database search
-    doc: |
-      CometAdapter (OpenMS) searches one mzML run against the merged target/decoy FASTA with the
+    doc: 'CometAdapter (OpenMS) searches one mzML run against the merged target/decoy FASTA with the
+
       quantms LFQ search parameters (5 ppm precursors, 0.03 Da fragments, isotope error 0/1,
+
       carbamidomethyl (C) as fixed and oxidation (M) as variable modification, as declared by the
+
       SDRF modification-parameter columns) and annotates the spectra with peptide hits. The hits
+
       are written as an OpenMS idparquet bundle (psms, proteins, protein_groups and search_params
+
       tables) so that the per-engine score columns survive into the multi-engine PSM union.
-    position: {top: 120, left: 1160}
+
+      '
+    position:
+      top: 120
+      left: 1160
     tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_cometadapter/CometAdapter/3.6+galaxy0
     tool_version: 3.6+galaxy0
     tool_shed_repository:
@@ -398,7 +456,7 @@ steps:
       min_peptide_length: min_peptide_length
       max_peptide_length: max_peptide_length
     out:
-      - id: out_idparquet
+    - id: out_idparquet
     tool_state:
       default_params_file: null
       precursor_mass_tolerance: 5.0
@@ -464,14 +522,22 @@ steps:
       - out_idparquet_FLAG
   sage_search:
     label: Sage database search
-    doc: |
-      SageAdapter (OpenMS) runs the Sage search engine on the same mzML run and FASTA, with the
+    doc: 'SageAdapter (OpenMS) runs the Sage search engine on the same mzML run and FASTA, with the
+
       quantms Sage parameters (5 ppm precursors, 0.03 Da fragments, 6-40 residue peptides, at most
+
       3 variable modifications, `rev` decoy prefix, IL-equivalent peptide indexing). Emitting
+
       idparquet as well keeps the Sage score columns for the PSM union; the second engine is what
+
       makes the downstream consensus feature table (and therefore the rescoring) match the source
+
       pipeline, which searches with `comet,sage`.
-    position: {top: 210, left: 1160}
+
+      '
+    position:
+      top: 210
+      left: 1160
     tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_sageadapter/SageAdapter/3.6+galaxy0
     tool_version: 3.6+galaxy0
     tool_shed_repository:
@@ -486,7 +552,7 @@ steps:
       adv_opts|min_len: min_peptide_length
       adv_opts|max_len: max_peptide_length
     out:
-      - id: out_idparquet
+    - id: out_idparquet
     tool_state:
       in_cond:
         in_select: 'yes'
@@ -539,23 +605,32 @@ steps:
         peptide_max_mass: 5000.0
         min_ion_index: 2
         max_variable_mods: 3
-        isotope_error_range: '0,1'
-        charges: '2, 4'
+        isotope_error_range: 0,1
+        charges: 2, 4
         force: false
         test: 'False'
       OPTIONAL_OUTPUTS:
       - out_idparquet_FLAG
   msgf_search:
     label: MSGF+ database search
-    doc: |
-      MSGFPlusAdapter runs MS-GF+ on the same mzML and FASTA and writes an idparquet bundle, the third
-      engine of the source's search fan (`search_engines`). The parameters follow
+    doc: 'MSGFPlusAdapter runs MS-GF+ on the same mzML and FASTA and writes an idparquet bundle, the third
+
+      engine of the source''s search fan (`search_engines`). The parameters follow
+
       `modules/local/openms/msgf/main.nf`: `Trypsin/P` (the source loosens the enzyme for MS-GF+ so the
+
       cutting rules match the other engines), `-tryptic fully`, CID fragments, high-res instrument,
+
       charges 2-4, 6-40 residues, at most 3 modifications and 2 missed cleavages, 5 ppm precursors,
+
       isotope range 0,1, IL-equivalent peptide indexing and `unmatched_action warn`. The wrapper
+
       builds the MS-GF+ index itself (`reindex`), so no separate indexing step is needed.
-    position: {top: 300, left: 1160}
+
+      '
+    position:
+      top: 300
+      left: 1160
     tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_msgfplusadapter/MSGFPlusAdapter/3.6+galaxy0
     tool_version: 3.6+galaxy0
     tool_shed_repository:
@@ -569,11 +644,11 @@ steps:
       min_peptide_length: min_peptide_length
       max_peptide_length: max_peptide_length
     out:
-      - id: out_idparquet
+    - id: out_idparquet
     tool_state:
       precursor_mass_tolerance: 5.0
       precursor_error_units: ppm
-      isotope_error_range: '0,1'
+      isotope_error_range: 0,1
       fragment_method: CID
       instrument: high_res
       enzyme: Trypsin/P
@@ -616,19 +691,32 @@ steps:
       - out_idparquet_FLAG
   psm_clean:
     label: Merge and clean engine PSMs
-    doc: |
-      The source pipeline does not hand the raw per-engine hits to Percolator: with more than one
+    doc: 'The source pipeline does not hand the raw per-engine hits to Percolator: with more than one
+
       search engine it builds a consensus feature table first (quantms-rescoring
+
       `psm_feature_clean`). This step does the same: it takes the Comet and the Sage idparquet
-      bundles as one repeat entry each, keeps only PSMs whose spectrum is present in the run's mzML
+
+      bundles as one repeat entry each, keeps only PSMs whose spectrum is present in the run''s mzML
+
       and is an MS2 spectrum, drops invalid or duplicate hits, rebuilds the protein and
-      protein-group tables and writes one merged bundle carrying the union of both engines' score
-      columns. The merge priority (Comet, then MS-GF+, then Sage) is read from each bundle's
+
+      protein-group tables and writes one merged bundle carrying the union of both engines'' score
+
+      columns. The merge priority (Comet, then MS-GF+, then Sage) is read from each bundle''s
+
       search_params table, so the engine order in the repeat does not matter.
+
       The engine bundles arrive as nested collections (one four-table bundle per run) and the mzML
-      collection is flat, so the step is mapped over the run level: every job receives one run's
-      four-table bundle per engine plus that run's mzML.
-    position: {top: 390, left: 1160}
+
+      collection is flat, so the step is mapped over the run level: every job receives one run''s
+
+      four-table bundle per engine plus that run''s mzML.
+
+      '
+    position:
+      top: 390
+      left: 1160
     tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/quantmsrescoring_psm_feature_clean/quantmsrescoring_psm_feature_clean/0.0.25+galaxy0
     tool_version: 0.0.25+galaxy0
     tool_shed_repository:
@@ -642,7 +730,7 @@ steps:
       engines_2|idparquet: MSGF+ database search/out_idparquet
       mzml: Index mzML/out
     out:
-      - id: output
+    - id: output
     tool_state:
       engines:
       - idparquet: null
@@ -651,18 +739,30 @@ steps:
       mzml: null
   ms_rescore_features:
     label: Predict MS2 and retention-time features
-    doc: |
-      `rescoring msrescore2feature` annotates the PSM bundle with predicted features — MS2PIP fragment
+    doc: '`rescoring msrescore2feature` annotates the PSM bundle with predicted features — MS2PIP fragment
+
       intensities, DeepLC retention times and optionally AlphaPeptDeep predictions, plus the
+
       calibration/valid-correlation bookkeeping — and writes the annotated bundle. This is the
-      source's `MSRESCORE_FEATURES` step, which it runs instead of the plain union when
+
+      source''s `MSRESCORE_FEATURES` step, which it runs instead of the plain union when
+
       `ms2features_enable` is set; here it runs *after* the union so the workflow keeps both the
+
       cleaned multi-engine table and the predictions.
+
       Requirement: the tool stages an MS2PIP model directory supplied by a data table, so the target
+
       Galaxy must have the `ms2pip_models` data manager installed with a bundle; without it the step
+
       cannot be configured. The run environment used for the 0.4/0.5 verification had no model bundle,
+
       so this step has not been executed (see ledger entry msrescore2feature-needs-model-bundles).
-    position: {top: 480, left: 1160}
+
+      '
+    position:
+      top: 480
+      left: 1160
     tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/quantmsrescoring_msrescore2feature/quantmsrescoring_msrescore2feature/0.0.25+galaxy0
     tool_version: 0.0.25+galaxy0
     tool_shed_repository:
@@ -674,7 +774,7 @@ steps:
       engines_0|idparquet: Merge and clean engine PSMs/output
       mzml: Index mzML/out
     out:
-      - id: output
+    - id: output
     tool_state:
       engines:
       - idparquet: null
@@ -704,13 +804,20 @@ steps:
         only_features: ''
   spectrum_features:
     label: Add spectrum quality features
-    doc: |
-      `rescoring spectrum2feature` annotates the merged PSM bundle with spectrum-quality features
-      computed from the mzML (signal-to-noise, peak counts and related metrics) — the source's
+    doc: '`rescoring spectrum2feature` annotates the merged PSM bundle with spectrum-quality features
+
+      computed from the mzML (signal-to-noise, peak counts and related metrics) — the source''s
+
       `SPECTRUM_FEATURES` step, which it runs between the feature annotation and Percolator when
+
       `ms2features_snr` is on. The step keeps the identification bundle and adds the columns, so it
+
       is wired after the engine union and before the idXML conversion.
-    position: {top: 570, left: 1160}
+
+      '
+    position:
+      top: 570
+      left: 1160
     tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/quantmsrescoring_spectrum2feature/quantmsrescoring_spectrum2feature/0.0.25+galaxy0
     tool_version: 0.0.25+galaxy0
     tool_shed_repository:
@@ -722,18 +829,23 @@ steps:
       engines_0|idparquet: Predict MS2 and retention-time features/output
       mzml: Index mzML/out
     out:
-      - id: output
+    - id: output
     tool_state:
       engines:
       - idparquet: null
       mzml: null
   id_to_idxml:
     label: Convert PSMs to idXML
-    doc: |
-      IDFileConverter turns the merged idparquet bundle back into idXML, the format
+    doc: 'IDFileConverter turns the merged idparquet bundle back into idXML, the format
+
       PercolatorAdapter and ProteomicsLFQ consume. It is applied per run because the bundle is a
+
       nested collection: one four-table bundle per run, produced by the map-over step above.
-    position: {top: 660, left: 1160}
+
+      '
+    position:
+      top: 660
+      left: 1160
     tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_idfileconverter/IDFileConverter/3.6+galaxy0
     tool_version: 3.6+galaxy0
     tool_shed_repository:
@@ -744,7 +856,7 @@ steps:
     in:
       input_kind|in_bundle: Add spectrum quality features/output
     out:
-      - id: out
+    - id: out
     tool_state:
       input_kind:
         input_kind: bundle
@@ -803,11 +915,16 @@ steps:
       OPTIONAL_OUTPUTS: []
   psm_rescoring:
     label: Percolator PSM rescoring
-    doc: |
-      PercolatorAdapter rescoring with the `pep` score type: converts the Comet hits into Percolator
+    doc: 'PercolatorAdapter rescoring with the `pep` score type: converts the Comet hits into Percolator
+
       input, runs the SVM and writes the rescored idXML used for the second-pass search and
+
       quantification.
-    position: {top: 750, left: 1160}
+
+      '
+    position:
+      top: 750
+      left: 1160
     tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_percolatoradapter/PercolatorAdapter/3.6+galaxy0
     tool_version: 3.6+galaxy0
     tool_shed_repository:
@@ -821,7 +938,7 @@ steps:
       best_per_spectrum_only: best_per_spectrum_only
       score|fdr: run_fdr_cutoff
     out:
-      - id: out
+    - id: out
     tool_state:
       in_cond:
         in_select: 'yes'
@@ -870,18 +987,11 @@ steps:
       OPTIONAL_OUTPUTS: []
   index_identifications:
     label: Index identifications against the FASTA
-    doc: |
-      PeptideIndexer re-maps the rescored peptides onto the FASTA and, with `unmatched_action =
-      remove`, drops the peptides that have no valid protein context. The source relies on the same
-      indexing inside ProteomicsLFQ, which runs its own internal indexer with a fixed
-      `unmatched_action = error`: that behaviour is not reachable from outside — ProteomicsLFQ's own
-      `--helphelp` lists no `PeptideIndexing:` option, its CTD has no such node, and its wrapper
-      (`88dc3dbdcaed`) exposes nothing for it. The standalone PeptideIndexer wrapper *does* expose
-      `-unmatched_action` (error / warn / remove), which is why the filtering is done here: the run
-      that aborted had two such peptides (AFNRMYR, VEDLHEAVHR) in one run's Percolator output, and
-      with this step they are dropped (64 -> 62 peptide hits) so ProteomicsLFQ only sees peptides its
-      own indexer accepts.
-    position: {top: 840, left: 1160}
+    doc: "PeptideIndexer re-maps the rescored peptides onto the FASTA and, with `unmatched_action =\nremove`, drops the peptides that have no valid protein context. The source relies on the same\nindexing inside ProteomicsLFQ, which runs its own internal indexer with a fixed\n`unmatched_action = error`: that behaviour is not reachable from outside — ProteomicsLFQ's own\n`--helphelp` lists no `PeptideIndexing:` option, its CTD has no such node, and its wrapper\n(`88dc3dbdcaed`) exposes nothing for it. The standalone PeptideIndexer wrapper *does* expose\n`-unmatched_action` (error / warn / remove), which is why the filtering is done here: the run\nthat aborted had two such peptides (AFNRMYR, VEDLHEAVHR) in one run's Percolator output, and\nwith this step they are dropped (64 -> 62 peptide hits) so ProteomicsLFQ only sees peptides its\nown indexer accepts.\n      `missing_decoy_action` stays at `warn` (wrapper default is `error`): runs whose peptides hit no decoy sequence — e.g. the two empty\
+      \ BSA runs — would otherwise abort the step."
+    position:
+      top: 840
+      left: 1160
     tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_peptideindexer/PeptideIndexer/3.6+galaxy0
     tool_version: 3.6+galaxy0
     tool_shed_repository:
@@ -893,11 +1003,11 @@ steps:
       in: Percolator PSM rescoring/out
       fasta: Merge target and decoy database/data_param
     out:
-      - id: out
+    - id: out
     tool_state:
       decoy_string: ''
       decoy_string_position: prefix
-      missing_decoy_action: error
+      missing_decoy_action: warn
       write_protein_sequence: false
       write_protein_description: false
       keep_unreferenced_proteins: false
@@ -915,40 +1025,56 @@ steps:
       OPTIONAL_OUTPUTS: []
   sort_mzml:
     label: Sort mzML for ProteomicsLFQ
-    doc: |
-      FileConverter sorts each per-sample mzML by retention time and merges it into one
+    doc: 'FileConverter sorts each per-sample mzML by retention time and merges it into one
+
       alignment-ready mzML -- ProteomicsLFQ requires consistently sorted input spectra.
-    position: {top: 120, left: 1960}
+
+      '
+    position:
+      top: 120
+      left: 1960
     tool_id: __SORTLIST__
     tool_version: 1.0.0
     in:
       input: Index mzML/out
     out:
-      - id: output
-        hide: true
+    - id: output
+      hide: true
   sort_ids:
     label: Sort idXML for ProteomicsLFQ
-    doc: |
-      FileMerger merges the per-sample Percolator-rescored idXML files and sorts them by spectrum
+    doc: 'FileMerger merges the per-sample Percolator-rescored idXML files and sorts them by spectrum
+
       reference so ProteomicsLFQ can align identifications across runs.
-    position: {top: 260, left: 1960}
+
+      '
+    position:
+      top: 260
+      left: 1960
     tool_id: __SORTLIST__
     tool_version: 1.0.0
     in:
       input: Index identifications against the FASTA/out
     out:
-      - id: output
-        hide: true
+    - id: output
+      hide: true
   proteomics_lfq:
     label: ProteomicsLFQ label-free quantification
-    doc: |
-      ProteomicsLFQ (OpenMS) performs the second-pass search, feature detection,
+    doc: 'ProteomicsLFQ (OpenMS) performs the second-pass search, feature detection,
+
       retention-time alignment across runs, peptide/protein inference and label-free
+
       quantitation, writing the consensusXML and the MSstats-ready table. Identification
+
       files must be provided in the same order as the spectra files — the workflow sorts
+
       both lists by name upstream (Sort mzML/Sort idXML) to preserve the positional
+
       pairing.
-    position: {top: 400, left: 1960}
+
+      '
+    position:
+      top: 400
+      left: 1960
     tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_proteomicslfq/ProteomicsLFQ/3.6+galaxy0
     tool_version: 3.6+galaxy0
     tool_shed_repository:
@@ -966,9 +1092,9 @@ steps:
       quantification_method: quantification_method
       PeptideQuantification|quantify_decoys: quantify_decoys
     out:
-      - id: out
-      - id: out_cxml
-      - id: out_msstats
+    - id: out
+    - id: out_cxml
+    - id: out_msstats
     tool_state:
       in_cond:
         __current_case__: 0
@@ -1170,13 +1296,16 @@ steps:
       - out_FLAG
       - out_cxml_FLAG
       - out_msstats_FLAG
-
   qpx:
     label: Build QPX dataset
-    doc: |
-      The qpx `convert openms-consensus` command converts the ProteomicsLFQ consensus XML plus the
+    doc: 'The qpx `convert openms-consensus` command converts the ProteomicsLFQ consensus XML plus the
+
       samplesheet into a QPX (Quantitative Proteomics eXchange) parquet dataset and its MuData view.
-    position: {top: 620, left: 1960}
+
+      '
+    position:
+      top: 620
+      left: 1960
     tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/qpx_convert_openms_consensus/qpx_convert_openms_consensus/1.3.0+galaxy0
     tool_version: 1.3.0+galaxy0
     tool_shed_repository:
@@ -1189,22 +1318,26 @@ steps:
       sdrf_file: sdrf
       project_accession: accession
     out:
-      - id: dataset
-      - id: mudata_view
+    - id: dataset
+    - id: mudata_view
     tool_state:
       structures:
-        - feature
-        - pg
-        - psm
-        - run
-        - sample
+      - feature
+      - pg
+      - psm
+      - run
+      - sample
       mudata: true
   mzml_stats:
     label: mzML statistics
-    doc: |
-      quantms-utils `mzmlstats` extracts the per-run MS statistics (spectra, MS1/MS2 counts, run
+    doc: 'quantms-utils `mzmlstats` extracts the per-run MS statistics (spectra, MS1/MS2 counts, run
+
       time) that the quality-control report summarizes.
-    position: {top: 120, left: 2810}
+
+      '
+    position:
+      top: 120
+      left: 2810
     tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/quantmsutils_mzmlstats/quantmsutils_mzmlstats/0.0.31+galaxy0
     tool_version: 0.0.31+galaxy0
     tool_shed_repository:
@@ -1217,20 +1350,25 @@ steps:
       ms_path: Index mzML/out
       when: mzml_features
     out:
-      - id: ms_info
-      - id: ms2_info
-      - id: ms1_feature_info
+    - id: ms_info
+    - id: ms2_info
+    - id: ms1_feature_info
     tool_state:
       ms2_file: true
       feature_detection: true
       batch_size: 10000
   pmultiqc:
     label: pmultiqc quality-control report
-    doc: |
-      PMultiQC with the quantms plugin renders the diagnostic report from the experimental design,
+    doc: 'PMultiQC with the quantms plugin renders the diagnostic report from the experimental design,
+
       the ProteomicsLFQ mzTab and the per-run mzML statistics: identifications, MS1/MS2
+
       acquisition metrics and quantification summaries in one interactive HTML page.
-    position: {top: 320, left: 2810}
+
+      '
+    position:
+      top: 320
+      left: 2810
     tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/pmultiqc/pmultiqc/0.0.48+galaxy0
     tool_version: 0.0.48+galaxy0
     tool_shed_repository:
@@ -1244,7 +1382,7 @@ steps:
       software_cond|ms_info: mzML statistics/ms_info
       pmultiqc_options|quantification_method: quantification_method
     out:
-      - id: html_report
+    - id: html_report
     tool_state:
       software_cond:
         software: quantms
@@ -1263,4 +1401,4 @@ steps:
       title: ''
       comment: ''
 license: MIT
-release: "0.6"
+release: '0.6'
