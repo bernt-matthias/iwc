@@ -95,6 +95,41 @@ Two failures surfaced while getting there, both real:
    (exit 11). The profile is not part of either CI matrix, which is consistent with it never having been
    exercised.
 
+## `test_tmt` — three blockers found by running it
+
+The isobaric comparison copy (Comet only, see below) got all the way into IsobaricWorkflow, which quantified the
+TMT channels (per-channel calibration printed), and then failed with
+
+```
+Error: Unable to read file (Error: Spectra file does not exist:
+  'TMT_Erwinia_1uLSike_Top10HCD_isol2_45stepped_60min_01.mzML'
+  in: exp_design/sdrf-pipelines_convert-openms_on_dataset_1__experimental_design.tsv)
+```
+
+That is the third of three separate blockers, all of them on the fixture/wrapper side rather than in the
+workflow:
+
+1. **The upstream TMT SDRF is rejected by the newer samplesheet check.** `quantmsutils_checksamplesheet`
+   0.0.31 stops with `ERROR: Required column 'comment[proteomics data acquisition method]' is missing from the
+   SDRF file` (exit 1); the Nextflow profile uses quantms-utils 0.0.25, which does not require it. A test-only
+   SDRF with that column added passes the check.
+2. **No usable TMT mzML fixture.** `bigbio/quantms-test-datasets` ships only the SDRF and FASTA for `tmt_ci`;
+   the PRIDE source is a ~400 MB `.raw`. The only mzML available is the 732 kB truncated file from the
+   quantms-rescoring wrapper test data: Comet finds 86 PSMs in it, but MS-GF+ aborts with
+   `does not have any valid spectra` (exit 9), so the profile's `comet,msgf` engine set cannot run and the
+   comparison copy uses Comet only.
+3. **The IsobaricWorkflow wrapper cannot consume an SDRF-derived design.** The design's `Spectra_Filepath`
+   column holds bare file names, while the wrapper copies the spectra into `in_cond.in/…` before running the
+   tool; OpenMS resolves the design path literally, so the file "does not exist". ProteomicsLFQ tolerates
+   this (it warns *"Path of spectra files differ … Using the path of the input file"*); IsobaricWorkflow does
+   not. Workarounds would be a design whose paths match the staged layout (`text_processing` sed prefixing
+   `in_cond.in/<index>/`), i.e. a wrapper-specific hack, or fixing the wrapper.
+
+A fourth, workflow-side bug was fixed on the way: the isobaric step must explicitly request its outputs
+(`OPTIONAL_OUTPUTS: [out_FLAG, out_mzTab_FLAG]`), otherwise OpenMS aborts with
+`The required parameter 'out/out_mzTab/out_qpx' was not given or is empty!` — the galaxyp OPTIONAL_OUTPUTS
+pattern applies to this wrapper too.
+
 ## Status
 
 - Executed and compared: `test_lfq` (table above).

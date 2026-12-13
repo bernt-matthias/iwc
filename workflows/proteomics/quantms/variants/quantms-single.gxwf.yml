@@ -1490,7 +1490,9 @@ steps:
         protein_quantification: unique_peptides
         force: false
         test: 'False'
-      OPTIONAL_OUTPUTS: []
+      OPTIONAL_OUTPUTS:
+      - out_FLAG
+      - out_mzTab_FLAG
     when: $(inputs['adv_opts|force'])
   msstats_converter:
     label: MSstats converter
