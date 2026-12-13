@@ -873,11 +873,14 @@ steps:
     doc: |
       PeptideIndexer re-maps the rescored peptides onto the FASTA and, with `unmatched_action =
       remove`, drops the peptides that have no valid protein context. The source relies on the same
-      indexer inside ProteomicsLFQ, which runs with `unmatched_action = error` and cannot be
-      configured through its wrapper: with three engines, peptides that only one engine's digestion
-      rules reach (MS-GF+ searches `Trypsin/P`) hit that internal indexer and abort the
-      quantification step. Indexing explicitly beforehand keeps the peptides ProteomicsLFQ can
-      consume and drops the rest instead of failing the run.
+      indexing inside ProteomicsLFQ, which runs its own internal indexer with a fixed
+      `unmatched_action = error`: that behaviour is not reachable from outside — ProteomicsLFQ's own
+      `--helphelp` lists no `PeptideIndexing:` option, its CTD has no such node, and its wrapper
+      (`88dc3dbdcaed`) exposes nothing for it. The standalone PeptideIndexer wrapper *does* expose
+      `-unmatched_action` (error / warn / remove), which is why the filtering is done here: the run
+      that aborted had two such peptides (AFNRMYR, VEDLHEAVHR) in one run's Percolator output, and
+      with this step they are dropped (64 -> 62 peptide hits) so ProteomicsLFQ only sees peptides its
+      own indexer accepts.
     position: {top: 840, left: 1160}
     tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_peptideindexer/PeptideIndexer/3.6+galaxy0
     tool_version: 3.6+galaxy0

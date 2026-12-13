@@ -630,6 +630,22 @@ discoveries:
     TMT_Erwinia mzML committed in the quantms-rescoring wrapper test data) that has never been executed, so
     it is not part of the tested deliverable yet; running that test and checking that the truncated spectra
     still yield identifications is the prerequisite for promoting it.
+- id: proteomicslfq-indexer-not-configurable
+  raised_by: run-workflow-test (0.5 3-engine run)
+  evidence: >-
+    ProteomicsLFQ aborted with exit 13 ("PeptideIndexer found unmatched peptides ... will exit with an
+    error code") on two peptides of one run's rescoring output (AFNRMYR, VEDLHEAVHR). Checked per
+    object: the galaxyp PeptideIndexer wrapper (80943dd5ca71) exposes -unmatched_action (error/warn/
+    remove); the galaxyp ProteomicsLFQ wrapper (88dc3dbdcaed) has zero occurrences of unmatched_action
+    and no PeptideIndexing params; ProteomicsLFQ's own --helphelp matches neither "unmatched" nor
+    "PeptideIndexing", so the internal indexer's error policy is hardcoded and not reachable via -ini
+    either. Adding PeptideIndexer with unmatched_action=remove before quantification dropped exactly
+    those two peptides (BSA1_F1 64 -> 62 hits) and left the other five runs unchanged.
+  impact: >-
+    Tool-shed wrappers cannot configure every behaviour of the tool they wrap: for ProteomicsLFQ the
+    internal indexer has to be satisfied from upstream. The workflow therefore runs PeptideIndexer
+    explicitly instead of relying on the wrapper, which also documents the requirement (all peptides
+    reaching ProteomicsLFQ must be mappable with the enzyme its indexer derives from the idXML).
 
 decisions:
 - id: protein-database-required-fasta-input

@@ -77,11 +77,14 @@ Carry the source pipeline's two-engine PSM union instead of documenting the gap.
   features: against it, 32 of its 55 PSMs are reproduced, 152 are added and 23 missed. The 2-engine
   configuration of 0.4 matched better (38 of 55, 47 PSMs total), so the extra engines widen the gap
   to the reference rather than closing it — recorded as an open comparison item
-- `ProteomicsLFQ` needed help with the larger peptide set: its internal PeptideIndexer runs with
-  `unmatched_action = error` (not configurable through the wrapper) and aborted the run once the
-  MS-GF+ peptides arrived. A new **Index identifications against the FASTA** step
-  (`galaxyp/openms_peptideindexer` `80943dd5ca71`) re-maps the rescored peptides and drops the
-  unmappable ones (`unmatched_action = remove`) before quantification
+- `ProteomicsLFQ` needed help with the larger peptide set: it runs its own internal indexer with a
+  fixed `unmatched_action = error`, and that is not reachable from outside (its `--helphelp` lists no
+  `PeptideIndexing:` option, its CTD has no such node, its wrapper exposes nothing for it), so two
+  unmappable peptides in one run's rescoring output aborted the quantification. A new **Index
+  identifications against the FASTA** step (`galaxyp/openms_peptideindexer` `80943dd5ca71`) re-maps
+  the rescored peptides and drops the unmappable ones via the wrapper's `unmatched_action = remove`
+  before quantification — verified on the run that failed (64 -> 62 peptide hits, AFNRMYR and
+  VEDLHEAVHR removed, the other five runs unchanged)
 - Parity: the structural gap is closed (same engines, same union step, same Percolator settings);
   38 of the reference's 55 PSMs are identical, 9 are added, 17 missing. The remaining difference is
   container provenance, measured against the source's own image: the wrappers pin bioconda OpenMS

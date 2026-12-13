@@ -982,13 +982,32 @@ Galaxy no data manager was installed, so the step cannot run there; the end-to-e
 ### The 3-engine run and what it means for the comparison
 
 First run failed in `ProteomicsLFQ` (exit 13): its internal `PeptideIndexer` found two peptides it
-could not map (`AFNRMYR`, `VEDLHEAVHR`) and, with the fixed `unmatched_action = error` that the
-wrapper does not expose, aborted. Those peptides are not MS-GF+ output (checked by running
-`MSGFPlusAdapter` with the same flags on `BSA3_F2`: neither peptide appears, and switching its
-`PeptideIndexing` enzyme to `Trypsin` changes nothing). The robust fix is explicit: a new
-**Index identifications against the FASTA** step (`galaxyp/openms_peptideindexer` `80943dd5ca71`)
-re-maps the rescored peptides with `unmatched_action = remove`, so ProteomicsLFQ only ever sees
-peptides its own indexer accepts.
+could not map (`AFNRMYR`, `VEDLHEAVHR`) and aborted.
+
+Where the switch is — checked explicitly, because the two wrappers differ:
+
+| object | exposes `unmatched_action`? |
+| --- | --- |
+| `openms_peptideindexer` wrapper (`80943dd5ca71`) | **yes**: `-unmatched_action` select, options `error` / `warn` / `remove` |
+| `ProteomicsLFQ` wrapper (`88dc3dbdcaed`) | no: zero occurrences of `unmatched_action`, no `PeptideIndexing` params at all |
+| `ProteomicsLFQ` binary | no: `--helphelp` matches neither `unmatched` nor `PeptideIndexing`, i.e. the internal indexer's `error` behaviour is hardcoded and not settable via `-ini` |
+
+The two peptides are not MS-GF+ output (running `MSGFPlusAdapter` with the same flags on `BSA3_F2`
+produces neither, and switching its `PeptideIndexing` enzyme to `Trypsin` changes nothing); they come
+out of the 3-engine union, in the rescoring output of the run with 64 peptide hits. The fix is
+therefore the standalone indexer — a new **Index identifications against the FASTA** step
+(`galaxyp/openms_peptideindexer` `80943dd5ca71`) with `unmatched_action = remove`.
+
+Verified on the kept Galaxy, comparing each run's Percolator output with its indexed result:
+
+```
+run                Percolator hits   after PeptideIndexer   AFNRMYR / VEDLHEAVHR
+BSA1_F1                  64                62               removed
+(4 more runs)         33/33/28/28      33/33/28/28          absent
+BSA3_F2                   0                 0                –
+```
+
+So exactly the two offending peptides are dropped and nothing else changes.
 
 With that step the run is green: 66 jobs, 0 failures, all assertions pass. Artefacts (kept Galaxy
 `/cache/pi-home/tmp/tmpn0qvml7_`, invocation `e2e9a8e449db4f8a`):
