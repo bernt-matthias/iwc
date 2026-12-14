@@ -130,6 +130,30 @@ A fourth, workflow-side bug was fixed on the way: the isobaric step must explici
 `The required parameter 'out/out_mzTab/out_qpx' was not given or is empty!` — the galaxyp OPTIONAL_OUTPUTS
 pattern applies to this wrapper too.
 
+### Getting `test_tmt` through the chain — what it took
+
+Real data was obtained and the four data-side blockers were worked through:
+
+| step | result |
+| --- | --- |
+| SDRF column | `test-data/PXD000001.with-dda.sdrf.tsv` adds `comment[proteomics data acquisition method]` (`NT=Data-Dependent Acquisition;AC=PRIDE:0000627`); the samplesheet check then passes |
+| real spectra | PRIDE `TMT_Erwinia_…raw` (220 MB) → ThermoRawFileParser (mono, container `quay.io/biocontainers/thermorawfileparser:1.4.3`) → 76.7 MB mzML, 7,534 scans, 6,103 MS2; trimmed to the first 500 MS2 with their MS1 context (16 MB) |
+| centroided data | TMT data off the instrument is profile mode; MS-GF+ rejects it (`does not have any valid spectra`). `PeakPickerHiRes` is required, which is exactly what the source's `OPENMS_PEAK_PICKER` does |
+| MS-GF+ | `-protocol TMT` is required for this data; `automatic` rejected every spectrum |
+| two-table design | `sdrfpipelines_convert_openms --twotables` writes the OpenMS design **and** the MSstats design into one file; IsobaricWorkflow parses the whole file and aborts on the second table, so the step has to keep the first table |
+| staged paths | the wrapper copies spectra into `in_cond.in/<index>/`, and OpenMS resolves the design's `Spectra_Filepath` literally, so the column has to be rewritten to that path (an awk step does it; verified) |
+
+With those in place the isobaric step gets through per-channel calibration and feature extraction
+(**443 features**), and then stops with
+
+```
+Found 0 connected components.
+Error: Unexpected internal error (Graph empty. Build it first.)
+```
+
+i.e. 500 MS2 simply do not yield enough identifications for a connected TMT graph. The next attempt needs a
+larger trim (the 1,500-MS2 cut is 26 MB, 3,000 MS2 ~ 40 MB) — a fixture-size decision, not a workflow change.
+
 ## Status
 
 - Executed and compared: `test_lfq` (table above).
