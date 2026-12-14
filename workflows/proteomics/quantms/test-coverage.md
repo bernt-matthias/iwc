@@ -154,9 +154,36 @@ Error: Unexpected internal error (Graph empty. Build it first.)
 i.e. 500 MS2 simply do not yield enough identifications for a connected TMT graph. The next attempt needs a
 larger trim (the 1,500-MS2 cut is 26 MB, 3,000 MS2 ~ 40 MB) — a fixture-size decision, not a workflow change.
 
+### `test_tmt` runs green on the real data
+
+With the fixture from `bigbio/quantms-rescoring`'s test data
+(`TMT_Erwinia_1uLSike_Top10HCD_isol2_45stepped_60min_01.mzML`, 78 MB, converted from the PRIDE `.raw`), the
+patched SDRF, `PeakPickerHiRes`, `-protocol TMT`, the first table of the `--twotables` design and the design's
+staged paths, the isobaric chain runs end to end:
+
+| artefact | Galaxy (`comet,msgf`, PXD000001) |
+| --- | --- |
+| test verdict | **`planemo test` passed**, 18 jobs ok |
+| consensusXML | 32,679,688 B |
+| mzTab | 6,911,742 B |
+| MSstats table | 9,719,897 B (29,286 rows) |
+| QPX `psm` / `feature` / `pg` | 4,918 × 27 / 4,918 × 39 / 14,328 × 22 |
+| h5mu | 1,333,786 B |
+
+Two more workflow bugs surfaced on the way, both in the isobaric step's wiring:
+
+- `psm_score` / `protein_score` were `0.0` instead of **NaN**. The wrapper's defaults are `nan` (which disables
+  the score filters); a generator that turned NaN into 0.0 made the tool filter every PSM ("Filtering by PSM
+  score (better than 0)"), which is what produced `Building graph on 9576 features … and 0 proteins`
+- `MSstatsConverter`'s output is named **`out`**, not `out_msstats`; the workflow output `msstats_in` pointed at
+  the wrong name, so the table was produced but never surfaced
+
+There is still **no Nextflow `test_tmt` reference run** to compare these numbers against — the reference at hand
+is `test_lfq`.
+
 ## Status
 
-- Executed and compared: `test_lfq` (table above).
+- Executed: `test_lfq` (compared above) and `test_tmt` (green, no Nextflow counterpart to compare against yet).
 - Written but never executed: `test_tmt` (variant) — the persistent Galaxy still lacks
   `openms_isobaricworkflow` and `openms_msstatsconverter`; and the single-file variant's label-free test.
 - Not portable as-is: `test_lfq_sage` (needs a target-only FASTA that `quantms-test-datasets` does not ship).
