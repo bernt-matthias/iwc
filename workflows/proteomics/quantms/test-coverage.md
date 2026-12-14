@@ -181,6 +181,25 @@ Two more workflow bugs surfaced on the way, both in the isobaric step's wiring:
 There is still **no Nextflow `test_tmt` reference run** to compare these numbers against — the reference at hand
 is `test_lfq`.
 
+## Can the Nextflow side be run here? (attempted)
+
+Yes in principle — a Nextflow runtime was built from scratch on this host and drives the pipeline several
+stages in, but a full run does not complete because of the container handling of this environment:
+
+| piece | how it was obtained |
+| --- | --- |
+| JDK 17 | conda-forge `openjdk-17.0.21.1` package, unpacked (`zstandard` + `tarfile`) |
+| Nextflow | `get.nextflow.io` launcher (26.10.8) |
+| `unsquashfs` | conda-forge `squashfs-tools` 4.7.5, RPATH-patched (`$ORIGIN/../lib`) with `liblzo2` copied next to it, because Apptainer needs it to extract SIF images without `/dev/fuse` |
+| SIF handling | the `depot.galaxyproject.org` images are pre-converted to sandboxes and the `.img` in Nextflow's `NXF_SINGULARITY_CACHEDIR` is replaced by the sandbox directory; `singularity.ociAutoPull = false` keeps `docker://` URIs going through the shim (which builds sandboxes) |
+| inputs | `SAMPLESHEET_CHECK` and `SDRF_PARSING` both run; the PRIDE `.raw` URI in the upstream SDRF fails the pipeline's `file(uri).exists()` check, so a local SDRF with absolute paths plus the local `.raw`/FASTA is needed |
+
+Blocked at: the converted SIF sandboxes are **incomplete** — `quantms-utils`' python reports
+`Could not find platform independent libraries` because files are missing from the extracted tree. That is the
+same file-loss symptom this host shows for every large directory tree, and it is what prevents a complete
+Nextflow `test_tmt` reference run here. On a machine with a working container runtime the same recipe should
+suffice.
+
 ## Status
 
 - Executed: `test_lfq` (compared above) and `test_tmt` (green, no Nextflow counterpart to compare against yet).
