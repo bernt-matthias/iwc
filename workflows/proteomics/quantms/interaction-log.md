@@ -1173,7 +1173,12 @@ features, the `COMET:*` features are missing from the bioconda container).
 The Galaxy LFQ comparison stands as recorded in `test-coverage.md` (65 vs 55 PSMs, 42 identical);
 the LFQ union contains no non-finite feature, so the sanitize step is a no-op there.
 
+The delivered `variants/quantms-tmt.gxwf.yml` (comet, Sage, MS-GF+ and the spectrum-quality step on
+top of the executed configuration) also runs green as a planemo test: 17/17 jobs ok, invocation
+`55d37a57563e5197` — 3,170 PSMs (0 decoys), 2,536 peptides, 3,066 protein groups, 16,644 MSstats
+rows, consensusXML 21,802,835 B, h5mu 832,823 B, 2,819 PSMs identical to the Nextflow reference.
+Its test now uses the full mzML and the patched SDRF.
+
 The 0.7 workflows are re-validated statically (`scripts/check-workflow.py` 0 problems for all three).
-The TMT variant test file now uses the full mzML and the patched SDRF; the delivered variant
-(adding Sage and the spectrum-quality step on top of the executed `comet,msgf` configuration) and the
-single-file variant remain unexecuted end to end.
+The single-file variant remains unexecuted end to end: it carries the branch decision but not the
+per-branch search parameters, and its own test is still the label-free draft.

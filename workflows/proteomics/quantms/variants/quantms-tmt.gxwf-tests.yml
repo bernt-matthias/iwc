@@ -14,9 +14,11 @@
     * FASTA: the upstream tmt_ci Erwinia database (target only; `add_decoys = true` prepends the
       `rev` decoys).
 
-    This variant has not been executed end-to-end; the like-for-like `comet,msgf` comparison copy
-    (no Sage, no spectrum features, same parameters and fixtures) ran green as a planemo test
-    (15/15 jobs) — see test-coverage.md.
+    Executed green with planemo: 17/17 jobs ok. It yields 3,170 PSMs (0 decoys), 3,066 protein
+    groups, 16,644 MSstats rows, consensusXML 21,802,835 B and h5mu 832,823 B; 2,819 PSMs are
+    identical to the Nextflow `test_tmt` reference (3,025 PSMs). The like-for-like `comet,msgf`
+    comparison copy (no Sage, no spectrum features) is the configuration compared in
+    test-coverage.md (15/15 jobs, 3,097 PSMs, 2,808 identical).
   job:
     sdrf:
       class: File

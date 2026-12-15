@@ -192,7 +192,19 @@
         "PercolatorAdapter aborted on the single NaN StdevErrorAll/StdevErrorTop7 meta value written by the union bundle (bioconda OpenMS 3.6.0 does not clamp non-finite MS-GF+ stdev features; newer OpenMS does); new Sanitize non-finite search features step",
         "IsobaricWorkflow design: first table of --twotables and Spectra_Filepath prefixed with in_cond.in/0/; new Rewrite design spectra paths step",
         "quantms-single: MSstats output pick pointed at MSstats converter/out_msstats instead of MSstats converter/out"
-      ]
+      ],
+      "galaxy_test_tmt_variant": {
+        "run": "planemo 0.75.48 test --engine external_galaxy workflows/proteomics/quantms/variants/quantms-tmt.gxwf.yml (delivered variant: comet,sage,msgf + spectrum features + sanitize + design paths)",
+        "verdict": "quantms-tmt.gxwf.yml_0: passed \u2014 17/17 jobs ok, invocation 55d37a57563e5197",
+        "qpx_psm_rows": 3170,
+        "qpx_feature_rows": 3170,
+        "qpx_pg_rows": 3066,
+        "msstats_rows": 16644,
+        "msstats_bytes": 5684677,
+        "consensusxml_bytes": 21802835,
+        "h5mu_bytes": 832823,
+        "identical_scan_sequence_charge_psms_vs_nextflow": 2819
+      }
     }
   },
   "import_hygiene": {

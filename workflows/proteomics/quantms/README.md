@@ -180,9 +180,11 @@ paths** (`tp_awk_tool`) keeps the first table of the two-table experimental desi
 literally; `MSstatsConverter` keeps reading the untouched two-table design), and its search
 parameters carry the TMT modifications (Methylthio (C) + TMT6plex (N-term/K), MS-GF+ `protocol=TMT`,
 `fragment_method=HCD`, `instrument=low_res`). Its test uses the full centroided PXD000001 mzML
-(78 MB, 7,534 scans) and the patched SDRF `test-data/PXD000001.with-dda.sdrf.tsv`. The like-for-like
-`comet,msgf` configuration (no Sage, no spectrum features) ran green as a planemo test (15/15 jobs);
-see `test-coverage.md` for the Nextflow/Galaxy comparison.
+(78 MB, 7,534 scans) and the patched SDRF `test-data/PXD000001.with-dda.sdrf.tsv`. The variant's test
+runs green as a planemo test (17/17 jobs): 3,170 PSMs, 3,066 protein groups, 16,644 MSstats rows,
+2,819 PSMs identical to the Nextflow `test_tmt` reference; the like-for-like `comet,msgf` copy
+(no Sage, no spectrum features) was the configuration compared in `test-coverage.md` (15/15 jobs,
+3,097 PSMs, 2,808 identical).
 
 Because the SDRF-consuming wrappers declare the `sdrf.tsv` format, the workflow needs a Galaxy that
 registers that datatype (`galaxyproject/galaxy` `release_26.1` or newer); the `sdrf` input is

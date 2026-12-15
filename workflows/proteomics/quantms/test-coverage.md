@@ -307,11 +307,12 @@ from `depot.galaxyproject.org` converted to sandboxes. The fixes that made the r
 ## Status
 
 - Executed green: `test_lfq` (Galaxy `comet,sage`, compared above), `test_tmt` (Nextflow, full
-  profile, completed; Galaxy `comet,msgf`, 15/15 jobs, compared above).
-- Written but not executed as-is: `variants/quantms-tmt.gxwf.yml` (the delivered variant adds Sage
-  and the spectrum-quality step to the configuration that was executed) and the single-file
-  variant's test; also the main workflow's test after the sanitize step was added (the step is a
-  no-op without non-finite values, so the recorded LFQ numbers stand).
+  profile, completed; Galaxy `comet,msgf`, 15/15 jobs, compared above) and the delivered
+  `variants/quantms-tmt.gxwf.yml` test (17/17 jobs: 3,170 PSMs, 3,066 protein groups, 16,644
+  MSstats rows, consensusXML 21,802,835 B, h5mu 832,823 B, 2,819 PSMs identical to the reference).
+- Written but not executed as-is: the single-file variant's test; also the main workflow's test
+  after the sanitize step was added (the step is a no-op without non-finite values, so the recorded
+  LFQ numbers stand).
 - Not portable as-is: `test_lfq_sage` (needs a target-only FASTA that `quantms-test-datasets` does
   not ship); the other profiles need model bundles, the phospho step or full-size fixtures.
 - The single-file variant carries the branch decision but not per-branch search parameters: fixed

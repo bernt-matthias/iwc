@@ -47,6 +47,9 @@ Run both pipelines' tests side by side, compare them, and fix what the compariso
   enables `picked_fdr` with `picked_decoy_string = rev`. Its test now uses the full centroided
   PXD000001 mzML (78 MB, 7,534 scans; the 732 kB wrapper test-data copy is truncated) and the
   patched SDRF `test-data/PXD000001.with-dda.sdrf.tsv`
+- The delivered `variants/quantms-tmt.gxwf.yml` test runs green as well (17/17 jobs): 3,170 PSMs
+  (0 decoys), 3,066 protein groups, 16,644 MSstats rows, consensusXML 21,802,835 B, h5mu 832,823 B,
+  2,819 PSMs identical to the Nextflow `test_tmt` reference
 - `test-coverage.md` records both comparisons, the runtime recipes and the remaining gaps;
   `parity-root-cause.md` stays as the container-provenance analysis for LFQ
 

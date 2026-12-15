@@ -35,7 +35,7 @@ entries:
     TSV downstream), so no collect-dataset step is required.'
   resolved_by: nextflow-summary-to-galaxy-template
 - id: isobaric-branch-not-carried-v1
-  status: open
+  status: resolved
   kind: dropped
   raised_by: nextflow-summary-to-galaxy-data-flow
   units: 'isobaric branch: ISOBARIC_WORKFLOW, MSSTATS_CONVERTER, reporter-ion normalization params, plex matrix
@@ -46,8 +46,10 @@ entries:
   unmet: TMT/iTRAQ quantification path (isobaric workflow + MSstats converter + QPX)
   missing: no wired steps in the v1 draft; interface keeps isobaric inputs (isotope_correction, plex_corr_matrix_file)
     documented and available for a future TMT workflow
-  note: Scope cut recorded so downstream Molds do not re-derive the branch decision; reopen by wiring the TMT spine
-    in a sibling workflow.
+  note: Scope cut recorded so downstream Molds do not re-derive the branch decision; resolved in 0.5/0.7 by wiring the
+    TMT spine in variants/quantms-tmt.gxwf.yml (executed green as a planemo test, 17 jobs, 3,170 PSMs) and by the
+    SDRF-driven single-file variant variants/quantms-single.gxwf.yml.
+  resolved_by: run-workflow-test (0.7)
 - id: search-engines-fan-v1-comet
   status: resolved
   raised_by: nextflow-summary-to-galaxy-template
