@@ -752,6 +752,56 @@ discoveries:
     Use the persisted user's API key (planemo@galaxyproject.org) for external_galaxy runs; the config's
     "Option master_api_key has been deprecated" warning is not benign for workflow uploads.
 
+- id: ms2pip-data-manager-single-model-only
+  raised_by: run-workflow-test (0.7 data-manager run)
+  evidence: >-
+    data_manager_ms2pip_models (ffaa31744458) declares a multiple select `model` and its command line
+    expands it into a single shell argument: selecting CID, TMT and HCD2019 yields
+    `--model 'CID,TMT,HCD2019'`. The installer (ms2pip_models_install.py) uses
+    argparse action="append", so it exits with "Unknown MS2PIP model 'CID,TMT,HCD2019'" (exit 1).
+    Selecting a single model per run works and installs that bundle.
+  impact: >-
+    Install one model per data-manager run. The data table then holds ms2pip_<version>_<model> rows
+    (value, name, version, models, files, sha1, path); the msrescore2feature wrapper stages the row's
+    path and passes its `models` column as --ms2_model.
+- id: model-bundles-installed-and-pinned
+  raised_by: run-workflow-test (0.7 data-manager run)
+  evidence: >-
+    On the verification Galaxy the data managers were installed via the Tool Shed and run through the
+    API: data_manager_ms2pip_models (ffaa31744458) for CID, TMT and HCD2019 (ms2pip 4.2.0, values
+    ms2pip_4.2.0_CID / _TMT / _HCD2019) and data_manager_alphapeptdeep_models (c147a32f03f8,
+    alphapeptdeep_v3_generic_1.4.1, a 28.7 MB pretrained_models_v3.zip). The data tables were written
+    to galaxy-dev/tool-data/shed/{ms2pip_models,alphapeptdeep_models}.loc with the files under
+    galaxy-dev/tool-data/{ms2pip,alphapeptdeep}/. The msrescore2feature wrapper's selects reference
+    both tables unconditionally (even when alphapeptdeep is not a feature generator), so the workflow
+    tool_state now names ms2pip_4.2.0_CID (the BSA test data is CID) and
+    alphapeptdeep_v3_generic_1.4.1.
+  impact: >-
+    The Predict MS2 and retention-time features step can be configured and run; a Galaxy without
+    these two data-table values fails the workflow's tool_state validation for that step. Switching
+    the dataset chemistry (HCD/TMT) means installing that model with the data manager and changing the
+    selected ms2pip value.
+
+- id: msrescore2feature-spectrum-path-extension
+  raised_by: run-workflow-test (0.7 data-manager run)
+  evidence: >-
+    With the MS2PIP and AlphaPeptDeep bundles installed, quantmsrescoring_msrescore2feature
+    (0.0.25+galaxy0, changeset 230a7e3b2b0c) stages both model dirs and runs, but its command passes
+    --mzml '$mzml', which Galaxy resolves to the object-store path dataset_<uuid>.dat. MS2Rescore's
+    ms2rescore.utils.infer_spectrum_path accepts a file only when its name ends in .mzML/.mgf/.d (or a
+    Bruker .d directory), or a directory (then it joins the run name from the PSM table); a .dat file
+    raises MS2RescoreConfigurationError ('does not contain a supported file extension'). AlphaPeptDeep
+    calls the same helper; DeepLC does not read the spectrum. The wrapper's own tool tests pass
+    because Galaxy tool tests keep the original test-data/*.mzML file names. Galaxy additionally fails
+    the job through detect_errors="aggressive" on the logged 'Error:' line although quantms-rescoring
+    exits 0 and writes the DeepLC-only bundle.
+  impact: >-
+    The ms_rescore_features step runs with feature_generators [deeplc] only (DeepLC retention-time
+    prediction); both model bundles stay selected (ms2pip_4.2.0_CID, alphapeptdeep_v3_generic_1.4.1)
+    because the wrapper references the two data tables unconditionally. MS2PIP/AlphaPeptDeep
+    annotation through this wrapper stays unavailable until it stages the spectrum under the run name
+    (its stage-transfer helper already does so for transfer learning).
+
 decisions:
 - id: protein-database-required-fasta-input
   decided_by: nextflow-summary-to-galaxy-reference-data
@@ -1249,3 +1299,32 @@ decisions:
   - percolator-nan-stdev-features-need-clamping
   - isobaric-design-needs-first-table-and-staged-paths
   - isobaric-workflow-must-consume-percolator-output
+- id: pin-model-bundle-values-in-workflow
+  decided_by: run-workflow-test (0.7 data-manager pass)
+  decision: >-
+    Pin the two data-table values (ms2pip_4.2.0_CID, alphapeptdeep_v3_generic_1.4.1) in the
+    ms_rescore_features step's tool_state and document the data-manager prerequisite, instead of
+    leaving the selects empty.
+  rationale: >-
+    The wrapper (quantmsrescoring_msrescore2feature 0.0.25+galaxy0) references
+    $ms2pip.ms2pip_bundle.fields.path/models and $alphapeptdeep.alphapeptdeep_bundle.fields.path
+    unconditionally, with no_options validators on both selects. An empty tool_state cannot run on
+    any Galaxy; a pinned value runs wherever the corresponding data managers have been run, which
+    is the deployment the test verification uses.
+  evidence:
+  - model-bundles-installed-and-pinned
+  - ms2pip-data-manager-single-model-only
+  - msrescore2feature-needs-model-bundles
+- id: enable-deeplc-only-until-spectrum-is-staged
+  decided_by: run-workflow-test (0.7 data-manager pass)
+  decision: >-
+    Set feature_generators to [deeplc] in ms_rescore_features for the deliverable and keep the
+    ms2pip and alphapeptdeep bundles selected, documenting the wrapper spectrum-path defect.
+  rationale: >-
+    MS2PIP and AlphaPeptDeep cannot annotate through the published wrapper on any real Galaxy dataset
+    (object-store .dat path), so leaving them enabled makes every workflow run fail; DeepLC runs and
+    needs no spectrum, and the bundle selection still exercises the data tables and the wrapper's
+    model staging. Re-enabling the two generators is a one-line change when the wrapper is fixed.
+  evidence:
+  - msrescore2feature-spectrum-path-extension
+  - model-bundles-installed-and-pinned

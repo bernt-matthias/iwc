@@ -752,14 +752,20 @@ steps:
 
       cleaned multi-engine table and the predictions.
 
-      Requirement: the tool stages an MS2PIP model directory supplied by a data table, so the target
-
-      Galaxy must have the `ms2pip_models` data manager installed with a bundle; without it the step
-
-      cannot be configured. The run environment used for the 0.4/0.5 verification had no model bundle,
-
-      so this step has not been executed (see ledger entry msrescore2feature-needs-model-bundles).
-
+      Requirement: the wrapper references both data tables unconditionally, so the target Galaxy
+      must have the `ms2pip_models` and `alphapeptdeep_models` data managers (galaxyp) run once.
+      The values below name the installed bundles: `ms2pip_4.2.0_CID` (the label-free BSA test data
+      is CID; install another model with the data manager for HCD/TMT data) and
+      `alphapeptdeep_v3_generic_1.4.1` (the only AlphaPeptDeep v3 bundle; its select must carry a
+      value even though `alphapeptdeep` is not in `feature_generators`). Without those bundles the
+      step fails validation.
+      Only `deeplc` is enabled: the published wrapper (0.0.25+galaxy0) passes `$mzml`, the object
+      store path `dataset_<uuid>.dat`, as `--mzml`; the MS2Rescore `infer_spectrum_path` helper requires a
+      file name ending in `.mzML`/`.mgf`/`.d` or a directory, so the MS2PIP and AlphaPeptDeep
+      generators fail on any real Galaxy dataset (their wrapper tests pass because Galaxy tool tests
+      keep the original `*.mzML` test-data file names). DeepLC predicts retention times from the
+      peptide sequence and does not read the spectrum, so it runs. Re-enable `ms2pip` /
+      `alphapeptdeep` here once the wrapper stages the spectrum under the name of the run.
       '
     position:
       top: 480
@@ -781,17 +787,16 @@ steps:
       - idparquet: null
       mzml: null
       feature_generators:
-      - ms2pip
       - deeplc
       ms2pip:
-        ms2pip_bundle: null
+        ms2pip_bundle: ms2pip_4.2.0_CID
         force_model: false
         find_best_model: false
       deeplc:
         calibration_set_size: 0.2
         skip_deeplc_retrain: false
       alphapeptdeep:
-        alphapeptdeep_bundle: null
+        alphapeptdeep_bundle: alphapeptdeep_v3_generic_1.4.1
         retrained_model: null
         consider_modloss: false
         transfer:

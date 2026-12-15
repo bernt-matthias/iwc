@@ -267,6 +267,70 @@ source image computes 43 (the `COMET:*` features are missing), and Training on a
 set shifts the SVMs slightly. Unlike the LFQ profile (which needed the `index_identifications` and
 sanitize steps to make the two sides converge), the search stage is identical here.
 
+## Model bundles from the data managers (MS2PIP and AlphaPeptDeep)
+
+The `Predict MS2 and retention-time features` step (`quantmsrescoring_msrescore2feature`) is the one
+step whose wrappers require data-manager-installed bundles: its selects are fed from the
+`ms2pip_models` and `alphapeptdeep_models` data tables and the command stages both bundle paths
+unconditionally (`--ms2pip <bundle>` and `--alphapeptdeep <bundle>`), even when `alphapeptdeep` is
+not a feature generator. On the verification Galaxy the two galaxyp data managers were installed and
+run:
+
+| data manager | changeset | run for | data-table value(s) |
+| --- | --- | --- | --- |
+| `galaxyp/data_manager_ms2pip_models` | `ffaa31744458` | CID (7.9 MB), TMT (6.5 MB), HCD2019 (17.4 MB) | `ms2pip_4.2.0_CID`, `ms2pip_4.2.0_TMT`, `ms2pip_4.2.0_HCD2019` |
+| `galaxyp/data_manager_alphapeptdeep_models` | `c147a32f03f8` | the generic v3 bundle (28.7 MB `pretrained_models_v3.zip`) | `alphapeptdeep_v3_generic_1.4.1` |
+
+They were run through the Galaxy API (`POST /api/tools` with the `data_manager_*` tool ids, one admin
+history); Galaxy's data-manager action moved the files to `galaxy-dev/tool-data/{ms2pip,alphapeptdeep}/`
+and wrote `galaxy-dev/tool-data/shed/{ms2pip_models,alphapeptdeep_models}.loc`.
+
+**Data-manager quirk.** `data_manager_ms2pip_models` declares the model as a multiple select, but its
+command line expands the selection into one argument: selecting CID, TMT and HCD2019 yields
+`--model 'CID,TMT,HCD2019'`, while the installer parses `--model` with `action="append"` and aborts
+with `Unknown MS2PIP model 'CID,TMT,HCD2019'` (exit 1). Installing one model per run works, so the
+three models were installed with three single-model runs.
+
+**What the workflow carries.** The `ms_rescore_features` tool_state names the two bundle values:
+`ms2pip_4.2.0_CID` (the label-free BSA test data is CID: 481 CID vs 5 HCD MS2 entries in
+`BSA1_F1.mzML`) and `alphapeptdeep_v3_generic_1.4.1`. A Galaxy whose data tables do not hold these
+values fails the step's tool_state validation, so running the full workflow requires the two data
+managers to have been run (one model matching the dataset's fragmentation).
+
+**Dataset name vs spectrum inference: the wrapper bug.** With the bundles in place the step configures,
+stages both model bundles and runs; the `ms2pip` generator then fails inside MS2Rescore:
+
+```
+ERROR Failed to apply MS2PIP annotation: Resolved spectrum filename
+('/cache/pi-home/.../files/3/2/0/dataset_32096650-1cb0-4cf5-aeaa-90bcc23738d9.dat')
+does not contain a supported file extension (mzML, MGF, or .d)
+```
+
+The wrapper's command passes `--mzml '$mzml'`, which in Galaxy is the object-store path
+`dataset_<uuid>.dat`; `ms2rescore.utils.infer_spectrum_path` accepts either a file whose name ends in
+`.mzML`/`.mgf`/`.d` (or a Bruker `.d` directory) or a *directory* (then it joins the run name from the
+PSM table and globs). The wrapper's own tests pass only because Galaxy's tool-test harness keeps the
+original `test-data/*.mzML` file names instead of copying the file into the object store. AlphaPeptDeep
+calls the same helper; DeepLC predicts retention times from the peptide sequence and never reads the
+spectrum. In addition Galaxy's `detect_errors="aggressive"` fails the job on the `Error:` line that
+quantms-rescoring logs for the skipped MS2PIP annotation (the process itself exits 0 and writes the
+DeepLC-only bundle).
+
+The workflow therefore sets `feature_generators: [deeplc]` (the wrapper's own first test uses DeepLC
+only) while keeping both bundles selected and installed; re-enabling `ms2pip`/`alphapeptdeep` is a
+one-line change once the wrapper stages the spectrum under the run name (as its `stage-transfer`
+helper already does for transfer learning).
+
+**Result.** With the data tables populated and `feature_generators: [deeplc]`, the delivered
+`quantms.gxwf.yml` test passes end to end as a planemo test on the kept Galaxy: **80 jobs ok, 1
+skipped (the gated decoy step), 0 failed**, all output assertions pass (invocation
+`e4c9d99ffdb8366c`). The quantification outcome is unchanged from the 19-step 0.5 equivalent:
+184 PSMs (174 target / 10 decoy), 102 features, 38 protein groups, 90 MSstats rows, `h5mu`
+139,536 B, MultiQC 2,588,834 B, 8 QPX parquet tables, 6 idXML; per run `BSA1_F1` 62, `BSA1_F2` 33,
+`BSA2_F1` 33, `BSA2_F2` 28, `BSA3_F1` 28, `BSA3_F2` 0. The step stages both bundle directories
+(`ms2pip_4.2.0_CID` xgboost files and `alphapeptdeep_v3_generic_1.4.1/pretrained_models_v3.zip`) and
+adds DeepLC retention-time features before the spectrum-quality step.
+
 ## Running both pipelines' tests — the runtime
 
 Both sides were executed on this host from scratch:
@@ -307,12 +371,12 @@ from `depot.galaxyproject.org` converted to sandboxes. The fixes that made the r
 ## Status
 
 - Executed green: `test_lfq` (Galaxy `comet,sage`, compared above), `test_tmt` (Nextflow, full
-  profile, completed; Galaxy `comet,msgf`, 15/15 jobs, compared above) and the delivered
+  profile, completed; Galaxy `comet,msgf`, 15/15 jobs, compared above), the delivered
   `variants/quantms-tmt.gxwf.yml` test (17/17 jobs: 3,170 PSMs, 3,066 protein groups, 16,644
-  MSstats rows, consensusXML 21,802,835 B, h5mu 832,823 B, 2,819 PSMs identical to the reference).
-- Written but not executed as-is: the single-file variant's test; also the main workflow's test
-  after the sanitize step was added (the step is a no-op without non-finite values, so the recorded
-  LFQ numbers stand).
+  MSstats rows, consensusXML 21,802,835 B, h5mu 832,823 B, 2,819 PSMs identical to the reference)
+  and the delivered `quantms.gxwf.yml` test on a Galaxy whose MS2PIP/AlphaPeptDeep data tables were
+  populated by the two data managers (80/81 jobs ok, 1 gated skip; 184 PSMs).
+- Written but not executed as-is: the single-file variant's test.
 - Not portable as-is: `test_lfq_sage` (needs a target-only FASTA that `quantms-test-datasets` does
   not ship); the other profiles need model bundles, the phospho step or full-size fixtures.
 - The single-file variant carries the branch decision but not per-branch search parameters: fixed

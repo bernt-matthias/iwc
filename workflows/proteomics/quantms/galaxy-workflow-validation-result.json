@@ -204,6 +204,32 @@
         "consensusxml_bytes": 21802835,
         "h5mu_bytes": 832823,
         "identical_scan_sequence_charge_psms_vs_nextflow": 2819
+      },
+      "galaxy_test_lfq_full_main": {
+        "run": "planemo 0.75.48 test --engine external_galaxy workflows/proteomics/quantms/quantms.gxwf.yml against the kept Galaxy with the galaxyp data managers data_manager_ms2pip_models (CID/TMT/HCD2019) and data_manager_alphapeptdeep_models (alphapeptdeep_v3_generic_1.4.1) run; quantmsrescoring_msrescore2feature (230a7e3b2b0c) installed",
+        "verdict": "quantms.gxwf.yml_0: passed \u2014 80 jobs ok, 1 skipped (decoy_database), 0 failed, invocation e4c9d99ffdb8366c",
+        "qpx_psm_rows": 184,
+        "qpx_psm_decoys": 10,
+        "qpx_feature_rows": 102,
+        "qpx_pg_rows": 38,
+        "msstats_rows": 90,
+        "h5mu_bytes": 139536,
+        "multiqc_bytes": 2588834,
+        "per_run_psms": {
+          "BSA1_F1": 62,
+          "BSA1_F2": 33,
+          "BSA2_F1": 33,
+          "BSA2_F2": 28,
+          "BSA3_F1": 28,
+          "BSA3_F2": 0
+        },
+        "model_bundles_used": {
+          "ms2pip": "ms2pip_4.2.0_CID",
+          "alphapeptdeep": "alphapeptdeep_v3_generic_1.4.1",
+          "feature_generators": [
+            "deeplc"
+          ]
+        }
       }
     }
   },

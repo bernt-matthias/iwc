@@ -1182,3 +1182,36 @@ Its test now uses the full mzML and the patched SDRF.
 The 0.7 workflows are re-validated statically (`scripts/check-workflow.py` 0 problems for all three).
 The single-file variant remains unexecuted end to end: it carries the branch decision but not the
 per-branch search parameters, and its own test is still the label-free draft.
+
+### Model bundles from the data managers and the full 21-step test
+
+The last failing step of the delivered workflow was `Predict MS2 and retention-time features`: its
+wrapper selects an MS2PIP model bundle and an AlphaPeptDeep bundle from the `ms2pip_models` /
+`alphapeptdeep_models` data tables with `no_options` validators, so the step cannot even be
+configured without the data managers. Both galaxyp data managers were installed on the kept Galaxy
+and run through the API:
+
+* `data_manager_ms2pip_models` (`ffaa31744458`): installed CID, TMT and HCD2019 (ms2pip 4.2.0, data
+  table values `ms2pip_4.2.0_CID` / `_TMT` / `_HCD2019`). Its model multiselect is expanded as one
+  comma-joined argument (`--model 'CID,TMT,HCD2019'`) while the installer expects a repeatable
+  option, so it fails for more than one model — three single-model runs were needed.
+* `data_manager_alphapeptdeep_models` (`c147a32f03f8`): one run installs
+  `alphapeptdeep_v3_generic_1.4.1` (28.7 MB `pretrained_models_v3.zip`).
+* `quantmsrescoring_msrescore2feature` (`230a7e3b2b0c`) was installed in the same Galaxy, and the
+  workflow's `tool_state` now selects `ms2pip_4.2.0_CID` (the BSA data is CID) and
+  `alphapeptdeep_v3_generic_1.4.1`.
+
+With the bundles in place the step configures and stages both model directories, but the MS2PIP
+generator fails inside MS2Rescore: the wrapper hands `--mzml` the Galaxy object-store path
+`dataset_<uuid>.dat`, and `ms2rescore.utils.infer_spectrum_path` requires a `.mzML`/`.mgf`/`.d` file
+name or a directory. (The wrapper's own tests pass because Galaxy tool tests keep the original
+`*.mzML` test-data file names.) AlphaPeptDeep uses the same helper; DeepLC does not read the
+spectrum. Galaxy additionally failed the job via `detect_errors="aggressive"` on the logged `Error:`
+line while quantms-rescoring itself exits 0 and writes the DeepLC-only bundle. The workflow sets
+`feature_generators: [deeplc]` and keeps both bundles selected.
+
+The full delivered `quantms.gxwf.yml` (21 steps, three engines, spectrum-quality features, the DeepLC
+prediction step, sanitize step) then **passed** as a planemo test on the kept Galaxy: 80 jobs ok, 1
+gated skip, 0 failed (invocation `e4c9d99ffdb8366c`), 184 PSMs (174/10), 102 features, 38 protein
+groups, 90 MSstats rows, h5mu 139,536 B, MultiQC 2,588,834 B — the same quantification outcome as
+the 19-step 0.5 equivalent.

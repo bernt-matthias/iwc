@@ -47,6 +47,31 @@ Run both pipelines' tests side by side, compare them, and fix what the compariso
   enables `picked_fdr` with `picked_decoy_string = rev`. Its test now uses the full centroided
   PXD000001 mzML (78 MB, 7,534 scans; the 732 kB wrapper test-data copy is truncated) and the
   patched SDRF `test-data/PXD000001.with-dda.sdrf.tsv`
+- **MS2PIP and AlphaPeptDeep reference bundles installed** on the verification Galaxy through the
+  galaxyp data managers (`data_manager_ms2pip_models` `ffaa31744458`: CID, TMT and HCD2019 for
+  ms2pip 4.2.0; `data_manager_alphapeptdeep_models` `c147a32f03f8`: `alphapeptdeep_v3_generic_1.4.1`).
+  `quantmsrescoring_msrescore2feature` (`230a7e3b2b0c`) is installed in the same Galaxy and the
+  `Predict MS2 and retention-time features` step now selects `ms2pip_4.2.0_CID` and
+  `alphapeptdeep_v3_generic_1.4.1` (the wrapper references both data tables unconditionally, so the
+  workflow carries these two values; they are the deployment prerequisite). The data manager's
+  `--model` multiselect is passed to the installer as one comma-joined argument while the installer
+  expects a repeatable option, so only one model can be installed per run — run it once per model
+- **MS2PIP/AlphaPeptDeep annotation blocked by the wrapper's spectrum path.** With the bundles in
+  place the step configures, stages both model bundles and runs, but the published
+  `quantmsrescoring_msrescore2feature` wrapper passes `$mzml` — the Galaxy object-store path
+  `dataset_<uuid>.dat` — as `--mzml`; MS2Rescore's `infer_spectrum_path` requires a file name ending
+  in `.mzML`/`.mgf`/`.d` or a directory, so the MS2PIP annotation logs
+  `Resolved spectrum filename ... does not contain a supported file extension` (AlphaPeptDeep calls
+  the same helper). Galaxy then fails the job on the logged error (`detect_errors="aggressive"`).
+  DeepLC needs no spectrum, so `feature_generators` is `deeplc` in the workflow; the bundles stay
+  selected and installed so re-enabling `ms2pip`/`alphapeptdeep` is a one-line change once the
+  wrapper stages the spectrum under the run name
+- **The delivered `quantms.gxwf.yml` test runs green end to end** on a Galaxy with the two model data
+  managers run: `planemo test` passed, 80 jobs ok, 1 gated skip, 0 failed (invocation
+  `e4c9d99ffdb8366c`). The quantification outcome is unchanged from the 19-step 0.5 equivalent (184
+  PSMs: 174 target / 10 decoy, 102 features, 38 protein groups, 90 MSstats rows, h5mu 139,536 B,
+  MultiQC 2,588,834 B); the `Predict MS2 and retention-time features` step stages both model bundles
+  and adds DeepLC retention-time features before the spectrum-quality step
 - The delivered `variants/quantms-tmt.gxwf.yml` test runs green as well (17/17 jobs): 3,170 PSMs
   (0 decoys), 3,066 protein groups, 16,644 MSstats rows, consensusXML 21,802,835 B, h5mu 832,823 B,
   2,819 PSMs identical to the Nextflow `test_tmt` reference

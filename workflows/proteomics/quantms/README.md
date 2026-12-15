@@ -77,11 +77,22 @@ the source pipeline.
   and writes the union Percolator feature table of all engines (the step the source pipeline runs
   whenever more than one search engine is configured)
 - **Predict MS2 and retention-time features** (`ms_rescore_features`): `rescoring msrescore2feature`
-  annotates the bundle with MS2PIP fragment intensities, DeepLC retention times and (optionally)
-  AlphaPeptDeep predictions — the source's `MSRESCORE_FEATURES` step, run here after the union so the
-  workflow keeps both the cleaned multi-engine table and the predictions. **It needs MS2PIP model
-  bundles** installed through the `ms2pip_models` data manager, because the wrapper stages a model
-  directory unconditionally
+  annotates the bundle with predicted features — the source's `MSRESCORE_FEATURES` step, run here
+  after the union so the workflow keeps both the cleaned multi-engine table and the predictions.
+  **It needs both model data tables populated first**, because the wrapper stages
+  `--ms2pip <bundle>` and `--alphapeptdeep <bundle>` unconditionally: run the galaxyp
+  `data_manager_ms2pip_models` (one model per run — the multiselect is passed as one comma-joined
+  argument, so select a single model) and `data_manager_alphapeptdeep_models`. The step's
+  `tool_state` names two installed bundles: `ms2pip_4.2.0_CID` (the BSA test data is CID; HCD/TMT
+  datasets need another model installed) and `alphapeptdeep_v3_generic_1.4.1` (the only v3 bundle).
+  Without those data tables the workflow fails validation — this is the one deployment prerequisite
+  beyond Tool Shed tools. The step runs the **DeepLC** generator only: the published wrapper
+  (0.0.25+galaxy0) hands MS2Rescore the Galaxy object-store path (`dataset_<uuid>.dat`) as `--mzml`,
+  and MS2Rescore requires a `.mzML`-suffixed file or a directory there, so MS2PIP and AlphaPeptDeep
+  annotations fail on any real Galaxy dataset (DeepLC predicts retention times from the sequence and
+  does not read the spectrum). Re-enable `ms2pip`/`alphapeptdeep` in `feature_generators` once the
+  wrapper stages the spectrum under the run name (see `test-coverage.md`, ledger entry
+  `msrescore2feature-spectrum-path-extension`)
 - **Add spectrum quality features** (`spectrum_features`): `rescoring spectrum2feature` annotates the
   merged bundle with spectrum-quality columns (the source's `SPECTRUM_FEATURES`)
 - **Convert PSMs to idXML** (`id_to_idxml`): IDFileConverter turns each run's merged bundle into the
@@ -212,6 +223,12 @@ comparisons (fixtures, parameters and numbers in `test-coverage.md`):
 
 The LFQ run is the 0.6 configuration (engine set matched, MS2/SNR steps removed, sanitize step a
 no-op); the TMT comparison used the same engine-set/parameter-matched copy of the TMT variant.
+
+The delivered `quantms.gxwf.yml` test (all 21 steps, three engines, spectrum-quality features and the
+DeepLC prediction step) passed end to end on a Galaxy with the `ms2pip_models` and
+`alphapeptdeep_models` data tables populated by the galaxyp data managers: **80 jobs ok, 1 gated
+skip, 0 failed**, 184 PSMs. Without those data tables the MS2-prediction step's bundle selects fail
+validation, so that Galaxy is a deployment prerequisite for the workflow as published.
 
 The two-engine union is now part of the workflow, so the earlier structural gap (Comet-only
 searches ranked by `PSMFeatureExtractor`) is closed: `interaction-log.md` §11 records that audit and
