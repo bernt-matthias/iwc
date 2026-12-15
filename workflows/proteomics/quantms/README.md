@@ -13,8 +13,10 @@ The FDR pipeline follows the source pipeline's defaults: Percolator scores PSMs 
 0.1), ProteomicsLFQ quantifies with Seeding=biosaur2 and `targeted_only=true`, and the QPX
 step publishes both the h5mu and the parquet bundle, like upstream.
 
-The isobaric (TMT/iTRAQ) branch, the MSGF+ search engine and the OpenMS `MS2Rescore` feature path
-are deliberately **out of scope** for this workflow (see `open-requirements.ledger.yml`).
+The isobaric (TMT/iTRAQ) branch lives in `variants/quantms-tmt.gxwf.yml`, a single workflow that can
+derive the branch from the SDRF in `variants/quantms-single.gxwf.yml`, and the MS2PIP/AlphaPeptDeep
+model paths are the one part that still needs external model bundles (see
+`open-requirements.ledger.yml` and `test-coverage.md`).
 
 ## Inputs dataset
 
@@ -84,6 +86,12 @@ the source pipeline.
   merged bundle with spectrum-quality columns (the source's `SPECTRUM_FEATURES`)
 - **Convert PSMs to idXML** (`id_to_idxml`): IDFileConverter turns each run's merged bundle into the
   idXML that Percolator and ProteomicsLFQ consume
+- **Sanitize non-finite search features** (`sanitize_features`): the union bundle can carry a
+  non-finite MS-GF+ fragment-error standard deviation (`StdevErrorAll`/`StdevErrorTop7` = `NaN` for a
+  degenerate variance); the released OpenMS 3.6.0 container rejects NaN in the Percolator feature
+  matrix, while newer OpenMS (the source image) clamps it to `0.0` in
+  `PercolatorFeatureSetHelper::addMSGFFeatures`. This `tp_awk_tool` step applies the same rewrite on
+  the idXML (output format inherited) and is a no-op when every value is finite
 - **Percolator PSM rescoring** (`psm_rescoring`): PercolatorAdapter (target-decoy FDR, `-score_type pep`)
 
 03 - Quantification (reduce to one experiment)
@@ -123,8 +131,11 @@ and MSstats table of whichever branch ran, feeding one shared QPX step. The gate
 parameter (`adv_opts|force`, "Overrides tool-specific checks") because Galaxy evaluates `when` over the
 step's own parameter values, and a value only takes part in that evaluation when it arrives as an
 `expression.json` dataset — a `when` pseudo-input fed from a step output is dropped. See
-`interaction-log.md` §16 for the probe evidence, and note that this variant has no complete green run
-yet: two attempts were torn down when the ephemeral test Galaxy was shut down mid-flight.
+`interaction-log.md` §16 for the probe evidence. This variant still has no complete green run: the
+two attempts were torn down when the ephemeral test Galaxy was shut down mid-flight, and it also
+needs the design-path rewrite step that the TMT variant carries. It carries the branch decision but
+not per-branch search parameters: fixed modifications and MS-GF+'s `protocol` are wrapper
+parameters, not derived from the SDRF.
 
 ## Tool sources
 
@@ -161,13 +172,17 @@ does not have:
   gxformat2 has no collection-concatenation primitive, so it cannot live in the same workflow as the
   mzML input
 
-The isobaric (TMT/iTRAQ) branch is a separate workflow, `variants/quantms-tmt.gxwf.yml`, built from
-the source's `workflows/tmt.nf` with `openms_isobaricworkflow` (`0264798cd993`) and
-`openms_msstatsconverter` (`1fbdf93e8794`). It is statically validated (`gxwf validate` 15/15,
-`check-workflow.py` 0 problems) and carries a **draft** test profile built from the source's
-`test_tmt.config` fixtures plus the 732 kB truncated TMT mzML from the quantms-rescoring wrapper
-test data — a test that has never been executed (see the note at the top of it and ledger entry
-`tmt-variant-untested`).
+The isobaric (TMT/iTRAQ) branch is a separate workflow, `variants/quantms-tmt.gxwf.yml` (17 steps),
+built from the source's `workflows/tmt.nf` with `openms_isobaricworkflow` (`0264798cd993`) and
+`openms_msstatsconverter` (`1fbdf93e8794`). Two steps are specific to it: **Rewrite design spectra
+paths** (`tp_awk_tool`) keeps the first table of the two-table experimental design and prefixes its
+`Spectra_Filepath` column with `in_cond.in/0/` (the staged layout `IsobaricWorkflow` resolves
+literally; `MSstatsConverter` keeps reading the untouched two-table design), and its search
+parameters carry the TMT modifications (Methylthio (C) + TMT6plex (N-term/K), MS-GF+ `protocol=TMT`,
+`fragment_method=HCD`, `instrument=low_res`). Its test uses the full centroided PXD000001 mzML
+(78 MB, 7,534 scans) and the patched SDRF `test-data/PXD000001.with-dda.sdrf.tsv`. The like-for-like
+`comet,msgf` configuration (no Sage, no spectrum features) ran green as a planemo test (15/15 jobs);
+see `test-coverage.md` for the Nextflow/Galaxy comparison.
 
 Because the SDRF-consuming wrappers declare the `sdrf.tsv` format, the workflow needs a Galaxy that
 registers that datatype (`galaxyproject/galaxy` `release_26.1` or newer); the `sdrf` input is
@@ -185,35 +200,16 @@ Galaxy 26.1 (`--engine external_galaxy`, singularity enabled): 32 workflow steps
 (44 ok, `decoy_database` skipped by its gate) and every output assertion passed (invocation
 `96990fedc6fbbfff`, history `e01ab6a2899dc8b0`).
 
-0.5 adds three steps (mzML indexing, the MS-GF+ engine and the spectrum-quality annotation) and
-replaces the inline union tool with the published wrapper. Those changes are validated statically
-(`gxwf validate` 18/18, `scripts/check-workflow.py` 0 problems, `planemo workflow_lint --iwc` clean
-apart from the optional `creator`) but **not yet re-run under planemo**: the environment used for
-0.4 lost its Galaxy installation, container runtime and scratch space, so the next step is one
-`planemo test` run on a working Galaxy.
+0.6/0.7 add the sanitize step and run both profiles against their Nextflow counterparts. Current
+comparisons (fixtures, parameters and numbers in `test-coverage.md`):
 
-The quantified result is in the same regime as the Nextflow reference run (bigbio/quantms CI run
-34121966406, same fixtures, `run_fdr_cutoff` 0.1, PSM/protein FDR 1.0):
+| profile | Nextflow | Galaxy | identical PSMs |
+| --- | --- | --- | --- |
+| `test_lfq` (`comet,sage`) | 55 PSMs, 41 features, 22 protein groups | 65 PSMs, 50 features, 24 protein groups | 42 of 55 |
+| `test_tmt` (`comet,msgf`) | 3,025 PSMs, 3,048 protein groups, 16,278 MSstats rows | 3,097 PSMs, 3,048 protein groups, 16,488 MSstats rows | 2,808 of 3,025 (93 %) |
 
-| artefact | Nextflow reference | this workflow |
-| --- | --- | --- |
-| PSMs at 0.1 q-value | 55 (53 target / 2 decoy) | 47 (45 / 2) |
-| peptides (distinct per run) | 42 | 37 |
-| features | 41 | 36 |
-| protein groups | 22 | 16 |
-| MSstats rows | 40 | 34 |
-| QPX parquet tables | 8 | 8 |
-| `psm` parquet size | 21,021 B | 24,669 B |
-| h5mu size | 103,632 B | 131,360 B |
-| MultiQC report size | 2,580,913 B | 2,586,840 B |
-
-38 of the reference's 55 PSMs are reproduced identically (`run`, `scan`, `sequence`, `charge`);
-9 are unique to this workflow and 17 are missing from it. Three of the six runs quantify
-(`BSA1_F1`, `BSA2_F1`, `BSA3_F2` in the reference; `BSA1_F1`, `BSA2_F1` here) — `BSA1_F2` and
-`BSA2_F2` are empty in both pipelines. Every parameter the source passes is reproduced, including
-the Percolator CTD defaults it relies on (the source passes no `-testFDR`/`-trainFDR`, so both run
-0.01), the search tolerances the SDRF declares (5 ppm / 0.03 Da) and the Sage settings from
-`modules/local/openms/sage/main.nf`.
+The LFQ run is the 0.6 configuration (engine set matched, MS2/SNR steps removed, sanitize step a
+no-op); the TMT comparison used the same engine-set/parameter-matched copy of the TMT variant.
 
 The two-engine union is now part of the workflow, so the earlier structural gap (Comet-only
 searches ranked by `PSMFeatureExtractor`) is closed: `interaction-log.md` §11 records that audit and

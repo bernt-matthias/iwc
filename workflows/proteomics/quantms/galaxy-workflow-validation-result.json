@@ -3,10 +3,10 @@
   "workflow_path": "workflows/proteomics/quantms/quantms.gxwf.yml",
   "status": "pass",
   "not_run_reason": null,
-  "validated_at": "2026-12-13T00:10:00Z",
+  "validated_at": "2026-12-15T13:00:00Z",
   "summary": {
-    "steps": 20,
-    "tool_state_ok": 20,
+    "steps": 21,
+    "tool_state_ok": 21,
     "tool_state_fail": 0,
     "tool_state_skip": 0,
     "structure_errors": 0,
@@ -18,7 +18,8 @@
     "per-step tool_state against the cached tool input schemas for all 19 steps of the label-free workflow and all 15 steps of the isobaric variant, including the 3.6+galaxy0/galaxy1 OpenMS wrappers, the quantms-rescoring wrappers and the core collection utilities",
     "every step resolves to a pinned Tool Shed revision; the workflow embeds no GalaxyUserTool any more (the inline psm_feature_clean was replaced by galaxyp/quantmsrescoring_psm_feature_clean 8bb8dbb955bc)",
     "the repeat-based union step connects one idparquet multi-dataset param per engine (Comet, Sage, MS-GF+) to that engine's nested per-run bundle collection plus the run's mzML",
-    "13-step shape after migrating the five authored user-defined tools to the published galaxyp wrappers, 15 steps after the two-engine union chain (0.4), 18 steps after replacing the union tool with its wrapper and adding mzML indexing, the MS-GF+ engine and the spectrum-quality annotation (0.5)"
+    "13-step shape after migrating the five authored user-defined tools to the published galaxyp wrappers, 15 steps after the two-engine union chain (0.4), 18 steps after replacing the union tool with its wrapper and adding mzML indexing, the MS-GF+ engine and the spectrum-quality annotation (0.5)",
+    "21-step label-free workflow (0.7 added Sanitize non-finite search features), 17-step isobaric variant (0.7 added Sanitize non-finite search features + Rewrite design spectra paths) and 27-step single-file variant; all three pass scripts/check-workflow.py with 0 problems"
   ],
   "diagnostics": [],
   "residual_runtime_risks": [
@@ -143,7 +144,56 @@
       "The engine set changed: the reference profile runs comet,sage, this workflow runs comet,sage,msgf. The 0.4 parity numbers (47 vs 55 PSMs) and the container-provenance root cause describe the two-engine configuration.",
       "quantms-tmt.gxwf.yml ships a DRAFT test profile (variants/quantms-tmt.gxwf-tests.yml, tmt_ci SDRF + FASTA + the 732 kB truncated TMT mzML from the quantms-rescoring wrapper test data) that has never been executed; it must be run at least once before the variant is promoted.",
       "IWC submission hygiene: the workflow directory still carries Foundry working files (foundry-run.yml, galaxy-test-plan.yml, iwc-comparison-notes.md, nextflow-galaxy-*.md, summary-nextflow.json, test-data-refs.json, scripts/check-workflow.py). They should be moved out before opening a PR against IWC."
-    ]
+    ],
+    "runs_0_7": {
+      "status": "pass",
+      "galaxy_test_tmt_like_for_like": {
+        "run": "planemo 0.75.48 test --engine external_galaxy --singularity against a kept Galaxy 26.1.3.dev0 (root /cache/pi-home/scratch/gxtmp/tmp1drk9i7p); workflow copy .scratch/cmp/tmt_cmp.gxwf.yml built by .scratch/cmp/build_tmt_cmp.py from variants/quantms-tmt.gxwf.yml with the Nextflow test_tmt parameters (comet,msgf; no spectrum features; TMT modifications; MSGF+ protocol TMT / HCD / low_res; picked_fdr)",
+        "verdict": "tmt_cmp.gxwf.yml_0: passed \u2014 15/15 jobs ok, invocation f7e9c13969c80419",
+        "artefacts": {
+          "qpx_psm_rows": 3097,
+          "qpx_feature_rows": 3097,
+          "qpx_pg_rows": 3048,
+          "msstats_rows": 16488,
+          "msstats_bytes": 5631778,
+          "consensusxml_bytes": 17647798,
+          "h5mu_bytes": 810700
+        },
+        "nextflow_test_tmt_reference": {
+          "run": "nextflow run . -profile test_tmt,singularity -c nf_local.config (quantms 1.10.0 clone, Nextflow 26.10.8, JDK 17, Apptainer 1.6.0 sandbox shim) \u2014 BIGBIO_QUANTMS:QUANTMS completed successfully",
+          "qpx_psm_rows": 3025,
+          "qpx_feature_rows": 3025,
+          "qpx_pg_rows": 3048,
+          "msstats_rows": 16278,
+          "msstats_bytes": 4748418,
+          "consensusxml_bytes": 17331827,
+          "mztab_bytes": 4086897,
+          "h5mu_bytes": 759422
+        },
+        "identical_scan_sequence_charge_psms": 2808,
+        "artefacts_path": ".scratch/nf-reference/run-tmt-local/ (Nextflow qpx + quant_tables)"
+      },
+      "galaxy_test_lfq_matched": {
+        "run": "planemo 0.75.48 test .scratch/cmp/lfq_2engine.gxwf.yml (comet,sage copy of the 0.6 workflow, MS2/SNR steps removed)",
+        "verdict": "passed \u2014 64 jobs ok, 1 skipped (recorded in test-coverage.md; the run predates the sanitize step, which is a no-op without non-finite values)",
+        "psm": 65,
+        "psm_target": 63,
+        "psm_decoy": 2,
+        "reference_psm": 55,
+        "identical_psms": 42,
+        "features": 50,
+        "reference_features": 41,
+        "protein_groups": 24,
+        "reference_protein_groups": 22,
+        "h5mu_bytes": 137488
+      },
+      "defects_fixed": [
+        "IsobaricWorkflow consumed the pre-Percolator union (Convert PSMs to idXML/out) instead of Percolator PSM rescoring/out; fixed in both isobaric variants",
+        "PercolatorAdapter aborted on the single NaN StdevErrorAll/StdevErrorTop7 meta value written by the union bundle (bioconda OpenMS 3.6.0 does not clamp non-finite MS-GF+ stdev features; newer OpenMS does); new Sanitize non-finite search features step",
+        "IsobaricWorkflow design: first table of --twotables and Spectra_Filepath prefixed with in_cond.in/0/; new Rewrite design spectra paths step",
+        "quantms-single: MSstats output pick pointed at MSstats converter/out_msstats instead of MSstats converter/out"
+      ]
+    }
   },
   "import_hygiene": {
     "command": "uvx --from pyyaml python workflows/proteomics/quantms/scripts/check-workflow.py workflows/proteomics/quantms/quantms.gxwf.yml --cache-dir /tmp/gxwf-cache",

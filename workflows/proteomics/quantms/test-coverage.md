@@ -83,6 +83,9 @@ FDR cutoffs (`run_fdr_cutoff` 0.1, PSM/protein FDR 1.0) and the same search para
 | h5mu | 103,632 B | 137,488 B |
 | test verdict | nf-test snapshot | `planemo test`: **1/1 passed**, 64 jobs ok, 1 skipped |
 
+The LFQ run predates the `Sanitize non-finite search features` step (0.7): the LFQ union contains no
+non-finite feature value, so the step would have been a no-op and the numbers above stand.
+
 Two failures surfaced while getting there, both real:
 
 1. **`index_identifications` aborted on decoy-poor runs.** `PeptideIndexer` inherits `missing_decoy_action`
@@ -154,72 +157,168 @@ Error: Unexpected internal error (Graph empty. Build it first.)
 i.e. 500 MS2 simply do not yield enough identifications for a connected TMT graph. The next attempt needs a
 larger trim (the 1,500-MS2 cut is 26 MB, 3,000 MS2 ~ 40 MB) — a fixture-size decision, not a workflow change.
 
-### `test_tmt` runs green on the real data
+### `test_tmt` on the real data — and the two workflow bugs it exposed
 
-With the fixture from `bigbio/quantms-rescoring`'s test data
-(`TMT_Erwinia_1uLSike_Top10HCD_isol2_45stepped_60min_01.mzML`, 78 MB, converted from the PRIDE `.raw`), the
-patched SDRF, `PeakPickerHiRes`, `-protocol TMT`, the first table of the `--twotables` design and the design's
-staged paths, the isobaric chain runs end to end:
+The first pass through the isobaric chain (with the fixture below, the patched SDRF,
+`PeakPickerHiRes`, `-protocol TMT`, the first table of the `--twotables` design and the design's
+staged paths) produced a green `planemo test` (18 jobs): consensusXML 32,679,688 B, mzTab
+6,911,742 B, MSstats 29,286 rows, QPX `psm` 4,918 × 27 / `feature` 4,918 × 39 / `pg` 14,328 × 22,
+h5mu 1,333,786 B. Two further bugs surfaced on the way that first pass:
 
-| artefact | Galaxy (`comet,msgf`, PXD000001) |
+- `psm_score` / `protein_score` were `0.0` instead of **NaN**. The wrapper's defaults are `nan`
+  (which disables the score filters); a generator that turned NaN into 0.0 made the tool filter
+  every PSM. Fixed in the variant.
+- `MSstatsConverter`'s output is named **`out`**, not `out_msstats`; the workflow output
+  `msstats_in` pointed at the wrong name. Fixed in the TMT variant (the single-file variant still
+  carried `out_msstats` and was corrected too).
+
+Comparing this run with the Nextflow `test_tmt` reference (below) then exposed two real workflow
+defects in the isobaric variants, which changed the numbers substantially:
+
+1. **`IsobaricWorkflow` was fed the pre-Percolator union.** `in_id_cond|in_id` pointed at
+   `Convert PSMs to idXML/out` (the merged engine union) while the Percolator output was
+   unconnected, so the 4,918 "PSMs" were unfiltered union rows. The source feeds
+   `TMT_clean_perc.idparquet`, i.e. the Percolator result. Both `variants/quantms-tmt.gxwf.yml`
+   and `variants/quantms-single.gxwf.yml` now wire `Percolator PSM rescoring/out` into
+   `IsobaricWorkflow`; at `psmFDR` 1.0 the corrected run yields **3,097 PSMs** (and 3,048 protein
+   groups).
+2. **`PercolatorAdapter` aborts on a NaN feature that the released OpenMS container does not
+   clamp.** With the two-engine union the tool stops with
+   `Error: Unexpected internal error (the value 'NaN' was used but is not valid; Percolator feature
+   'StdevErrorAll' does not have a finite numeric value)` (in-process backend) or
+   `Exception caught: ERROR: Reached strange feature with val=nan col=33 for PSM with id
+   controllerType=0controllerNumber=1scan=4561` (external percolator 3.09). The union bundle
+   (`quantms-rescoring:0.0.25`) writes exactly one decoy PSM (scan 4561, Comet) with
+   `StdevErrorAll` / `StdevErrorTop7` = `NaN` (degenerate variance: one matched ion) as string meta
+   values — **the Nextflow union bundle has the same single NaN hit**. OpenMS after 3.6.0 (and the
+   source image `3.6.0-pre-HEAD-2026-07-02`) clamps non-finite MS-GF+ fragment-error standard
+   deviations to `0.0` in `PercolatorFeatureSetHelper::addMSGFFeatures`; the bioconda 3.6.0 build
+   in the wrapper's `mulled-v2-6e745b3e…` container does not. A workflow step
+   **`Sanitize non-finite search features`** (`tp_awk_tool` 9.12+galaxy0, whose output inherits
+   the idXML format via `format_source="infile"`) applies the same rewrite
+   (`name="StdevError*" value="NaN"` → `value="0.0"` for the four feature names) and is a no-op
+   when every value is finite. It sits between `Convert PSMs to idXML` and `Percolator PSM
+   rescoring` in all three workflows.
+3. **The experimental design needed two different views.** `IsobaricWorkflow` resolves the design's
+   `Spectra_Filepath` literally and the wrapper stages the spectra under `in_cond.in/0/`, while
+   `sdrfpipelines_convert_openms --twotables` writes the OpenMS design **and** the MSstats design
+   into one file (and the Galaxy tool version no longer puts a blank line between them, so
+   IsobaricWorkflow's parser sees the second header as a malformed row: `Wrong number of cells in
+   line 8`). An awk step **`Rewrite design spectra paths`** keeps the first table only and prefixes
+   the spectra column with `in_cond.in/0/`; `MSstatsConverter` keeps reading the untouched
+   two-table design.
+
+### The Nextflow `test_tmt` reference run
+
+`bigbio/quantms` has no golden outputs (`tests/default.nf.test.snap` is not committed), so the
+reference is a real run of the profile. The host has no working container runtime out of the box,
+but one can be built from scratch (see "Runtime" below), and with it the profile completes:
+
+```
+nextflow run . -profile test_tmt,singularity -c nf_local.config \
+  --input PXD000001.local.sdrf.tsv --database db_erwinia.fasta -resume
+```
+
+`BIGBIO_QUANTMS:QUANTMS` **completed successfully** (13 processes: SDRF_PARSING,
+SAMPLESHEET_CHECK, THERMORAWFILEPARSER, GENERATE_DECOY_DATABASE, MSGF_DB_INDEXING ×2, COMET, MSGF,
+PSM_CLEAN, PERCOLATOR, ISOBARIC_WORKFLOW, MSSTATS_CONVERTER, QPX_OPENMSCONSENSUS,
+SUMMARY_PIPELINE). Versions: OpenMS `3.6.0-pre-HEAD-2026-07-02`, Comet 2025.01 rev. 1,
+MS-GF+ v2024.03.26, Percolator 3.06.0, qpx 1.1.2, mudata 0.3.10, quantms-utils 0.0.25,
+sdrf-pipelines 0.0.33, ThermoRawFileParser 1.4.5, Nextflow 26.10.8.
+
+| artefact | Nextflow `test_tmt` (local run) |
 | --- | --- |
-| test verdict | **`planemo test` passed**, 18 jobs ok |
-| consensusXML | 32,679,688 B |
-| mzTab | 6,911,742 B |
-| MSstats table | 9,719,897 B (29,286 rows) |
-| QPX `psm` / `feature` / `pg` | 4,918 × 27 / 4,918 × 39 / 14,328 × 22 |
-| h5mu | 1,333,786 B |
+| PSMs (QPX `psm`) | 3,025 (0 decoy) |
+| distinct peptides (PSM) | 2,411 |
+| features | 3,025 |
+| protein groups | 3,048 (0 decoy) |
+| MSstats input rows | 16,278 (4,748,418 B) |
+| h5mu | 759,422 B |
+| consensusXML / mzTab (work dir, not published) | 17,331,827 B / 4,086,897 B |
 
-Two more workflow bugs surfaced on the way, both in the isobaric step's wiring:
+### `test_tmt` — Nextflow vs Galaxy, like-for-like
 
-- `psm_score` / `protein_score` were `0.0` instead of **NaN**. The wrapper's defaults are `nan` (which disables
-  the score filters); a generator that turned NaN into 0.0 made the tool filter every PSM ("Filtering by PSM
-  score (better than 0)"), which is what produced `Building graph on 9576 features … and 0 proteins`
-- `MSstatsConverter`'s output is named **`out`**, not `out_msstats`; the workflow output `msstats_in` pointed at
-  the wrong name, so the table was produced but never surfaced
+The comparison used a copy of the TMT variant with the profile's engine set (`comet,msgf`), the
+same fixtures, the profile's search parameters (25 ppm / 0.2 Da, Trypsin/P, Methylthio (C) +
+TMT6plex (N-term/K) fixed, Oxidation (M) variable, MS-GF+ `-protocol TMT -fragment_method HCD
+-instrument low_res`, Percolator `post_processing_tdc`, `best_per_spectrum_only`, `score:fdr`
+0.10, IsobaricWorkflow `picked_fdr` + `picked_decoy_string rev`, `psmFDR` 1.0, `proteinFDR` 0.01)
+and no peak picking (the mzML fixture is already centroided: 7,534 `MS:1000127` spectra). Note
+the Galaxy search itself matches the reference exactly: Comet 5,586 PSMs and MS-GF+ 5,433 PSMs on
+both sides, union 7,674 (Galaxy) vs 7,676 (Nextflow).
 
-There is still **no Nextflow `test_tmt` reference run** to compare these numbers against — the reference at hand
-is `test_lfq`.
+| artefact | Nextflow `test_tmt` | Galaxy `comet,msgf` |
+| --- | --- | --- |
+| test verdict | `nextflow run`: completed | `planemo test`: **1/1 passed**, 15/15 jobs ok |
+| PSMs (QPX `psm`) | 3,025 | 3,097 |
+| PSM decoys | 0 | 0 |
+| identical on (scan, sequence, charge) | – | **2,808** (93 % of Nextflow, 91 % of Galaxy) |
+| distinct peptides | 2,411 | 2,471 |
+| features | 3,025 | 3,097 |
+| protein groups | 3,048 | 3,048 |
+| MSstats input rows | 16,278 | 16,488 (5,631,778 B) |
+| consensusXML | 17,331,827 B (work dir) | 17,647,798 B |
+| mzTab | 4,086,897 B (work dir) | not exported by the variant |
+| h5mu | 759,422 B | 810,700 B |
 
-## Can the Nextflow side be run here? (attempted)
+The PSM-level difference (72 PSMs, 7 %) is the same container-provenance residual documented in
+`parity-root-cause.md`: the bioconda OpenMS 3.6.0 container has 39 Percolator features where the
+source image computes 43 (the `COMET:*` features are missing), and Training on a different feature
+set shifts the SVMs slightly. Unlike the LFQ profile (which needed the `index_identifications` and
+sanitize steps to make the two sides converge), the search stage is identical here.
 
-Yes in principle — a Nextflow runtime was built from scratch on this host and drives the pipeline several
-stages in, but a full run does not complete because of the container handling of this environment:
+## Running both pipelines' tests — the runtime
 
-| piece | how it was obtained |
+Both sides were executed on this host from scratch:
+
+**Galaxy.** `planemo test --engine galaxy --singularity --singularity_cmd <shim> --no_dependency_resolution`
+starts a disposable Galaxy 26.1 (dev), installs the Tool Shed revisions and runs the tests; the
+`--singularity_cmd` points at `/cache/pi-home/apptainer/bin/singularity`, a shim that builds one
+persistent Apptainer sandbox per `docker://` URI and re-executes against it (Apptainer 1.6.0 from
+conda-forge; `/dev/fuse` is now present, so `docker://` works directly but re-converts the image
+on every invocation). `--no_dependency_resolution` avoids Galaxy building OpenMS conda environments
+(>45 min); the jobs resolve containers instead. For later runs the same Galaxy was kept alive
+(`start_gx.sh`: `run.sh --server-name main` + the two celery processes from `galaxy.yml`,
+`GALAXY_CONFIG_FILE`/`GALAXY_VIRTUAL_ENV` exported, the venv's `bin` on `PATH`) and driven with
+`planemo test --engine external_galaxy --galaxy_user_key <user key>` (the deprecated
+`master_api_key` is a bootstrap user that makes `POST /api/workflows/upload` fail with
+`'BootstrapAdminUser' object has no attribute '_sa_instance_state'`; the real user key comes from
+the `api_keys` table).
+
+**Nextflow.** JDK 17 (conda-forge `openjdk`), Nextflow 26.10.8 (`get.nextflow.io` launcher),
+`squashfs-tools` 4.7.5 (conda-forge, RPATH-patched with `liblzo2`), and the pre-built SIF images
+from `depot.galaxyproject.org` converted to sandboxes. The fixes that made the run complete:
+
+| symptom | fix |
 | --- | --- |
-| JDK 17 | conda-forge `openjdk-17.0.21.1` package, unpacked (`zstandard` + `tarfile`) |
-| Nextflow | `get.nextflow.io` launcher (26.10.8) |
-| `unsquashfs` | conda-forge `squashfs-tools` 4.7.5, RPATH-patched (`$ORIGIN/../lib`) with `liblzo2` copied next to it, because Apptainer needs it to extract SIF images without `/dev/fuse` |
-| SIF handling | the `depot.galaxyproject.org` images are pre-converted to sandboxes and the `.img` in Nextflow's `NXF_SINGULARITY_CACHEDIR` is replaced by the sandbox directory; `singularity.ociAutoPull = false` keeps `docker://` URIs going through the shim (which builds sandboxes) |
-| inputs | `SAMPLESHEET_CHECK` and `SDRF_PARSING` both run; the PRIDE `.raw` URI in the upstream SDRF fails the pipeline's `file(uri).exists()` check, so a local SDRF with absolute paths plus the local `.raw`/FASTA is needed |
-
-Blocked at: the converted SIF sandboxes are **incomplete** — `quantms-utils`' python reports
-`Could not find platform independent libraries` because files are missing from the extracted tree. That is the
-same file-loss symptom this host shows for every large directory tree, and it is what prevents a complete
-Nextflow `test_tmt` reference run here. On a machine with a working container runtime the same recipe should
-suffice.
+| `temp_directory_path: No such file or directory [/cache/pi-home/apptainer/tmp]` | `unset TMPDIR` in the runner: a host `TMPDIR` is not visible inside the container; the shim exports its own `SINGULARITYENV_TMPDIR` pointing at `/cache/pi-home/apptainer/ctmp` |
+| `java.io.FileNotFoundException: …/tmp/<session>/msgfplus_output_dirty.mzid` | dedicated, clean container `TMPDIR` (same `ctmp`), so MS-GF+ session subdirs do not reference a deleted host path |
+| `std::filesystem::__cxx11::filesystem_error` in `CometAdapter` | same cause |
+| `Does not have any valid spectra` | the mzML must be centroided (TRFP output is) and MS-GF+ needs `-protocol TMT` |
+| PRIDE `.raw` URI in the upstream SDRF | local SDRF with `comment[file uri]` pointing at the downloaded raw file and `comment[data file]` = `TMT.raw` |
+| `Wrong number of cells in line 8` in `IsobaricWorkflow` | first table of the two-table design only |
+| `Spectra file does not exist` in `IsobaricWorkflow` | design paths matching the staged layout (`in_cond.in/0/…`) |
+| `Graph empty. Build it first.` in `IsobaricWorkflow` | `psm_score`/`protein_score` = NaN, not 0.0 |
+| `unsquashfs: executable file not found` | `squashfs-tools` conda package on `PATH` |
+| `singularity.ociAutoPull` pulling `docker://` URIs | `singularity.ociAutoPull = false` and the SIF → sandbox conversion |
+| `Expected output [msstats_in] not found` | `MSstatsConverter`'s output is named `out` |
+| `The required parameter 'out/out_mzTab/out_qpx' was not given` | `OPTIONAL_OUTPUTS: [out_FLAG, out_mzTab_FLAG]` on the isobaric step |
 
 ## Status
 
-- Executed: `test_lfq` (compared above) and `test_tmt` (green, no Nextflow counterpart to compare against yet).
-- Written but never executed: `test_tmt` (variant) — the persistent Galaxy still lacks
-  `openms_isobaricworkflow` and `openms_msstatsconverter`; and the single-file variant's label-free test.
-- Not portable as-is: `test_lfq_sage` (needs a target-only FASTA that `quantms-test-datasets` does not ship).
-- The comparison for the TMT profile also needs a **Nextflow side**: the reference run at hand is
-  `test_lfq`, so there are no TMT reference artifacts to compare against yet.
+- Executed green: `test_lfq` (Galaxy `comet,sage`, compared above), `test_tmt` (Nextflow, full
+  profile, completed; Galaxy `comet,msgf`, 15/15 jobs, compared above).
+- Written but not executed as-is: `variants/quantms-tmt.gxwf.yml` (the delivered variant adds Sage
+  and the spectrum-quality step to the configuration that was executed) and the single-file
+  variant's test; also the main workflow's test after the sanitize step was added (the step is a
+  no-op without non-finite values, so the recorded LFQ numbers stand).
+- Not portable as-is: `test_lfq_sage` (needs a target-only FASTA that `quantms-test-datasets` does
+  not ship); the other profiles need model bundles, the phospho step or full-size fixtures.
+- The single-file variant carries the branch decision but not per-branch search parameters: fixed
+  modifications and MS-GF+'s `protocol` are wrapper parameters, not derived from the SDRF, so a
+  TMT run of the single file would need the TMT values set (as the TMT variant has them).
 
 ## Runtime
 
-`/cache/pi-home/tmp/tmpn0qvml7_` is a persistent Galaxy 26.1 (dev `ac63da52`) with the Tool Shed revisions
-installed, `param_value_from_file` and `expression_text_to_bool` added through `tool_conf.xml`, and the user
-API key `9c178075200833b45b6e4aac728df1d9` (user `planemo@galaxyproject.org`, admin). It is started with
-
-```bash
-PATH=/cache/pi-home/.conda/envs/_galaxy_/bin:$PATH GALAXY_CONFIG_FILE=/cache/pi-home/tmp/tmpn0qvml7_/galaxy.yml GALAXY_VIRTUAL_ENV=/cache/pi-home/.conda/envs/_galaxy_   galaxyctl --state-dir /cache/pi-home/tmp/tmpn0qvml7_/gravity start
-```
-
-(the conda env's `bin` must be on `PATH`, otherwise gravity looks for `/bin/gunicorn`), and tests run against
-it with `planemo test --engine external_galaxy --no_shed_install`. Note that its `master_api_key` is
-deprecated and returns 500 on some endpoints — pass the user key as both `--galaxy_admin_key` and
-`--galaxy_user_key`.
+The runtime is the one described above; nothing in it is part of the deliverable. The workflow
+files reference only Tool Shed tools (pinned by changeset) and public test data.

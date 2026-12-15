@@ -685,6 +685,71 @@ discoveries:
     Tool versions must be taken from the installed wrapper XML (shed_tools/<repo>/<changeset>/...), not from the
     ToolShed metadata guid. Recorded so the next conversion does not repeat the cycle.
 
+- id: isobaric-workflow-must-consume-percolator-output
+  raised_by: run-workflow-test (0.7 test_tmt comparison)
+  evidence: >-
+    The TMT variant wired IsobaricWorkflow's in_id_cond|in_id to "Convert PSMs to idXML/out" (the merged
+    Comet+MSGF union) while the PercolatorAdapter output was unconnected. The source feeds IsobaricWorkflow
+    with TMT_clean_perc.idparquet (the Percolator result), and the Nextflow run's IsobaricWorkflow command
+    line confirms -in_id TMT_clean_perc.idparquet. The earlier Galaxy green run's 4,918 "PSMs" were therefore
+    the unfiltered union rows; after rewiring to "Percolator PSM rescoring/out" the same configuration yields
+    3,097 PSMs at psmFDR 1.0, close to the Nextflow reference (3,025).
+  impact: >-
+    Both isobaric variants (quantms-tmt and quantms-single) now take IsobaricWorkflow's identifications from
+    Percolator. Quantification is no longer computed from unfiltered union rows.
+- id: percolator-nan-stdev-features-need-clamping
+  raised_by: run-workflow-test (0.7 test_tmt)
+  evidence: >-
+    With the comet,msgf union the wrapper's PercolatorAdapter aborts with "the value 'NaN' was used but is not
+    valid; Percolator feature 'StdevErrorAll' does not have a finite numeric value" (in-process backend) and,
+    with -use_subprocess true, percolator 3.09 aborts with "Reached strange feature with val=nan col=33". The
+    quantms-rescoring 0.0.25 union bundle (both the Nextflow and the Galaxy one) writes exactly one PSM (a
+    Comet decoy, scan 4561) with StdevErrorAll and StdevErrorTop7 = "NaN" as string meta values, for a
+    degenerate variance (one matched ion). OpenMS develop (post-3.6.0, and the source image
+    3.6.0-pre-HEAD-2026-07-02) clamps non-finite MS-GF+ fragment-error standard deviations to 0.0 in
+    PercolatorFeatureSetHelper::addMSGFFeatures; the bioconda OpenMS 3.6.0 in the wrapper's mulled
+    container does not.
+  impact: >-
+    A tp_awk_tool step ("Sanitize non-finite search features", after Convert PSMs to idXML, in all three
+    workflows) reproduces the upstream clamp on the idXML text (the tool's output inherits the idXML format
+    through format_source="infile"). It is a no-op when every feature value is finite, so it does not alter
+    the LFQ results. Remove the step once the wrapper container ships OpenMS > 3.6.0.
+- id: isobaric-design-needs-first-table-and-staged-paths
+  raised_by: run-workflow-test (0.7 test_tmt)
+  evidence: >-
+    sdrfpipelines_convert_openms --twotables writes the OpenMS design and the MSstats design into one file;
+    the Galaxy tool version (0.1.7) does not put a blank line between them, so IsobaricWorkflow's design
+    parser fails with "Wrong number of cells in line 8" (the second header), and the wrapper stages the
+    spectra under in_cond.in/0/ while the design's Spectra_Filepath holds bare file names ("Spectra file does
+    not exist"). MSstatsConverter, in contrast, reads the second table of the two-table design.
+  impact: >-
+    A tp_awk_tool step ("Rewrite design spectra paths") keeps the first table only and prefixes the
+    Spectra_Filepath column with in_cond.in/0/ for IsobaricWorkflow; MSstatsConverter keeps the untouched
+    design. The step is in both isobaric variants.
+- id: nextflow-test-tmt-runtime-recipe
+  raised_by: run-workflow-test (0.7 Nextflow test_tmt)
+  evidence: >-
+    The Nextflow test_tmt profile completes here once a container runtime is built from scratch: Apptainer
+    1.6.0 from conda-forge with a singularity shim that keeps one persistent sandbox per docker:// URI,
+    squashfs-tools 4.7.5 (RPATH-patched, liblzo2), JDK 17 (conda-forge), Nextflow 26.10.8, singularity.enabled
+    with ociAutoPull = false, the depot.galaxyproject.org SIFs converted to sandboxes, TMPDIR unset in the
+    runner (the shim exports SINGULARITYENV_TMPDIR=/cache/pi-home/apptainer/ctmp) and a local SDRF whose
+    comment[file uri] points at the downloaded PRIDE TMT_Erwinia .raw. Result: BIGBIO_QUANTMS:QUANTMS
+    completed successfully (3,025 PSMs, 3,048 protein groups, 16,278 MSstats rows).
+  impact: >-
+    Both pipelines' tests can now be run on one host and compared; the recipes are recorded in
+    test-coverage.md ("Running both pipelines' tests — the runtime").
+- id: galaxy-master-api-key-is-a-bootstrap-user
+  raised_by: run-workflow-test (0.7 kept-Galaxy restart)
+  evidence: >-
+    Driving a restarted planemo Galaxy with master_api_key (test_key) makes POST /api/workflows/upload fail
+    with 500 "'BootstrapAdminUser' object has no attribute '_sa_instance_state'": the master key maps to a
+    non-persisted bootstrap user. The real user key from the api_keys table of galaxy.sqlite works as both
+    --galaxy_user_key and --galaxy_admin_key.
+  impact: >-
+    Use the persisted user's API key (planemo@galaxyproject.org) for external_galaxy runs; the config's
+    "Option master_api_key has been deprecated" warning is not benign for workflow uploads.
+
 decisions:
 - id: protein-database-required-fasta-input
   decided_by: nextflow-summary-to-galaxy-reference-data
@@ -1167,3 +1232,18 @@ decisions:
     sides.
   evidence:
   - wrapper-containers-differ-from-source-image
+- id: document-both-tests-and-the-sanitize-step
+  decided_by: run-workflow-test (0.7 pass)
+  decision: >-
+    Deliver the sanitize and design-path steps as ordinary Tool Shed Tool Shed wrapper steps in the workflows,
+    document why they exist (OpenMS 3.6.0 container gap, IsobaricWorkflow design parser), and record both
+    tests' comparisons (NF test_tmt vs Galaxy test_tmt; NF test_lfq vs Galaxy test_lfq).
+  rationale: >-
+    The NaN feature and the design layout are properties of the released wrapper containers/tools, not of the
+    workflow logic; the steps reproduce the upstream OpenMS behaviour (clamping non-finite stdev features) and
+    keep both variants runnable and testable in a stock Galaxy. The comparisons are recorded in
+    test-coverage.md instead of retuning parameters.
+  evidence:
+  - percolator-nan-stdev-features-need-clamping
+  - isobaric-design-needs-first-table-and-staged-paths
+  - isobaric-workflow-must-consume-percolator-output

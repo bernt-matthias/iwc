@@ -1,5 +1,55 @@
 # Changelog
 
+## [0.7] - 2026-12-15
+
+Run both pipelines' tests side by side, compare them, and fix what the comparison exposed.
+
+- **Nextflow `test_tmt` now runs here end to end.** A container runtime was rebuilt from scratch
+  (Apptainer 1.6.0 from conda-forge plus a shim that keeps one persistent sandbox per `docker://`
+  URI, JDK 17 + Nextflow 26.10.8, squashfs-tools), together with a local SDRF pointing at the PRIDE
+  `TMT_Erwinia` `.raw` and the Erwinia FASTA. `BIGBIO_QUANTMS:QUANTMS` completed successfully:
+  QPX `psm` 3,025 × 26 (0 decoys), `feature` 3,025 × 38, `pg` 3,048 × 22, MSstats input 16,278 rows
+  (4,748,418 B), h5mu 759,422 B; Comet 5,586 and MS-GF+ 5,433 PSMs, union 7,676. The fixes that made
+  it run (`unset TMPDIR`, a dedicated container `TMPDIR`, `ociAutoPull = false`, SIF → sandbox) are
+  recorded in `test-coverage.md`
+- **Galaxy `test_tmt` like-for-like (`comet,msgf`, same fixtures and parameters) is green**:
+  `planemo test` 1/1 passed, 15/15 jobs ok — 3,097 PSMs (0 decoys), **2,808 identical** to Nextflow
+  on (scan, sequence, charge), 2,471 peptides, 3,097 features, 3,048 protein groups, 16,488 MSstats
+  rows, consensusXML 17,647,798 B, h5mu 810,700 B. The search stage matches the reference exactly
+  (Comet 5,586, MS-GF+ 5,433, union 7,674 vs 7,676); the 7 % PSM difference is the same
+  container-provenance residual as for LFQ (39 vs 43 Percolator features)
+- **Fix: `IsobaricWorkflow` consumed the pre-Percolator union.** `in_id_cond|in_id` pointed at
+  `Convert PSMs to idXML/out` while the Percolator output was unconnected; the source feeds
+  `TMT_clean_perc.idparquet`. Both isobaric variants now wire `Percolator PSM rescoring/out` into
+  `IsobaricWorkflow` (the earlier 4,918 "PSMs" were unfiltered union rows; the corrected run yields
+  3,097 at `psmFDR` 1.0)
+- **New step: Sanitize non-finite search features** (`tp_awk_tool` 9.12+galaxy0, after
+  `Convert PSMs to idXML`, in all three workflows). The union bundle writes exactly one decoy PSM
+  with `StdevErrorAll`/`StdevErrorTop7` = `NaN` (degenerate variance, one matched ion) as string meta
+  values; the bioconda OpenMS 3.6.0 container in the wrapper rejects NaN in the Percolator feature
+  matrix (`the value 'NaN' was used but is not valid` / `Reached strange feature with val=nan`),
+  while OpenMS after 3.6.0 (and the source image) clamps non-finite MS-GF+ fragment-error standard
+  deviations to `0.0` in `PercolatorFeatureSetHelper::addMSGFFeatures`. The step performs the same
+  rewrite on the idXML (format inherited via `format_source`) and is a no-op when all values are
+  finite
+- **New step: Rewrite design spectra paths** (`tp_awk_tool`, in both isobaric variants).
+  `IsobaricWorkflow` resolves the design's `Spectra_Filepath` literally while the wrapper stages the
+  spectra under `in_cond.in/0/`, and the `--twotables` design's second table (and its missing blank
+  separator in the Galaxy tool version) makes the OpenMS parser abort with `Wrong number of cells in
+  line 8`. The step keeps the first table and prefixes the spectra column; `MSstatsConverter` keeps
+  the untouched two-table design
+- **Fix: `variants/quantms-single.gxwf.yml`** pointed the MSstats output pick at
+  `MSstats converter/out_msstats`, an output that does not exist (`MSstatsConverter`'s output is
+  `out`)
+- **TMT variant aligned with the TMT profile**: comet/msgf/sage use the TMT modifications
+  (Methylthio (C), TMT6plex (N-term/K) fixed, Oxidation (M) variable), 25 ppm / 0.2 Da, Trypsin/P;
+  MS-GF+ runs `protocol = TMT`, `fragment_method = HCD`, `instrument = low_res`; IsobaricWorkflow
+  enables `picked_fdr` with `picked_decoy_string = rev`. Its test now uses the full centroided
+  PXD000001 mzML (78 MB, 7,534 scans; the 732 kB wrapper test-data copy is truncated) and the
+  patched SDRF `test-data/PXD000001.with-dda.sdrf.tsv`
+- `test-coverage.md` records both comparisons, the runtime recipes and the remaining gaps;
+  `parity-root-cause.md` stays as the container-provenance analysis for LFQ
+
 ## [0.6] - 2026-12-13
 
 One workflow for both branches: derive the labelling mode from the SDRF and gate the quantification tails.

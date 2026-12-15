@@ -1,6 +1,13 @@
 class: GalaxyWorkflow
-label: quantms label-free + isobaric in one workflow (SDRF-derived branch) — bigbio/quantms → Galaxy
-doc: 'bigbio/quantms carries both the label-free and the isobaric branch in one Nextflow workflow and decides between them at runtime from the SDRF `comment[label]` column (workflows/quantms.nf: Channel.branch on meta.labelling_type). This variant reproduces that in one Galaxy workflow: the shared identification chain runs once, two expression-tool steps read the labelling type out of the SDRF, and the two quantification tails are gated on the resulting boolean via `when`. Consequences of the static graph: the gates ride on each OpenMS wrapper’s `adv_opts|force` parameter (connected from the derived boolean, so `-force` is only ever set on the branch that runs), skipped steps yield skipped datasets which `pick_value` (pick_style first) drops, and the reporting steps (pmultiqc, mzML statistics) stay in the per-mode workflows because their wrappers expose no parameter to gate on.'
+label: "quantms label-free + isobaric in one workflow (SDRF-derived branch) \u2014 bigbio/quantms \u2192 Galaxy"
+doc: "bigbio/quantms carries both the label-free and the isobaric branch in one Nextflow workflow and decides between them\
+  \ at runtime from the SDRF `comment[label]` column (workflows/quantms.nf: Channel.branch on meta.labelling_type). This variant\
+  \ reproduces that in one Galaxy workflow: the shared identification chain runs once, two expression-tool steps read the\
+  \ labelling type out of the SDRF, and the two quantification tails are gated on the resulting boolean via `when`. Consequences\
+  \ of the static graph: the gates ride on each OpenMS wrapper\u2019s `adv_opts|force` parameter (connected from the derived\
+  \ boolean, so `-force` is only ever set on the branch that runs), skipped steps yield skipped datasets which `pick_value`\
+  \ (pick_style first) drops, and the reporting steps (pmultiqc, mzML statistics) stay in the per-mode workflows because their\
+  \ wrappers expose no parameter to gate on."
 inputs:
   sdrf:
     position:
@@ -9,7 +16,8 @@ inputs:
     type: data
     format: sdrf.tsv
     optional: false
-    doc: SDRF samplesheet file (tab-separated, 'key [unit]' columns) describing the experiment factor/design and per-mzML metadata, e.g. foo.sdrf.tsv.
+    doc: SDRF samplesheet file (tab-separated, 'key [unit]' columns) describing the experiment factor/design and per-mzML
+      metadata, e.g. foo.sdrf.tsv.
   mzml:
     position:
       top: 95
@@ -18,7 +26,8 @@ inputs:
     collection_type: list
     format: mzml
     optional: false
-    doc: Peak-picked mzML spectra collection, one element per raw run. Element identifiers should match the basename of the SDRF 'comment [data file]' entries.
+    doc: Peak-picked mzML spectra collection, one element per raw run. Element identifiers should match the basename of the
+      SDRF 'comment [data file]' entries.
   database:
     position:
       top: 150
@@ -26,7 +35,8 @@ inputs:
     type: data
     format: fasta
     optional: false
-    doc: 'Protein database in FASTA format used for database search. Note: for DIA data, it must not contain decoys. Decoy generation is handled in-workflow when add_decoys is enabled.'
+    doc: 'Protein database in FASTA format used for database search. Note: for DIA data, it must not contain decoys. Decoy
+      generation is handled in-workflow when add_decoys is enabled.'
   add_decoys:
     position:
       top: 205
@@ -60,13 +70,15 @@ inputs:
     - feature_intensity
     - spectral_counting
     default: feature_intensity
-    doc: Feature-based quantification on integrated MS1 signals (feature_intensity, default) or spectral counting of PSMs (spectral_counting). Only feature_intensity emits the msstats_in output.
+    doc: Feature-based quantification on integrated MS1 signals (feature_intensity, default) or spectral counting of PSMs
+      (spectral_counting). Only feature_intensity emits the msstats_in output.
   instrument:
     position:
       top: 425
       left: 0
     type: text
-    doc: Comet instrument class, high_res or low_res. The source defaults to null and derives the class from the fragment tolerance; this interface makes that choice explicit.
+    doc: Comet instrument class, high_res or low_res. The source defaults to null and derives the class from the fragment
+      tolerance; this interface makes that choice explicit.
     default: high_res
     restrictions:
     - high_res
@@ -84,7 +96,9 @@ inputs:
       left: 0
     type: float
     default: 0.1
-    doc: q-value cutoff applied to the Percolator score before writing output (params.run_fdr_cutoff, 0.10 upstream). Passed to PercolatorAdapter -score:fdr; the workflow's default matches the source and filters the rescored identifications that reach quantification.
+    doc: q-value cutoff applied to the Percolator score before writing output (params.run_fdr_cutoff, 0.10 upstream). Passed
+      to PercolatorAdapter -score:fdr; the workflow's default matches the source and filters the rescored identifications
+      that reach quantification.
   psm_level_fdr_cutoff:
     position:
       top: 535
@@ -127,7 +141,8 @@ inputs:
     type: string
     optional: true
     default: ''
-    doc: ProteomeXchange/PRIDE accession of the dataset written into the QPX metadata (params.accession). Leave empty when unknown; otherwise it must match PXD######, e.g. PXD020192.
+    doc: ProteomeXchange/PRIDE accession of the dataset written into the QPX metadata (params.accession). Leave empty when
+      unknown; otherwise it must match PXD######, e.g. PXD020192.
   labelling_type:
     position:
       top: 1000
@@ -144,7 +159,8 @@ inputs:
     - tmt35plex
     - itraq4plex
     - itraq8plex
-    doc: Isobaric chemistry passed to IsobaricWorkflow (`-type`). Whether the isobaric branch runs at all is derived from the SDRF, this parameter only says which plex it is.
+    doc: Isobaric chemistry passed to IsobaricWorkflow (`-type`). Whether the isobaric branch runs at all is derived from
+      the SDRF, this parameter only says which plex it is.
 steps:
   samplesheet_check:
     label: Check SDRF samplesheet
@@ -295,17 +311,11 @@ steps:
               __class__: ConnectedValue
   mzml_indexing:
     label: Index mzML
-    doc: 'FileConverter rewrites every mzML, which makes OpenMS write a spectrum index (mzML index list
-
-      offset) and normalises the serialisation. This is the source pipeline''s `MZML_INDEXING` step:
-
-      every downstream consumer — the two search engines, the PSM union, the ProteomicsLFQ input
-
-      and the per-file statistics — reads the indexed file rather than the uploaded one, exactly as
-
-      in the source. The conversion keeps element identifiers, so the run names propagate unchanged.
-
-      '
+    doc: "FileConverter rewrites every mzML, which makes OpenMS write a spectrum index (mzML index list\noffset) and normalises\
+      \ the serialisation. This is the source pipeline's `MZML_INDEXING` step:\nevery downstream consumer \u2014 the two search\
+      \ engines, the PSM union, the ProteomicsLFQ input\nand the per-file statistics \u2014 reads the indexed file rather\
+      \ than the uploaded one, exactly as\nin the source. The conversion keeps element identifiers, so the run names propagate\
+      \ unchanged.\n"
     position:
       top: 20
       left: 1160
@@ -663,17 +673,10 @@ steps:
       mzml: null
   spectrum_features:
     label: Add spectrum quality features
-    doc: '`rescoring spectrum2feature` annotates the merged PSM bundle with spectrum-quality features
-
-      computed from the mzML (signal-to-noise, peak counts and related metrics) — the source''s
-
-      `SPECTRUM_FEATURES` step, which it runs between the feature annotation and Percolator when
-
-      `ms2features_snr` is on. The step keeps the identification bundle and adds the columns, so it
-
-      is wired after the engine union and before the idXML conversion.
-
-      '
+    doc: "`rescoring spectrum2feature` annotates the merged PSM bundle with spectrum-quality features\ncomputed from the mzML\
+      \ (signal-to-noise, peak counts and related metrics) \u2014 the source's\n`SPECTRUM_FEATURES` step, which it runs between\
+      \ the feature annotation and Percolator when\n`ms2features_snr` is on. The step keeps the identification bundle and\
+      \ adds the columns, so it\nis wired after the engine union and before the idXML conversion.\n"
     position:
       top: 570
       left: 1160
@@ -772,6 +775,31 @@ steps:
         force: false
         test: 'False'
       OPTIONAL_OUTPUTS: []
+  sanitize_features:
+    label: Sanitize non-finite search features
+    doc: OpenMS 3.6.0 passes non-finite MS-GF+ fragment-error standard deviations (StdevErrorAll, StdevErrorTop7, StdevRelErrorAll,
+      StdevRelErrorTop7) straight into the Percolator feature matrix, where the Percolator library rejects a NaN value and
+      aborts the run. Newer OpenMS (including the source image) clamps them to 0.0 in PercolatorFeatureSetHelper::addMSGFFeatures;
+      this step applies the same rewrite to the idXML so the released wrapper container can run. It is a no-op when every
+      value is finite.
+    position:
+      top: 760
+      left: 1400
+    tool_id: toolshed.g2.bx.psu.edu/repos/bgruening/text_processing/tp_awk_tool/9.12+galaxy0
+    tool_version: 9.12+galaxy0
+    tool_shed_repository:
+      changeset_revision: 54b63b99ef63
+      name: text_processing
+      owner: bgruening
+      tool_shed: toolshed.g2.bx.psu.edu
+    in:
+      infile: Convert PSMs to idXML/out
+    out:
+    - id: outfile
+    tool_state:
+      code: BEGIN{split("StdevErrorAll StdevErrorTop7 StdevRelErrorAll StdevRelErrorTop7", n, " ")} { for (i=1;i<=4;i++) gsub("name=\""
+        n[i] "\" value=\"NaN\"", "name=\"" n[i] "\" value=\"0.0\""); print }
+      variables: []
   psm_rescoring:
     label: Percolator PSM rescoring
     doc: 'PercolatorAdapter rescoring with the `pep` score type: converts the Comet hits into Percolator
@@ -792,7 +820,7 @@ steps:
       owner: galaxyp
       tool_shed: toolshed.g2.bx.psu.edu
     in:
-      in_cond|in: Convert PSMs to idXML/out
+      in_cond|in: Sanitize non-finite search features/outfile
       adv_opts|decoy_pattern: decoy_string
       best_per_spectrum_only: best_per_spectrum_only
       score|fdr: run_fdr_cutoff
@@ -846,8 +874,15 @@ steps:
       OPTIONAL_OUTPUTS: []
   index_identifications:
     label: Index identifications against the FASTA
-    doc: "PeptideIndexer re-maps the rescored peptides onto the FASTA and, with `unmatched_action =\nremove`, drops the peptides that have no valid protein context. The source relies on the same\nindexing inside ProteomicsLFQ, which runs its own internal indexer with a fixed\n`unmatched_action = error`: that behaviour is not reachable from outside — ProteomicsLFQ's own\n`--helphelp` lists no `PeptideIndexing:` option, its CTD has no such node, and its wrapper\n(`88dc3dbdcaed`) exposes nothing for it. The standalone PeptideIndexer wrapper *does* expose\n`-unmatched_action` (error / warn / remove), which is why the filtering is done here: the run\nthat aborted had two such peptides (AFNRMYR, VEDLHEAVHR) in one run's Percolator output, and\nwith this step they are dropped (64 -> 62 peptide hits) so ProteomicsLFQ only sees peptides its\nown indexer accepts.\n      `missing_decoy_action` stays at `warn` (wrapper default is `error`): runs whose peptides hit no decoy sequence — e.g. the two empty\
-      \ BSA runs — would otherwise abort the step."
+    doc: "PeptideIndexer re-maps the rescored peptides onto the FASTA and, with `unmatched_action =\nremove`, drops the peptides\
+      \ that have no valid protein context. The source relies on the same\nindexing inside ProteomicsLFQ, which runs its own\
+      \ internal indexer with a fixed\n`unmatched_action = error`: that behaviour is not reachable from outside \u2014 ProteomicsLFQ's\
+      \ own\n`--helphelp` lists no `PeptideIndexing:` option, its CTD has no such node, and its wrapper\n(`88dc3dbdcaed`)\
+      \ exposes nothing for it. The standalone PeptideIndexer wrapper *does* expose\n`-unmatched_action` (error / warn / remove),\
+      \ which is why the filtering is done here: the run\nthat aborted had two such peptides (AFNRMYR, VEDLHEAVHR) in one\
+      \ run's Percolator output, and\nwith this step they are dropped (64 -> 62 peptide hits) so ProteomicsLFQ only sees peptides\
+      \ its\nown indexer accepts.\n      `missing_decoy_action` stays at `warn` (wrapper default is `error`): runs whose peptides\
+      \ hit no decoy sequence \u2014 e.g. the two empty BSA runs \u2014 would otherwise abort the step."
     position:
       top: 840
       left: 1160
@@ -918,7 +953,8 @@ steps:
       hide: true
   label_isobaric:
     label: Detect isobaric labelling (SDRF comment[label])
-    doc: Reads `comment[label]` from the SDRF header, takes the value of its first data row and prints `tmt or itraq` as `true` or `false` — the per-experiment labelling decision the source derives from `meta.labelling_type`.
+    doc: "Reads `comment[label]` from the SDRF header, takes the value of its first data row and prints `tmt or itraq` as\
+      \ `true` or `false` \u2014 the per-experiment labelling decision the source derives from `meta.labelling_type`."
     position:
       top: 840
       left: 460
@@ -934,11 +970,13 @@ steps:
     out:
     - id: outfile
     tool_state:
-      code: BEGIN{FS="\t"} NR==1{for(i=1;i<=NF;i++) if($i=="comment[label]") c=i; next} c && !d { d=1; if ($c ~ /(tmt|itraq)/) print "true"; else print "false" }
+      code: BEGIN{FS="\t"} NR==1{for(i=1;i<=NF;i++) if($i=="comment[label]") c=i; next} c && !d { d=1; if ($c ~ /(tmt|itraq)/)
+        print "true"; else print "false" }
       variables: []
   label_labelfree:
     label: Detect label-free labelling (SDRF comment[label])
-    doc: Reads `comment[label]` from the SDRF header, takes the value of its first data row and prints `label free` as `true` or `false` — the per-experiment labelling decision the source derives from `meta.labelling_type`.
+    doc: "Reads `comment[label]` from the SDRF header, takes the value of its first data row and prints `label free` as `true`\
+      \ or `false` \u2014 the per-experiment labelling decision the source derives from `meta.labelling_type`."
     position:
       top: 920
       left: 460
@@ -954,11 +992,14 @@ steps:
     out:
     - id: outfile
     tool_state:
-      code: BEGIN{FS="\t"} NR==1{for(i=1;i<=NF;i++) if($i=="comment[label]") c=i; next} c && !d { d=1; if ($c ~ /label free/) print "true"; else print "false" }
+      code: BEGIN{FS="\t"} NR==1{for(i=1;i<=NF;i++) if($i=="comment[label]") c=i; next} c && !d { d=1; if ($c ~ /label free/)
+        print "true"; else print "false" }
       variables: []
   is_isobaric:
     label: Is the experiment isobaric?
-    doc: Cast the awk output to a boolean. `param_value_from_file` stores it as an `expression.json` dataset, which is what Galaxy parses when the value is used in a `when` expression — the mechanism that lets a *derived* value gate a step.
+    doc: "Cast the awk output to a boolean. `param_value_from_file` stores it as an `expression.json` dataset, which is what\
+      \ Galaxy parses when the value is used in a `when` expression \u2014 the mechanism that lets a *derived* value gate\
+      \ a step."
     position:
       top: 840
       left: 740
@@ -973,7 +1014,9 @@ steps:
       remove_newlines: true
   is_label_free:
     label: Is the experiment label-free?
-    doc: Cast the awk output to a boolean. `param_value_from_file` stores it as an `expression.json` dataset, which is what Galaxy parses when the value is used in a `when` expression — the mechanism that lets a *derived* value gate a step.
+    doc: "Cast the awk output to a boolean. `param_value_from_file` stores it as an `expression.json` dataset, which is what\
+      \ Galaxy parses when the value is used in a `when` expression \u2014 the mechanism that lets a *derived* value gate\
+      \ a step."
     position:
       top: 920
       left: 740
@@ -988,7 +1031,12 @@ steps:
       remove_newlines: true
   proteomics_lfq:
     label: ProteomicsLFQ label-free quantification
-    doc: "ProteomicsLFQ (OpenMS) performs the second-pass search, feature detection,\nretention-time alignment across runs, peptide/protein inference and label-free\nquantitation, writing the consensusXML and the MSstats-ready table. Identification\nfiles must be provided in the same order as the spectra files — the workflow sorts\nboth lists by name upstream (Sort mzML/Sort idXML) to preserve the positional\npairing.\n      Gate: runs only when the SDRF says the experiment is label-free. The gate rides on `adv_opts|force`, which the wrapper passes to the tool verbatim (`-force` only overrides tool-specific checks), because a skipped step must still be a parameter-driven condition."
+    doc: "ProteomicsLFQ (OpenMS) performs the second-pass search, feature detection,\nretention-time alignment across runs,\
+      \ peptide/protein inference and label-free\nquantitation, writing the consensusXML and the MSstats-ready table. Identification\n\
+      files must be provided in the same order as the spectra files \u2014 the workflow sorts\nboth lists by name upstream\
+      \ (Sort mzML/Sort idXML) to preserve the positional\npairing.\n      Gate: runs only when the SDRF says the experiment\
+      \ is label-free. The gate rides on `adv_opts|force`, which the wrapper passes to the tool verbatim (`-force` only overrides\
+      \ tool-specific checks), because a skipped step must still be a parameter-driven condition."
     position:
       top: 240
       left: 1960
@@ -1215,9 +1263,36 @@ steps:
       - out_cxml_FLAG
       - out_msstats_FLAG
     when: $(inputs['adv_opts|force'])
+  design_paths:
+    label: Rewrite design spectra paths
+    doc: IsobaricWorkflow resolves the design Spectra_Filepath literally while the wrapper stages the spectra under in_cond.in/0/,
+      and the SDRF-derived design holds bare file names. This step keeps the first (OpenMS) table of the --twotables output
+      and prefixes the spectra column; the MSstatsConverter keeps reading the untouched two-table design.
+    position:
+      top: 20
+      left: 1960
+    tool_id: toolshed.g2.bx.psu.edu/repos/bgruening/text_processing/tp_awk_tool/9.12+galaxy0
+    tool_version: 9.12+galaxy0
+    tool_shed_repository:
+      changeset_revision: 54b63b99ef63
+      name: text_processing
+      owner: bgruening
+      tool_shed: toolshed.g2.bx.psu.edu
+    in:
+      infile: Generate experimental design/experimental_design
+    tool_state:
+      code: BEGIN{FS=OFS="\t"} NR==1{for(i=1;i<=NF;i++) if($i=="Spectra_Filepath") c=i; print; next} /^Sample\t/{exit} NF==0{next}
+        { if(c) $c="in_cond.in/0/"$c; print }
+      variables: []
+    out:
+    - id: outfile
   isobaric_workflow:
     label: Isobaric quantification
-    doc: 'OpenMS IsobaricWorkflow is the source''s `ISOBARIC_WORKFLOW` reduce step: it takes every mzML of the experiment together with the rescored identifications, quantifies the reporter ions per channel, and writes the consensusXML (`out`), the mzTab it always produces and the QPX-ready `out_qpx` directory. Parameters follow `modules/local/openms/isobaric_workflow/main.nf`: protein inference `aggregation`, `unique_peptides` quantitation, PSM/protein FDR 1.0, picked FDR with the `rev` decoy string, precursor purity 0.0 and isotope deviation 10.0.'
+    doc: 'OpenMS IsobaricWorkflow is the source''s `ISOBARIC_WORKFLOW` reduce step: it takes every mzML of the experiment
+      together with the rescored identifications, quantifies the reporter ions per channel, and writes the consensusXML (`out`),
+      the mzTab it always produces and the QPX-ready `out_qpx` directory. Parameters follow `modules/local/openms/isobaric_workflow/main.nf`:
+      protein inference `aggregation`, `unique_peptides` quantitation, PSM/protein FDR 1.0, picked FDR with the `rev` decoy
+      string, precursor purity 0.0 and isotope deviation 10.0.'
     position:
       top: 360
       left: 1960
@@ -1230,8 +1305,8 @@ steps:
       tool_shed: toolshed.g2.bx.psu.edu
     in:
       in_cond|in: Index mzML/out
-      in_id_cond|in_id: Convert PSMs to idXML/out
-      exp_design: Generate experimental design/experimental_design
+      in_id_cond|in_id: Percolator PSM rescoring/out
+      exp_design: Rewrite design spectra paths/outfile
       type: labelling_type
       psmFDR: psm_level_fdr_cutoff
       proteinFDR: protein_level_fdr_cutoff
@@ -1324,7 +1399,8 @@ steps:
         channel_119_description: ''
         channel_121_description: ''
         reference_channel: 113
-        correction_matrix: 0.00/0.00/6.89/0.22 0.00/0.94/5.90/0.16 0.00/1.88/4.90/0.10 0.00/2.82/3.90/0.07 0.06/3.77/2.99/0.00 0.09/4.71/1.88/0.00 0.14/5.66/0.87/0.00 0.27/7.44/0.18/0.00
+        correction_matrix: 0.00/0.00/6.89/0.22 0.00/0.94/5.90/0.16 0.00/1.88/4.90/0.10 0.00/2.82/3.90/0.07 0.06/3.77/2.99/0.00
+          0.09/4.71/1.88/0.00 0.14/5.66/0.87/0.00 0.27/7.44/0.18/0.00
       quantification:
         isotope_correction: true
         normalization: false
@@ -1340,7 +1416,8 @@ steps:
         channel_130C_description: ''
         channel_131_description: ''
         reference_channel: '126'
-        correction_matrix: 0.0/0.0/5.09/0.0 0.0/0.25/5.27/0.0 0.0/0.37/5.36/0.15 0.0/0.65/4.17/0.1 0.08/0.49/3.06/0.0 0.01/0.71/3.07/0.0 0.0/1.32/2.62/0.0 0.02/1.28/2.75/2.53 0.03/2.08/2.23/0.0 0.08/1.99/1.65/0.0
+        correction_matrix: 0.0/0.0/5.09/0.0 0.0/0.25/5.27/0.0 0.0/0.37/5.36/0.15 0.0/0.65/4.17/0.1 0.08/0.49/3.06/0.0 0.01/0.71/3.07/0.0
+          0.0/1.32/2.62/0.0 0.02/1.28/2.75/2.53 0.03/2.08/2.23/0.0 0.08/1.99/1.65/0.0
       tmt11plex:
         channel_126_description: ''
         channel_127N_description: ''
@@ -1354,7 +1431,8 @@ steps:
         channel_131N_description: ''
         channel_131C_description: ''
         reference_channel: '126'
-        correction_matrix: 0.0/0.0/8.6/0.3 0.0/0.1/7.8/0.1 0.0/0.8/6.9/0.1 0.0/7.4/7.4/0.0 0.0/1.5/6.2/0.2 0.0/1.5/5.7/0.1 0.0/2.6/4.8/0.0 0.0/2.2/4.6/0.0 0.0/2.8/4.5/0.1 0.1/2.9/3.8/0.0 0.0/3.9/2.8/0.0
+        correction_matrix: 0.0/0.0/8.6/0.3 0.0/0.1/7.8/0.1 0.0/0.8/6.9/0.1 0.0/7.4/7.4/0.0 0.0/1.5/6.2/0.2 0.0/1.5/5.7/0.1
+          0.0/2.6/4.8/0.0 0.0/2.2/4.6/0.0 0.0/2.8/4.5/0.1 0.1/2.9/3.8/0.0 0.0/3.9/2.8/0.0
       tmt16plex:
         channel_126_description: ''
         channel_127N_description: ''
@@ -1373,7 +1451,12 @@ steps:
         channel_133C_description: ''
         channel_134N_description: ''
         reference_channel: '126'
-        correction_matrix: '"NA/NA / NA/NA / 0.31/9.09 / 0.02/0.32" "NA/NA / NA/0.78 / NA/9.41 / NA/0.33" "NA/NA / 0.93/NA / 0.35/8.63 / 0.01/0.27" "NA/0.00 / 0.82/0.65 / NA/8.13 / NA/0.26" "0.00/NA / 1.47/NA / 0.34/6.91 / 0.00/0.15" "0.00/0.00 / 1.46/1.28 / NA/6.86 / NA/0.15" "0.13/NA / 2.59/NA / 0.32/6.07 / 0.1/0.09" "0.13/0.00 / 2.41/0.27 / NA/5.58 / NA/0.10" "0.04/NA / 3.10/NA / 0.42/4.82 / 0.02/0.06" "0.03/0.00 / 2.78/0.63 / NA/4.57 / NA/0.12" "0.08/NA / 3.90/NA / 0.47/3.57 / 0.00/0.04" "0.15/0.01 / 3.58/0.72 / NA/1.80 / NA/0.00" "0.11/NA / 4.55/NA / 0.43/1.86 / 0.00/0.00" "0.07/0.01 / 3.14/0.73 / NA/3.40 / NA/0.03" "0.22/NA / 4.96/NA / 0.34/1.03 / 0.00/NA" "0.30/0.03 / 5.49/0.62 / NA/1.14 / NA/NA"'
+        correction_matrix: '"NA/NA / NA/NA / 0.31/9.09 / 0.02/0.32" "NA/NA / NA/0.78 / NA/9.41 / NA/0.33" "NA/NA / 0.93/NA
+          / 0.35/8.63 / 0.01/0.27" "NA/0.00 / 0.82/0.65 / NA/8.13 / NA/0.26" "0.00/NA / 1.47/NA / 0.34/6.91 / 0.00/0.15" "0.00/0.00
+          / 1.46/1.28 / NA/6.86 / NA/0.15" "0.13/NA / 2.59/NA / 0.32/6.07 / 0.1/0.09" "0.13/0.00 / 2.41/0.27 / NA/5.58 / NA/0.10"
+          "0.04/NA / 3.10/NA / 0.42/4.82 / 0.02/0.06" "0.03/0.00 / 2.78/0.63 / NA/4.57 / NA/0.12" "0.08/NA / 3.90/NA / 0.47/3.57
+          / 0.00/0.04" "0.15/0.01 / 3.58/0.72 / NA/1.80 / NA/0.00" "0.11/NA / 4.55/NA / 0.43/1.86 / 0.00/0.00" "0.07/0.01
+          / 3.14/0.73 / NA/3.40 / NA/0.03" "0.22/NA / 4.96/NA / 0.34/1.03 / 0.00/NA" "0.30/0.03 / 5.49/0.62 / NA/1.14 / NA/NA"'
       tmt18plex:
         channel_126_description: ''
         channel_127N_description: ''
@@ -1394,7 +1477,13 @@ steps:
         channel_134C_description: ''
         channel_135N_description: ''
         reference_channel: '126'
-        correction_matrix: '"NA/NA     /NA/NA     /0.31/9.09  /0.02/0.32" "NA/NA     /NA/0.78   /NA/9.41    /NA/0.33" "NA/NA     /0.93/NA   /0.35/8.63  /0.01/0.27" "NA/0.00   /0.82/0.65 /NA/8.13    /NA/0.26" "0.00/NA   /1.47/NA   /0.34/6.91  /0.00/0.15" "0.00/0.00 /1.46/1.28 /NA/6.86    /NA/0.15" "0.13/NA   /2.59/NA   /0.32/6.07  /0.1/0.09" "0.13/0.00 /2.41/0.27 /NA/5.58    /NA/0.10" "0.04/NA   /3.10/NA   /0.42/4.82  /0.02/0.06" "0.03/0.00 /2.78/0.63 /NA/4.57    /NA/0.12" "0.08/NA   /3.90/NA   /0.47/3.57  /0.00/0.04" "0.15/0.01 /3.58/0.72 /NA/1.80    /NA/0.00" "0.11/NA   /4.55/NA   /0.43/1.86  /0.00/0.00" "0.07/0.01 /3.14/0.73 /NA/3.40    /NA/0.03" "0.22/NA   /4.96/NA   /0.34/1.03  /0.00/NA" "0.30/0.03 /5.49/0.62 /NA/1.14    /NA/NA" "0.14/NA   /5.81/NA   /0.31/NA    /NA/NA" "0.19/0.02 /5.42/0.36 /NA/NA      /NA/NA"'
+        correction_matrix: '"NA/NA     /NA/NA     /0.31/9.09  /0.02/0.32" "NA/NA     /NA/0.78   /NA/9.41    /NA/0.33" "NA/NA     /0.93/NA   /0.35/8.63  /0.01/0.27"
+          "NA/0.00   /0.82/0.65 /NA/8.13    /NA/0.26" "0.00/NA   /1.47/NA   /0.34/6.91  /0.00/0.15" "0.00/0.00 /1.46/1.28
+          /NA/6.86    /NA/0.15" "0.13/NA   /2.59/NA   /0.32/6.07  /0.1/0.09" "0.13/0.00 /2.41/0.27 /NA/5.58    /NA/0.10" "0.04/NA   /3.10/NA   /0.42/4.82  /0.02/0.06"
+          "0.03/0.00 /2.78/0.63 /NA/4.57    /NA/0.12" "0.08/NA   /3.90/NA   /0.47/3.57  /0.00/0.04" "0.15/0.01 /3.58/0.72
+          /NA/1.80    /NA/0.00" "0.11/NA   /4.55/NA   /0.43/1.86  /0.00/0.00" "0.07/0.01 /3.14/0.73 /NA/3.40    /NA/0.03"
+          "0.22/NA   /4.96/NA   /0.34/1.03  /0.00/NA" "0.30/0.03 /5.49/0.62 /NA/1.14    /NA/NA" "0.14/NA   /5.81/NA   /0.31/NA    /NA/NA"
+          "0.19/0.02 /5.42/0.36 /NA/NA      /NA/NA"'
       tmt32plex:
         channel_126_description: ''
         channel_127N_description: ''
@@ -1429,8 +1518,17 @@ steps:
         channel_134CD_description: ''
         channel_135ND_description: ''
         reference_channel: '126'
-        correction_matrix: NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA
-          NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA
+        correction_matrix: NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA
+          NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA
+          NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA
+          NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA
+          NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA
+          NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA
+          NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA
+          NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA
+          NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA
+          NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA
+          NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA
       tmt35plex:
         channel_126_description: ''
         channel_127N_description: ''
@@ -1468,8 +1566,18 @@ steps:
         channel_135ND_description: ''
         channel_135CD_description: ''
         reference_channel: '126'
-        correction_matrix: NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA
-          NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA
+        correction_matrix: NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA
+          NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA
+          NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA
+          NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA
+          NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA
+          NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA
+          NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA
+          NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA
+          NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA
+          NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA
+          NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA
+          NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA/NA
       tmt6plex:
         channel_126_description: ''
         channel_127_description: ''
@@ -1496,7 +1604,9 @@ steps:
     when: $(inputs['adv_opts|force'])
   msstats_converter:
     label: MSstats converter
-    doc: MSstatsConverter turns the consensusXML into the MSstats input table (`-method ISO`), exactly the source's `MSSTATS_CONVERTER` step for isobaric data. The LFQ workflow gets the same table from ProteomicsLFQ, which is why only this variant needs the converter.
+    doc: MSstatsConverter turns the consensusXML into the MSstats input table (`-method ISO`), exactly the source's `MSSTATS_CONVERTER`
+      step for isobaric data. The LFQ workflow gets the same table from ProteomicsLFQ, which is why only this variant needs
+      the converter.
     position:
       top: 480
       left: 1960
@@ -1534,7 +1644,9 @@ steps:
     when: $(inputs['adv_opts|force'])
   consensus_pick:
     label: Pick the experiment consensusXML
-    doc: The two quantification tails produce different artefacts (ProteomicsLFQ consensusXML vs IsobaricWorkflow consensusXML); exactly one of them runs, the other yields a skipped dataset, and `pick_value` (pick_style `first`) selects the one that exists.
+    doc: The two quantification tails produce different artefacts (ProteomicsLFQ consensusXML vs IsobaricWorkflow consensusXML);
+      exactly one of them runs, the other yields a skipped dataset, and `pick_value` (pick_style `first`) selects the one
+      that exists.
     position:
       top: 600
       left: 1960
@@ -1562,7 +1674,8 @@ steps:
               __class__: ConnectedValue
   msstats_pick:
     label: Pick the MSstats input table
-    doc: 'Same reduction for the MSstats table: ProteomicsLFQ writes it for label-free data, MSstatsConverter for isobaric data.'
+    doc: 'Same reduction for the MSstats table: ProteomicsLFQ writes it for label-free data, MSstatsConverter for isobaric
+      data.'
     position:
       top: 680
       left: 1960
@@ -1575,7 +1688,7 @@ steps:
       tool_shed: toolshed.g2.bx.psu.edu
     in:
       style_cond|type_cond|pick_from_0|value: ProteomicsLFQ label-free quantification/out_msstats
-      style_cond|type_cond|pick_from_1|value: MSstats converter/out_msstats
+      style_cond|type_cond|pick_from_1|value: MSstats converter/out
     out:
     - id: data_param
     tool_state:
@@ -1590,7 +1703,8 @@ steps:
               __class__: ConnectedValue
   qpx:
     label: Build QPX dataset
-    doc: The qpx `convert openms-consensus` command turns the consensusXML of whichever quantification branch ran into a QPX parquet dataset and its MuData view.
+    doc: The qpx `convert openms-consensus` command turns the consensusXML of whichever quantification branch ran into a QPX
+      parquet dataset and its MuData view.
     position:
       top: 780
       left: 1960
@@ -1619,7 +1733,7 @@ steps:
 outputs:
   final_result:
     outputSource: Build QPX dataset/mudata_view
-    doc: QPX quantification dataset (h5mu) — the published quantification artifact.
+    doc: "QPX quantification dataset (h5mu) \u2014 the published quantification artifact."
   qpx_parquet:
     outputSource: Build QPX dataset/dataset
     doc: QPX parquet tables (list collection).
@@ -1631,7 +1745,8 @@ outputs:
     doc: OpenMS consensusXML of whichever quantification branch ran.
   sdrf_validation_report:
     outputSource: Check SDRF samplesheet/report
-    doc: Report of the samplesheet check. Empty for a valid samplesheet; findings and errors are listed line by line, and errors also fail the step.
+    doc: Report of the samplesheet check. Empty for a valid samplesheet; findings and errors are listed line by line, and
+      errors also fail the step.
   sdrf_config:
     outputSource: Generate experimental design/openms_config
     doc: OpenMS parameter/config file generated from the SDRF.
@@ -1641,7 +1756,7 @@ outputs:
   idresults:
     outputSource: Index identifications against the FASTA/out
     doc: 'Checkpoint: rescorred and re-indexed idXML per run (list collection).'
-release: '0.6'
+release: '0.7'
 license: MIT
 comments:
 - type: frame
@@ -1672,6 +1787,7 @@ comments:
   - Merge and clean engine PSMs
   - Add spectrum quality features
   - Convert PSMs to idXML
+  - Sanitize non-finite search features
   - Percolator PSM rescoring
   - Index identifications against the FASTA
   color: green
@@ -1688,6 +1804,7 @@ comments:
   - Sort idXML for ProteomicsLFQ
   - ProteomicsLFQ label-free quantification
   - Isobaric quantification
+  - Rewrite design spectra paths
   - MSstats converter
   - Pick the experiment consensusXML
   - Pick the MSstats input table

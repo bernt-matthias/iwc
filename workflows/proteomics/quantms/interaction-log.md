@@ -1115,3 +1115,65 @@ are needed there: start it with `galaxyctl` and the conda env's `bin` on `PATH` 
 looks for `/bin/gunicorn`), and note that `text_processing`'s wrapper version is `9.12+galaxy0` — the ToolShed
 metadata `guid` reports `1.0.0`, a stale number from the repo's `.shed.yml`, and pinning that string makes
 Galaxy reject the workflow with "required tools are not installed".
+
+## 17. Running both pipelines' tests and comparing them (0.7)
+
+The two remaining deliverables were the paired test runs and the comparison. Both were executed on
+this host.
+
+### Environment (rebuilt after the host restart)
+
+* Apptainer 1.6.0 (conda-forge `.conda`), `unsquashfs`/`mksquashfs` from `squashfs-tools` 4.7.5
+  (RPATH-patched, `liblzo2` next to it), and the singularity shim at
+  `/cache/pi-home/apptainer/bin/singularity` (one persistent `--sandbox` per `docker://` URI,
+  manifest + spot check, `SINGULARITYENV_TMPDIR` → `/cache/pi-home/apptainer/ctmp`).
+* Galaxy: `uvx --from planemo==0.75.48 planemo test --engine galaxy --singularity
+  --singularity_cmd <shim> --no_dependency_resolution`. Planemo installs the Tool Shed revisions and
+  Galaxy builds one SIF per container into its own `container_cache`. For follow-up runs the Galaxy
+  was kept and restarted (`run.sh --server-name main` with `GALAXY_CONFIG_FILE` and
+  `GALAXY_VIRTUAL_ENV` exported, the venv's `bin` on `PATH`), then driven with
+  `planemo test --engine external_galaxy --galaxy_user_key <user key>`.
+* Nextflow: JDK 17, Nextflow 26.10.8, quantms 1.10.0 clone, `nf_local.config`
+  (`singularity.enabled`, `ociAutoPull = false`), the `depot.galaxyproject.org` SIFs converted to
+  sandboxes, `TMPDIR` unset in the runner, a local SDRF whose `comment[file uri]` points at the
+  downloaded PRIDE `TMT_Erwinia_…raw`, `db_erwinia.fasta`. `test_tmt` completed successfully
+  (`BIGBIO_QUANTMS:QUANTMS completed successfully`); the process trace is
+  `.scratch/nf-reference/run-tmt-local/trace_tmt.txt`, the artefacts are in `run-tmt-local/qpx` and
+  `run-tmt-local/quant_tables`.
+
+### What went wrong on the way
+
+| symptom | cause | resolution |
+| --- | --- | --- |
+| `quantmsrescoring_psm_feature_clean` jobs `error` exit 1 | the shim's sandbox for `ghcr.io/bigbio/quantms-rescoring:0.0.25` had lost most of its 90,482 files (the host's large-directory file loss), so the shim tried to rebuild it and ghcr.io answered `TOOMANYREQUESTS` | rebuilt the sandbox with `apptainer build --sandbox` (succeeded after the rate limit window), re-wrote its manifest; the shim reuses it |
+| `MSGFPlusAdapter` killed (SIGKILL, exit 9) | the whole agent session runs in one Apptainer memory cgroup (~8.5 GB anon); Galaxy + two duplicate celery workers + their forkservers used ~7.5 GB, so the JVM was OOM-killed | killed the duplicate celery workers and the stale planemo runs (down to ~5.4 GB); MS-GF+ then succeeded |
+| `PercolatorAdapter` `the value 'NaN' was used but is not valid` (or percolator 3.09 `Reached strange feature with val=nan`) | one decoy PSM (scan 4561, Comet) in the union bundle carries `StdevErrorAll`/`StdevErrorTop7` = string `"NaN"` (degenerate variance); OpenMS 3.6.0 (bioconda) does not clamp it, OpenMS after 3.6.0 does | new `Sanitize non-finite search features` step (`tp_awk_tool`, format inherited, `value="NaN"` → `"0.0"` for the four stdev features; a no-op when all finite) ahead of Percolator in all three workflows |
+| `IsobaricWorkflow` `Wrong number of cells in line 8` / `Spectra file does not exist` | the `--twotables` design (two tables, no blank line in the Galaxy tool version) and bare `Spectra_Filepath` values while the wrapper stages the spectra under `in_cond.in/0/` | new `Rewrite design spectra paths` step (`tp_awk_tool`): first table only, column prefixed; MSstatsConverter keeps the untouched design |
+| IsobaricWorkflow's 4,918 PSMs did not match the Nextflow profile | its `in_id` was wired to `Convert PSMs to idXML/out` (pre-Percolator union) while the Percolator output was unconnected | wire `Percolator PSM rescoring/out` into `IsobaricWorkflow` in both isobaric variants; the corrected run gives 3,097 PSMs |
+| `planemo test --engine external_galaxy` upload fails 500 `'BootstrapAdminUser' object has no attribute '_sa_instance_state'` | `master_api_key` maps to a non-persisted bootstrap user | use the persisted user's key from `api_keys` in `galaxy.sqlite` |
+
+The `tp_awk_tool` output keeps the idXML format because the wrapper declares
+`format_source="infile"`; `IdXML` derives from `GenericXml` → `Text`, so the `format="txt"` input
+accepts the idXML dataset and Galaxy maps the step over the idXML collection.
+
+### Results
+
+Nextflow `test_tmt` (local, profile `test_tmt`: `comet,msgf`, `protocol=TMT`, `psm_level_fdr_cutoff`
+1.0, `protein_level_fdr_cutoff` 0.01): QPX `psm` 3,025, `feature` 3,025, `pg` 3,048, MSstats
+16,278 rows, h5mu 759,422 B; consensusXML 17,331,827 B and mzTab 4,086,897 B in the work dir.
+
+Galaxy like-for-like (`comet,msgf`, no spectrum features, same fixtures and parameters, the
+centroided PXD000001 mzML): `planemo test` 1/1 passed, 15/15 jobs ok, invocation
+`f7e9c13969c80419` — QPX `psm` 3,097, `feature` 3,097, `pg` 3,048, MSstats 16,488 rows, consensusXML
+17,647,798 B, h5mu 810,700 B; **2,808 PSMs identical** to Nextflow on (scan, sequence, charge) (93 %
+of the reference). Search stage parity is exact: Comet 5,586 and MS-GF+ 5,433 PSMs on both sides,
+union 7,674 vs 7,676. The residual — as for LFQ — is container provenance (39 vs 43 Percolator
+features, the `COMET:*` features are missing from the bioconda container).
+
+The Galaxy LFQ comparison stands as recorded in `test-coverage.md` (65 vs 55 PSMs, 42 identical);
+the LFQ union contains no non-finite feature, so the sanitize step is a no-op there.
+
+The 0.7 workflows are re-validated statically (`scripts/check-workflow.py` 0 problems for all three).
+The TMT variant test file now uses the full mzML and the patched SDRF; the delivered variant
+(adding Sage and the spectrum-quality step on top of the executed `comet,msgf` configuration) and the
+single-file variant remain unexecuted end to end.

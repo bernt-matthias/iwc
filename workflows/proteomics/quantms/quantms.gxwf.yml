@@ -27,6 +27,7 @@ comments:
   - Predict MS2 and retention-time features
   - Add spectrum quality features
   - Convert PSMs to idXML
+  - Sanitize non-finite search features
   - Percolator PSM rescoring
   - Index identifications against the FASTA
   color: green
@@ -913,6 +914,26 @@ steps:
         force: false
         test: 'False'
       OPTIONAL_OUTPUTS: []
+  sanitize_features:
+    label: Sanitize non-finite search features
+    doc: 'OpenMS 3.6.0 passes non-finite MS-GF+ fragment-error standard deviations (StdevErrorAll, StdevErrorTop7, StdevRelErrorAll, StdevRelErrorTop7) straight into the Percolator feature matrix, where the Percolator library rejects a NaN value and aborts the run. Newer OpenMS (including the source image) clamps them to 0.0 in PercolatorFeatureSetHelper::addMSGFFeatures; this step applies the same rewrite to the idXML so the released wrapper container can run. It is a no-op when every value is finite.'
+    position:
+      top: 760
+      left: 1400
+    tool_id: toolshed.g2.bx.psu.edu/repos/bgruening/text_processing/tp_awk_tool/9.12+galaxy0
+    tool_version: 9.12+galaxy0
+    tool_shed_repository:
+      changeset_revision: 54b63b99ef63
+      name: text_processing
+      owner: bgruening
+      tool_shed: toolshed.g2.bx.psu.edu
+    in:
+      infile: Convert PSMs to idXML/out
+    out:
+    - id: outfile
+    tool_state:
+      code: 'BEGIN{split("StdevErrorAll StdevErrorTop7 StdevRelErrorAll StdevRelErrorTop7", n, " ")} { for (i=1;i<=4;i++) gsub("name=\"" n[i] "\" value=\"NaN\"", "name=\"" n[i] "\" value=\"0.0\""); print }'
+      variables: []
   psm_rescoring:
     label: Percolator PSM rescoring
     doc: 'PercolatorAdapter rescoring with the `pep` score type: converts the Comet hits into Percolator
@@ -933,7 +954,7 @@ steps:
       owner: galaxyp
       tool_shed: toolshed.g2.bx.psu.edu
     in:
-      in_cond|in: Convert PSMs to idXML/out
+      in_cond|in: Sanitize non-finite search features/outfile
       adv_opts|decoy_pattern: decoy_string
       best_per_spectrum_only: best_per_spectrum_only
       score|fdr: run_fdr_cutoff
@@ -1401,4 +1422,4 @@ steps:
       title: ''
       comment: ''
 license: MIT
-release: '0.6'
+release: '0.7'

@@ -1,29 +1,41 @@
 - doc: |
-    Test outline for the isobaric (TMT) variant — DRAFT, never executed.
+    Isobaric (TMT) variant — the source's `conf/tests/test_tmt.config` (TMT 6-plex PXD000001,
+    Erwinia carotovora, `add_decoys = true`, `decoy_string = "rev"`, `protocol = TMT`,
+    `psm_level_fdr_cutoff = 1.0`, `protein_level_fdr_cutoff = 0.01`, 25 ppm precursor / 0.2 Da
+    fragment, 6..40 aa, Trypsin/P, Methylthio (C) + TMT6plex (N-term/K) fixed, Oxidation (M)
+    variable). The variant searches with `comet,sage,msgf` and adds the spectrum-quality step.
 
-    Built from the source's `conf/tests/test_tmt.config` (TMT 6-plex PXD000001, Erwinia
-    carotovora, `search_engines = "comet,msgf"`, `add_decoys = true`, `decoy_string = "rev"`)
-    and the fixture set of the published quantms-rescoring wrappers, whose test data contains a
-    732 kB truncated mzML of the same run.
+    Fixtures:
+    * SDRF: `test-data/PXD000001.with-dda.sdrf.tsv` — the upstream tmt_ci SDRF plus the
+      `comment[proteomics data acquisition method]` column that quantmsutils_checksamplesheet
+      0.0.31 requires (the Nextflow profile uses an older quantms-utils that does not).
+    * mzML: the full, already centroided TMT run (78 MB, 7534 scans) from the quantms-rescoring
+      test data; the 732 kB copy in tools-galaxyp is truncated and yields no usable MS-GF+ spectra.
+    * FASTA: the upstream tmt_ci Erwinia database (target only; `add_decoys = true` prepends the
+      `rev` decoys).
 
-    Status: this file has never been run. The environment in which the label-free workflow was
-    verified lost its Galaxy installation and container runtime, so the file exists to make the
-    variant lint-clean and to record the intended inputs; the first `planemo test` run will need
-    to confirm that the truncated spectra still yield identifications and that the design/decoy
-    parameters fit. See ledger entry tmt-variant-untested.
+    This variant has not been executed end-to-end; the like-for-like `comet,msgf` comparison copy
+    (no Sage, no spectrum features, same parameters and fixtures) ran green as a planemo test
+    (15/15 jobs) — see test-coverage.md.
   job:
     sdrf:
       class: File
-      location: https://raw.githubusercontent.com/bigbio/quantms-test-datasets/quantms/testdata/tmt_ci/PXD000001.sdrf.tsv
+      location: ../test-data/PXD000001.with-dda.sdrf.tsv
       filetype: sdrf.tsv
+      hashes:
+      - hash_function: SHA-1
+        hash_value: dee545aba07c46fbce7b3e49c3ed2797f587b9a6
     mzml:
       class: Collection
       collection_type: list
       elements:
       - class: File
         identifier: TMT_Erwinia_1uLSike_Top10HCD_isol2_45stepped_60min_01
-        location: https://raw.githubusercontent.com/galaxyproteomics/tools-galaxyp/master/tools/quantms-rescoring/test-data/TMT_Erwinia_1uLSike_Top10HCD_isol2_45stepped_60min_01.mzML
+        location: https://raw.githubusercontent.com/bigbio/quantms-rescoring/main/tests/test_data/TMT_Erwinia_1uLSike_Top10HCD_isol2_45stepped_60min_01.mzML
         filetype: mzml
+        hashes:
+        - hash_function: SHA-1
+          hash_value: 5e7e31a2cc1238284fd7937af4909e9d90daa0f1
     database:
       class: File
       location: https://raw.githubusercontent.com/bigbio/quantms-test-datasets/quantms/testdata/tmt_ci/erwinia_carotovora.fasta
@@ -31,11 +43,11 @@
     add_decoys: true
     decoy_string: rev
     decoy_method: reverse
-    instrument: high_res
+    instrument: low_res
     best_per_spectrum_only: true
     run_fdr_cutoff: 0.1
     psm_level_fdr_cutoff: 1.0
-    protein_level_fdr_cutoff: 1.0
+    protein_level_fdr_cutoff: 0.01
     min_peptide_length: 6
     max_peptide_length: 40
     accession: ''
