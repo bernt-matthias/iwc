@@ -1283,3 +1283,61 @@ The combined workflow still searches with the label-free parameters (Carbamidome
 `automatic`/`CID`/`high_res`, Sage 5 ppm/0.03 Da): fixed modifications and MS-GF+'s `protocol` are
 wrapper parameters that cannot be derived from the SDRF, so a TMT run needs the TMT variant. Its
 full `test_lfq` fixture test is verified in the following run (see test-coverage.md).
+
+## 19. Two defects of the 0.8 combined workflow (0.8 follow-up)
+
+Two problems reported after the 0.8 delivery, both reproducible on Galaxy 26.1.
+
+### A conditional step's output cannot feed a required input in the editor
+
+Galaxy's workflow editor marks every output of a step with a `when` expression as optional
+(`terminals.ts`: `optional = attr.optional || Boolean(step.when)`) and refuses the connection when
+the target input is neither optional nor `multiple` (`_producesAcceptableDatatypeAndOptionalness`:
+`Cannot connect an optional output to a non-optional input`). In the combined workflow
+`IsobaricWorkflow/out` (conditional) fed `MSstatsConverter/in` (required). It ran at runtime but
+the editor will not draw or accept it.
+
+Fix: `MSstatsConverter.in` now comes from the non-conditional `Pick the experiment consensusXML`
+(`pick_value`, whose data inputs are optional and whose output is not). In the isobaric branch the
+pick returns the IsobaricWorkflow consensusXML (the ProteomicsLFQ branch is skipped → null); in the
+label-free branch it returns the ProteomicsLFQ consensusXML and MSstatsConverter is skipped anyway.
+A scan of all connections of conditional steps against the tool schemas finds no other violation
+(pick_value inputs are optional, pmultiqc's `mztab` input is `multiple`, its `ms_info` input is
+optional, IsobaricWorkflow's `exp_design` input is optional).
+
+### `psm_score` / `protein_score`: `Parameter 'protein_score': an integer or workflow parameter is required Using default: 'nan'.`
+
+Loading either isobaric variant into Galaxy showed, for the IsobaricWorkflow step:
+
+```
+Step 41: Isobaric quantification
+    Parameter 'protein_score': an integer or workflow parameter is required Using default: 'nan'.
+    Parameter 'psm_score': an integer or workflow parameter is required Using default: 'nan'.
+```
+
+Reproduced via `GET /api/workflows/{id}/download?style=editor` (`upgrade_messages` for the step).
+Cause: the workflow YAML had `psm_score: .nan` (YAML float NaN); gxformat2's native conversion emits
+JSON `null` for it (JSON cannot carry NaN), and IsobaricWorkflow's `psm_score` / `protein_score`
+parameters are **required** floats (CTD gives them default `nan`, but CTDConverter hardcodes
+`optional=false` for defaulted numeric parameters). `FloatToolParameter.from_json(None)` raises and
+`check_and_update_param_values` falls back to the default `'nan'` with the message. This is exactly
+the situation described in tools-galaxyp PR #866 for IDFilter's score filters ("gxwf cannot express
+a non-optional float with the value 'nan'").
+
+Fix in two parts:
+
+* **Workflow (now)**: pass the value as the JSON-safe string `'nan'`
+  (`psm_score: 'nan'`, `protein_score: 'nan'`); `float('nan')` is accepted by the float parameter and
+  Galaxy then loads both variants without upgrade messages (verified by re-uploading to the kept
+  Galaxy). Note `gxwf validate` still reports these two parameters because its schema check wants a
+  finite number for a non-optional float — it did so for `.nan` as well.
+* **Wrapper (proper fix, tools-galaxyp branch `fix/isobaricworkflow-optional-score-filters`)**:
+  declare `psm_score` and `protein_score` `optional="true"`, and restore the CTD default NaN in the
+  command when they arrive empty (`fill_ctd.py` turns an unset optional float into `value=""`, which
+  OpenMS 3.6.0 parses as 0.0 — logged as `Double conversion error of ""` — i.e. an *active* filter
+  instead of disabled; the command rewrites `value=""` to `value="nan"` for the two ITEMs). Version
+  pinned to `@TOOL_VERSION@+galaxy1`; regression test with `value_json="null"` asserting the ctd_out
+  carries `value="nan"`. Verified in the container (patched ctd run is byte-identical to the NaN
+  baseline, no conversion error) and with `planemo test tools/openms/IsobaricWorkflow.xml` (2/2
+  pass). Once that revision is on the Tool Shed the workflow pin moves to it and the two parameters
+  can be left unset (`null`).

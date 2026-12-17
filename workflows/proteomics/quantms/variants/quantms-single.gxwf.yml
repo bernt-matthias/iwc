@@ -1501,8 +1501,8 @@ steps:
         __current_case__: 0
       exp_design: null
       calculate_id_purity: false
-      psm_score: .nan
-      protein_score: .nan
+      psm_score: 'nan'
+      protein_score: 'nan'
       delete_unreferenced_peptide_hits: false
       inference_method: aggregation
       proteinFDR: 1.0
@@ -1785,7 +1785,10 @@ steps:
       the converter.
 
       Runs only for isobaric experiments, with the same `when` trigger as IsobaricWorkflow: when IsobaricWorkflow is skipped
-      its outputs are null, so this step has to be skipped as well.'
+      its outputs are null, so this step has to be skipped as well.  Its input is the picked experiment consensusXML
+      (`Pick the experiment consensusXML`) rather than the IsobaricWorkflow output directly: outputs of conditional steps
+      are optional in the workflow editor and cannot be connected to a required tool input; the pick_value output is not
+      conditional and carries the isobaric consensusXML in the isobaric branch.'
     position:
       top: 1120
       left: 2660
@@ -1797,7 +1800,7 @@ steps:
       owner: galaxyp
       tool_shed: toolshed.g2.bx.psu.edu
     in:
-      in: Isobaric quantification/out
+      in: Pick the experiment consensusXML/data_param
       in_design: Generate experimental design/experimental_design
       when: Is the experiment isobaric?/boolean_param
     out:

@@ -36,6 +36,23 @@ canvas layout.
   The label-free branch reproduces the per-mode workflow exactly: 184 PSMs (10 decoys, 100 %
   identical on scan/peptide/charge), 102 features, 38 protein groups, 90 MSstats rows, h5mu
   139,536 B, MultiQC 2,588,834 B, 6 idXML and 8 QPX tables.
+- **Workflow-editor validity of the conditional isobaric tail**: Galaxy's editor marks outputs of a
+  conditional (`when`) step as optional and refuses to connect an optional output to a non-optional
+  input (`Cannot connect an optional output to a non-optional input`). MSstatsConverter's `in` hence
+  now comes from `Pick the experiment consensusXML` (`pick_value`, whose inputs are optional and
+  whose output is not) instead of directly from the conditional IsobaricWorkflow; in the isobaric
+  branch the pick yields the IsobaricWorkflow consensusXML, in the label-free branch it yields the
+  ProteomicsLFQ one and MSstatsConverter is skipped anyway
+- **`psm_score` / `protein_score` are written as the string `'nan'`** in the isobaric variants
+  instead of YAML `.nan`: YAML NaN becomes JSON null, which a required float parameter rejects with
+  `Parameter 'protein_score': an integer or workflow parameter is required Using default: 'nan'.`
+  on every load. The string `'nan'` is accepted by the float parameter (`float('nan')`) and loads
+  cleanly. The proper wrapper fix — the same as tools-galaxyp PR #866 for IDFilter: mark both
+  parameters optional and restore the CTD default NaN for empty values in the command — is prepared
+  on the tools-galaxyp branch `fix/isobaricworkflow-optional-score-filters` (verified with
+  `planemo test`); once that revision is on the Tool Shed the workflows can move to the new pin and
+  leave both parameters unset
+
 
 ## [0.7] - 2026-12-15
 

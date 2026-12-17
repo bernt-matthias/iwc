@@ -840,6 +840,46 @@ discoveries:
     The labelling-mode decision works for the TMT/iTRAQ labels the source emits ('TMT126',
     'iTRAQ114', 'label free sample').
 
+- id: conditional-step-outputs-are-optional-in-editor
+  raised_by: run-workflow-test (0.8 follow-up, operator report)
+  evidence: >-
+    Galaxy's workflow editor marks every output of a step with a `when` expression as optional
+    (client/src/components/Workflow/Editor/modules/terminals.ts: optional = attr.optional ||
+    Boolean(step.when)) and refuses to connect an optional output to a non-optional input
+    (_producesAcceptableDatatypeAndOptionalness: "Cannot connect an optional output to a non-optional
+    input", unless the input is multiple).  In the combined workflow the conditional IsobaricWorkflow
+    output was connected directly to MSstatsConverter's required `in` input, so the editor rejects
+    that connection even though it runs.  Connecting through `Pick the experiment consensusXML`
+    (pick_value, whose data inputs are optional and whose output is not conditional) keeps the
+    runtime behaviour (in the isobaric branch the pick selects the IsobaricWorkflow consensusXML; in
+    the label-free branch it selects ProteomicsLFQ and MSstatsConverter is skipped) and passes the
+    editor rule.
+  impact: >-
+    Conditional steps' outputs must only feed inputs that are optional or multiple, or a non-
+    conditional pick_value / filter step first.  The other conditional steps of the combined workflow
+    are safe (they feed pick_value's optional inputs; pmultiqc's mztab input is multiple, its ms_info
+    input optional; IsobaricWorkflow's exp_design input is optional).
+- id: isobaricworkflow-nan-params-required
+  raised_by: run-workflow-test (0.8 follow-up, operator report)
+  evidence: >-
+    IsobaricWorkflow's psm_score and protein_score parameters are CTD-generated required floats with
+    default nan (CTD: required="false" but CTDConverter hardcodes optional=false for defaulted numeric
+    parameters).  A workflow cannot express a required float with the value 'nan': gxformat2
+    normalizes YAML `.nan` to JSON null, and Galaxy's workflow load logs "Parameter 'protein_score':
+    an integer or workflow parameter is required Using default: 'nan'." (reproduced on Galaxy 26.1 via
+    the editor-style workflow download: upgrade_messages for step index 40).  Exactly the situation
+    PR #866 fixed for IDFilter's score filters.  In the wrapper, leaving the values unset sends
+    value="" through fill_ctd.py, and OpenMS 3.6.0 parses the empty string as 0.0 (logged as "Double
+    conversion error of """): an active score filter instead of the NaN default.  Verified in the
+    OpenMS 3.6 container: with value="" psm_score/protein_score become 0.0; with the wrapper command
+    rewriting value="" to nan the run is identical to the NaN baseline and logs no conversion error.
+  impact: >-
+    Wrapper fix on tools-galaxyp branch fix/isobaricworkflow-optional-score-filters (params
+    optional=true + empty->nan rewrite in the command + regression test, version pinned to
+    +galaxy1; planemo test 2/2 pass).  Until that revision is on the Tool Shed the workflows pass
+    the values as the string 'nan' (float('nan') is accepted, load is clean); afterwards they can pin
+    the new revision and leave the two parameters unset.
+
 decisions:
 - id: protein-database-required-fasta-input
   decided_by: nextflow-summary-to-galaxy-reference-data
@@ -1385,3 +1425,19 @@ decisions:
   evidence:
   - when-trigger-takes-step-output-connection
   - label-detection-awk-case-sensitive
+- id: keep-isobaric-scores-as-nan-string-until-wrapper-published
+  decided_by: run-workflow-test (0.8 follow-up)
+  decision: >-
+    Keep psm_score/protein_score at nan (as the YAML string 'nan') in the two isobaric workflow
+    variants for now, route MSstatsConverter's consensusXML input through the existing
+    `Pick the experiment consensusXML` step, and prepare the analogous-to-#866 wrapper fix on a
+    tools-galaxyp branch.
+  rationale: >-
+    The workflows pin the published openms_isobaricworkflow revision (3.6+galaxy0, required score
+    filters).  The string 'nan' loads cleanly there and stays valid once the optional-parameter
+    revision (3.6+galaxy1) is published, at which point the pin can move and the values can be left
+    unset.  The consensusXML pick is the minimal change that makes the conditional-output connection
+    valid in the editor without adding a step.
+  evidence:
+  - conditional-step-outputs-are-optional-in-editor
+  - isobaricworkflow-nan-params-required

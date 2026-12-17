@@ -991,8 +991,8 @@ steps:
         __current_case__: 0
       exp_design: null
       calculate_id_purity: false
-      psm_score: .nan
-      protein_score: .nan
+      psm_score: 'nan'
+      protein_score: 'nan'
       delete_unreferenced_peptide_hits: false
       inference_method: aggregation
       proteinFDR: 1.0
