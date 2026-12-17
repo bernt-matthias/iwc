@@ -1,13 +1,13 @@
 class: GalaxyWorkflow
 label: "quantms label-free + isobaric in one workflow (SDRF-derived branch) \u2014 bigbio/quantms \u2192 Galaxy"
-doc: "bigbio/quantms carries both the label-free and the isobaric branch in one Nextflow workflow and decides between them\
-  \ at runtime from the SDRF `comment[label]` column (workflows/quantms.nf: Channel.branch on meta.labelling_type). This variant\
-  \ reproduces that in one Galaxy workflow: the shared identification chain runs once, two expression-tool steps read the\
-  \ labelling type out of the SDRF, and the two quantification tails are gated on the resulting boolean via `when`. Consequences\
-  \ of the static graph: the gates ride on each OpenMS wrapper\u2019s `adv_opts|force` parameter (connected from the derived\
-  \ boolean, so `-force` is only ever set on the branch that runs), skipped steps yield skipped datasets which `pick_value`\
-  \ (pick_style first) drops, and the reporting steps (pmultiqc, mzML statistics) stay in the per-mode workflows because their\
-  \ wrappers expose no parameter to gate on."
+doc: 'Galaxy port of bigbio/quantms as one workflow for both quantification branches. The shared identification chain (Comet,
+  Sage and MS-GF+ searches, multi-engine union, optional DeepLC annotation, spectrum-quality features, Percolator rescoring,
+  PeptideIndexer) runs once; two `tp_awk_tool` steps read `comment[label]` from the SDRF, `param_value_from_file` turns the
+  result into `expression.json` booleans (`Is the experiment isobaric?`, `Is the experiment label-free?`), and the label-free
+  (ProteomicsLFQ + mzML statistics + pmultiqc) and isobaric (IsobaricWorkflow + MSstatsConverter) tails are gated with the
+  conditionally-skip trigger (`when: $(inputs.when)` on the extra `when` input connection). `pick_value` then selects the
+  PSM bundle, the consensusXML and the MSstats table of whichever branch ran, feeding one QPX step. Search parameters (fixed
+  modifications, MS-GF+ protocol) are those of the label-free profile: the wrapper parameters are not derived from the SDRF.'
 inputs:
   sdrf:
     position:
@@ -309,6 +309,84 @@ steps:
               __class__: ConnectedValue
           - value:
               __class__: ConnectedValue
+  label_isobaric:
+    label: Detect isobaric labelling (SDRF comment[label])
+    doc: "Reads `comment[label]` from the SDRF header, takes the value of its first data row and prints `tmt or itraq` as\
+      \ `true` or `false` \u2014 the per-experiment labelling decision the source derives from `meta.labelling_type`."
+    position:
+      top: 120
+      left: 1110
+    tool_id: toolshed.g2.bx.psu.edu/repos/bgruening/text_processing/tp_awk_tool/9.12+galaxy0
+    tool_version: 9.12+galaxy0
+    tool_shed_repository:
+      changeset_revision: 54b63b99ef63
+      name: text_processing
+      owner: bgruening
+      tool_shed: toolshed.g2.bx.psu.edu
+    in:
+      infile: sdrf
+    out:
+    - id: outfile
+    tool_state:
+      code: BEGIN{FS="\t"} NR==1{for(i=1;i<=NF;i++) if($i=="comment[label]") c=i; next} c && !d { d=1; if (tolower($c) ~ /(tmt|itraq)/)
+        print "true"; else print "false" }
+      variables: []
+  label_labelfree:
+    label: Detect label-free labelling (SDRF comment[label])
+    doc: "Reads `comment[label]` from the SDRF header, takes the value of its first data row and prints `label free` as `true`\
+      \ or `false` \u2014 the per-experiment labelling decision the source derives from `meta.labelling_type`."
+    position:
+      top: 120
+      left: 1310
+    tool_id: toolshed.g2.bx.psu.edu/repos/bgruening/text_processing/tp_awk_tool/9.12+galaxy0
+    tool_version: 9.12+galaxy0
+    tool_shed_repository:
+      changeset_revision: 54b63b99ef63
+      name: text_processing
+      owner: bgruening
+      tool_shed: toolshed.g2.bx.psu.edu
+    in:
+      infile: sdrf
+    out:
+    - id: outfile
+    tool_state:
+      code: BEGIN{FS="\t"} NR==1{for(i=1;i<=NF;i++) if($i=="comment[label]") c=i; next} c && !d { d=1; if (tolower($c) ~ /label
+        free/) print "true"; else print "false" }
+      variables: []
+  is_isobaric:
+    label: Is the experiment isobaric?
+    doc: "Cast the awk output to a boolean. `param_value_from_file` stores it as an `expression.json` dataset, which is what\
+      \ Galaxy parses when the value is used in a `when` expression \u2014 the mechanism that lets a *derived* value gate\
+      \ a step."
+    position:
+      top: 270
+      left: 1110
+    tool_id: param_value_from_file
+    tool_version: 0.1.0
+    in:
+      input1: Detect isobaric labelling (SDRF comment[label])/outfile
+    out:
+    - id: boolean_param
+    tool_state:
+      param_type: boolean
+      remove_newlines: true
+  is_label_free:
+    label: Is the experiment label-free?
+    doc: "Cast the awk output to a boolean. `param_value_from_file` stores it as an `expression.json` dataset, which is what\
+      \ Galaxy parses when the value is used in a `when` expression \u2014 the mechanism that lets a *derived* value gate\
+      \ a step."
+    position:
+      top: 270
+      left: 1310
+    tool_id: param_value_from_file
+    tool_version: 0.1.0
+    in:
+      input1: Detect label-free labelling (SDRF comment[label])/outfile
+    out:
+    - id: boolean_param
+    tool_state:
+      param_type: boolean
+      remove_newlines: true
   mzml_indexing:
     label: Index mzML
     doc: "FileConverter rewrites every mzML, which makes OpenMS write a spectrum index (mzML index list\noffset) and normalises\
@@ -318,7 +396,7 @@ steps:
       \ unchanged.\n"
     position:
       top: 20
-      left: 1160
+      left: 1680
     tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_fileconverter/FileConverter/3.6+galaxy1
     tool_version: 3.6+galaxy1
     tool_shed_repository:
@@ -375,7 +453,7 @@ steps:
       '
     position:
       top: 120
-      left: 1160
+      left: 1680
     tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_cometadapter/CometAdapter/3.6+galaxy0
     tool_version: 3.6+galaxy0
     tool_shed_repository:
@@ -454,84 +532,6 @@ steps:
         test: 'False'
       OPTIONAL_OUTPUTS:
       - out_idparquet_FLAG
-  msgf_search:
-    label: MSGF+ database search
-    doc: 'MSGFPlusAdapter runs MS-GF+ on the same mzML and FASTA and writes an idparquet bundle, the third
-
-      engine of the source''s search fan (`search_engines`). The parameters follow
-
-      `modules/local/openms/msgf/main.nf`: `Trypsin/P` (the source loosens the enzyme for MS-GF+ so the
-
-      cutting rules match the other engines), `-tryptic fully`, CID fragments, high-res instrument,
-
-      charges 2-4, 6-40 residues, at most 3 modifications and 2 missed cleavages, 5 ppm precursors,
-
-      isotope range 0,1, IL-equivalent peptide indexing and `unmatched_action warn`. The wrapper
-
-      builds the MS-GF+ index itself (`reindex`), so no separate indexing step is needed.
-
-      '
-    position:
-      top: 300
-      left: 1160
-    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_msgfplusadapter/MSGFPlusAdapter/3.6+galaxy0
-    tool_version: 3.6+galaxy0
-    tool_shed_repository:
-      changeset_revision: 2cd98b91453b
-      name: openms_msgfplusadapter
-      owner: galaxyp
-      tool_shed: toolshed.g2.bx.psu.edu
-    in:
-      in: Index mzML/out
-      database: Merge target and decoy database/data_param
-      min_peptide_length: min_peptide_length
-      max_peptide_length: max_peptide_length
-    out:
-    - id: out_idparquet
-    tool_state:
-      precursor_mass_tolerance: 5.0
-      precursor_error_units: ppm
-      isotope_error_range: 0,1
-      fragment_method: CID
-      instrument: high_res
-      enzyme: Trypsin/P
-      protocol: automatic
-      tryptic: fully
-      min_precursor_charge: 2
-      max_precursor_charge: 4
-      matches_per_spec: 1
-      min_peaks: 10
-      add_features: true
-      max_mods: 3
-      max_missed_cleavages: 2
-      fixed_modifications:
-      - Carbamidomethyl (C)
-      variable_modifications:
-      - Oxidation (M)
-      allow_dense_centroided_peaks: false
-      conf: null
-      reindex: true
-      PeptideIndexing:
-        decoy_string: ''
-        decoy_string_position: prefix
-        missing_decoy_action: warn
-        write_protein_sequence: false
-        write_protein_description: false
-        keep_unreferenced_proteins: false
-        unmatched_action: warn
-        aaa_max: 3
-        mismatches_max: 0
-        IL_equivalent: true
-        allow_nterm_protein_cleavage: true
-        enzyme:
-          name: auto
-          specificity: auto
-      adv_opts:
-        legacy_conversion: false
-        force: false
-        test: 'False'
-      OPTIONAL_OUTPUTS:
-      - out_idparquet_FLAG
   sage_search:
     label: Sage database search
     doc: 'SageAdapter (OpenMS) runs the Sage search engine on the same mzML run and FASTA, with the
@@ -548,8 +548,8 @@ steps:
 
       '
     position:
-      top: 210
-      left: 1160
+      top: 120
+      left: 1900
     tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_sageadapter/SageAdapter/3.6+galaxy0
     tool_version: 3.6+galaxy0
     tool_shed_repository:
@@ -623,6 +623,84 @@ steps:
         test: 'False'
       OPTIONAL_OUTPUTS:
       - out_idparquet_FLAG
+  msgf_search:
+    label: MSGF+ database search
+    doc: 'MSGFPlusAdapter runs MS-GF+ on the same mzML and FASTA and writes an idparquet bundle, the third
+
+      engine of the source''s search fan (`search_engines`). The parameters follow
+
+      `modules/local/openms/msgf/main.nf`: `Trypsin/P` (the source loosens the enzyme for MS-GF+ so the
+
+      cutting rules match the other engines), `-tryptic fully`, CID fragments, high-res instrument,
+
+      charges 2-4, 6-40 residues, at most 3 modifications and 2 missed cleavages, 5 ppm precursors,
+
+      isotope range 0,1, IL-equivalent peptide indexing and `unmatched_action warn`. The wrapper
+
+      builds the MS-GF+ index itself (`reindex`), so no separate indexing step is needed.
+
+      '
+    position:
+      top: 120
+      left: 2120
+    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_msgfplusadapter/MSGFPlusAdapter/3.6+galaxy0
+    tool_version: 3.6+galaxy0
+    tool_shed_repository:
+      changeset_revision: 2cd98b91453b
+      name: openms_msgfplusadapter
+      owner: galaxyp
+      tool_shed: toolshed.g2.bx.psu.edu
+    in:
+      in: Index mzML/out
+      database: Merge target and decoy database/data_param
+      min_peptide_length: min_peptide_length
+      max_peptide_length: max_peptide_length
+    out:
+    - id: out_idparquet
+    tool_state:
+      precursor_mass_tolerance: 5.0
+      precursor_error_units: ppm
+      isotope_error_range: 0,1
+      fragment_method: CID
+      instrument: high_res
+      enzyme: Trypsin/P
+      protocol: automatic
+      tryptic: fully
+      min_precursor_charge: 2
+      max_precursor_charge: 4
+      matches_per_spec: 1
+      min_peaks: 10
+      add_features: true
+      max_mods: 3
+      max_missed_cleavages: 2
+      fixed_modifications:
+      - Carbamidomethyl (C)
+      variable_modifications:
+      - Oxidation (M)
+      allow_dense_centroided_peaks: false
+      conf: null
+      reindex: true
+      PeptideIndexing:
+        decoy_string: ''
+        decoy_string_position: prefix
+        missing_decoy_action: warn
+        write_protein_sequence: false
+        write_protein_description: false
+        keep_unreferenced_proteins: false
+        unmatched_action: warn
+        aaa_max: 3
+        mismatches_max: 0
+        IL_equivalent: true
+        allow_nterm_protein_cleavage: true
+        enzyme:
+          name: auto
+          specificity: auto
+      adv_opts:
+        legacy_conversion: false
+        force: false
+        test: 'False'
+      OPTIONAL_OUTPUTS:
+      - out_idparquet_FLAG
   psm_clean:
     label: Merge and clean engine PSMs
     doc: 'The source pipeline does not hand the raw per-engine hits to Percolator: with more than one
@@ -649,8 +727,8 @@ steps:
 
       '
     position:
-      top: 390
-      left: 1160
+      top: 240
+      left: 1680
     tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/quantmsrescoring_psm_feature_clean/quantmsrescoring_psm_feature_clean/0.0.25+galaxy0
     tool_version: 0.0.25+galaxy0
     tool_shed_repository:
@@ -671,6 +749,99 @@ steps:
       - idparquet: null
       - idparquet: null
       mzml: null
+  ms_rescore_features:
+    label: Predict MS2 and retention-time features
+    doc: "`rescoring msrescore2feature` annotates the PSM bundle with predicted features \u2014 MS2PIP fragment\nintensities,\
+      \ DeepLC retention times and optionally AlphaPeptDeep predictions, plus the\ncalibration/valid-correlation bookkeeping\
+      \ \u2014 and writes the annotated bundle. This is the\nsource's `MSRESCORE_FEATURES` step, which it runs instead of\
+      \ the plain union when\n`ms2features_enable` is set; here it runs *after* the union so the workflow keeps both the\n\
+      cleaned multi-engine table and the predictions.\nRequirement: the wrapper references both data tables unconditionally,\
+      \ so the target Galaxy must have the `ms2pip_models` and `alphapeptdeep_models` data managers (galaxyp) run once. The\
+      \ values below name the installed bundles: `ms2pip_4.2.0_CID` (the label-free BSA test data is CID; install another\
+      \ model with the data manager for HCD/TMT data) and `alphapeptdeep_v3_generic_1.4.1` (the only AlphaPeptDeep v3 bundle;\
+      \ its select must carry a value even though `alphapeptdeep` is not in `feature_generators`). Without those bundles the\
+      \ step fails validation. Only `deeplc` is enabled: the published wrapper (0.0.25+galaxy0) passes `$mzml`, the object\
+      \ store path `dataset_<uuid>.dat`, as `--mzml`; the MS2Rescore `infer_spectrum_path` helper requires a file name ending\
+      \ in `.mzML`/`.mgf`/`.d` or a directory, so the MS2PIP and AlphaPeptDeep generators fail on any real Galaxy dataset\
+      \ (their wrapper tests pass because Galaxy tool tests keep the original `*.mzML` test-data file names). DeepLC predicts\
+      \ retention times from the peptide sequence and does not read the spectrum, so it runs. Re-enable `ms2pip` / `alphapeptdeep`\
+      \ here once the wrapper stages the spectrum under the name of the run.\nTailored to the label-free branch: the step\
+      \ is gated with the `when` trigger fed by `Is the experiment label-free?`."
+    position:
+      top: 340
+      left: 1680
+    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/quantmsrescoring_msrescore2feature/quantmsrescoring_msrescore2feature/0.0.25+galaxy0
+    tool_version: 0.0.25+galaxy0
+    tool_shed_repository:
+      changeset_revision: 230a7e3b2b0c
+      name: quantmsrescoring_msrescore2feature
+      owner: galaxyp
+      tool_shed: toolshed.g2.bx.psu.edu
+    in:
+      engines_0|idparquet: Merge and clean engine PSMs/output
+      mzml: Index mzML/out
+      when: Is the experiment label-free?/boolean_param
+    out:
+    - id: output
+    tool_state:
+      engines:
+      - idparquet: null
+      mzml: null
+      feature_generators:
+      - deeplc
+      ms2pip:
+        ms2pip_bundle: ms2pip_4.2.0_CID
+        force_model: false
+        find_best_model: false
+      deeplc:
+        calibration_set_size: 0.2
+        skip_deeplc_retrain: false
+      alphapeptdeep:
+        alphapeptdeep_bundle: alphapeptdeep_v3_generic_1.4.1
+        retrained_model: null
+        consider_modloss: false
+        transfer:
+          enabled: 'no'
+          __current_case__: 0
+      prediction:
+        ms2_tolerance: 0.05
+        ms2_tolerance_unit: Da
+        valid_correlations_size: 0.7
+      feature_selection:
+        only_features: ''
+    when: $(inputs.when)
+  psm_bundle_pick:
+    label: Pick the PSM bundle
+    doc: The label-free branch annotates the merged PSM bundle with DeepLC features (`Predict MS2 and retention-time features`),
+      the isobaric branch uses the plain union. That step is skipped for isobaric experiments, so its output is null there;
+      this `pick_value` (style `first`) takes the annotated bundle when it exists and falls back to the cleaned union (`Merge
+      and clean engine PSMs`) for the isobaric branch. Both bundle collections are mapped over the runs, and pick_value is
+      mapped over them in turn.
+    position:
+      top: 340
+      left: 1900
+    tool_id: toolshed.g2.bx.psu.edu/repos/iuc/pick_value/pick_value/0.2.0
+    tool_version: 0.2.0
+    tool_shed_repository:
+      changeset_revision: b19e21af9c52
+      name: pick_value
+      owner: iuc
+      tool_shed: toolshed.g2.bx.psu.edu
+    in:
+      style_cond|type_cond|pick_from_0|value: Predict MS2 and retention-time features/output
+      style_cond|type_cond|pick_from_1|value: Merge and clean engine PSMs/output
+    out:
+    - id: data_param
+    tool_state:
+      style_cond:
+        pick_style: first
+        type_cond:
+          param_type: data
+          pick_from:
+          - value:
+              __class__: ConnectedValue
+          - value:
+              __class__: ConnectedValue
   spectrum_features:
     label: Add spectrum quality features
     doc: "`rescoring spectrum2feature` annotates the merged PSM bundle with spectrum-quality features\ncomputed from the mzML\
@@ -678,8 +849,8 @@ steps:
       \ the feature annotation and Percolator when\n`ms2features_snr` is on. The step keeps the identification bundle and\
       \ adds the columns, so it\nis wired after the engine union and before the idXML conversion.\n"
     position:
-      top: 570
-      left: 1160
+      top: 460
+      left: 1680
     tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/quantmsrescoring_spectrum2feature/quantmsrescoring_spectrum2feature/0.0.25+galaxy0
     tool_version: 0.0.25+galaxy0
     tool_shed_repository:
@@ -688,7 +859,7 @@ steps:
       owner: galaxyp
       tool_shed: toolshed.g2.bx.psu.edu
     in:
-      engines_0|idparquet: Merge and clean engine PSMs/output
+      engines_0|idparquet: Pick the PSM bundle/data_param
       mzml: Index mzML/out
     out:
     - id: output
@@ -706,8 +877,8 @@ steps:
 
       '
     position:
-      top: 660
-      left: 1160
+      top: 560
+      left: 1680
     tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_idfileconverter/IDFileConverter/3.6+galaxy0
     tool_version: 3.6+galaxy0
     tool_shed_repository:
@@ -783,8 +954,8 @@ steps:
       this step applies the same rewrite to the idXML so the released wrapper container can run. It is a no-op when every
       value is finite.
     position:
-      top: 760
-      left: 1400
+      top: 660
+      left: 1680
     tool_id: toolshed.g2.bx.psu.edu/repos/bgruening/text_processing/tp_awk_tool/9.12+galaxy0
     tool_version: 9.12+galaxy0
     tool_shed_repository:
@@ -810,8 +981,8 @@ steps:
 
       '
     position:
-      top: 750
-      left: 1160
+      top: 760
+      left: 1680
     tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_percolatoradapter/PercolatorAdapter/3.6+galaxy0
     tool_version: 3.6+galaxy0
     tool_shed_repository:
@@ -884,8 +1055,8 @@ steps:
       \ its\nown indexer accepts.\n      `missing_decoy_action` stays at `warn` (wrapper default is `error`): runs whose peptides\
       \ hit no decoy sequence \u2014 e.g. the two empty BSA runs \u2014 would otherwise abort the step."
     position:
-      top: 840
-      left: 1160
+      top: 860
+      left: 1680
     tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_peptideindexer/PeptideIndexer/3.6+galaxy0
     tool_version: 3.6+galaxy0
     tool_shed_repository:
@@ -925,8 +1096,8 @@ steps:
 
       '
     position:
-      top: 60
-      left: 1960
+      top: 20
+      left: 2660
     tool_id: __SORTLIST__
     tool_version: 1.0.0
     in:
@@ -942,8 +1113,8 @@ steps:
 
       '
     position:
-      top: 140
-      left: 1960
+      top: 120
+      left: 2660
     tool_id: __SORTLIST__
     tool_version: 1.0.0
     in:
@@ -951,84 +1122,6 @@ steps:
     out:
     - id: output
       hide: true
-  label_isobaric:
-    label: Detect isobaric labelling (SDRF comment[label])
-    doc: "Reads `comment[label]` from the SDRF header, takes the value of its first data row and prints `tmt or itraq` as\
-      \ `true` or `false` \u2014 the per-experiment labelling decision the source derives from `meta.labelling_type`."
-    position:
-      top: 840
-      left: 460
-    tool_id: toolshed.g2.bx.psu.edu/repos/bgruening/text_processing/tp_awk_tool/9.12+galaxy0
-    tool_version: 9.12+galaxy0
-    tool_shed_repository:
-      changeset_revision: 54b63b99ef63
-      name: text_processing
-      owner: bgruening
-      tool_shed: toolshed.g2.bx.psu.edu
-    in:
-      infile: sdrf
-    out:
-    - id: outfile
-    tool_state:
-      code: BEGIN{FS="\t"} NR==1{for(i=1;i<=NF;i++) if($i=="comment[label]") c=i; next} c && !d { d=1; if ($c ~ /(tmt|itraq)/)
-        print "true"; else print "false" }
-      variables: []
-  label_labelfree:
-    label: Detect label-free labelling (SDRF comment[label])
-    doc: "Reads `comment[label]` from the SDRF header, takes the value of its first data row and prints `label free` as `true`\
-      \ or `false` \u2014 the per-experiment labelling decision the source derives from `meta.labelling_type`."
-    position:
-      top: 920
-      left: 460
-    tool_id: toolshed.g2.bx.psu.edu/repos/bgruening/text_processing/tp_awk_tool/9.12+galaxy0
-    tool_version: 9.12+galaxy0
-    tool_shed_repository:
-      changeset_revision: 54b63b99ef63
-      name: text_processing
-      owner: bgruening
-      tool_shed: toolshed.g2.bx.psu.edu
-    in:
-      infile: sdrf
-    out:
-    - id: outfile
-    tool_state:
-      code: BEGIN{FS="\t"} NR==1{for(i=1;i<=NF;i++) if($i=="comment[label]") c=i; next} c && !d { d=1; if ($c ~ /label free/)
-        print "true"; else print "false" }
-      variables: []
-  is_isobaric:
-    label: Is the experiment isobaric?
-    doc: "Cast the awk output to a boolean. `param_value_from_file` stores it as an `expression.json` dataset, which is what\
-      \ Galaxy parses when the value is used in a `when` expression \u2014 the mechanism that lets a *derived* value gate\
-      \ a step."
-    position:
-      top: 840
-      left: 740
-    tool_id: param_value_from_file
-    tool_version: 0.1.0
-    in:
-      input1: Detect isobaric labelling (SDRF comment[label])/outfile
-    out:
-    - id: boolean_param
-    tool_state:
-      param_type: boolean
-      remove_newlines: true
-  is_label_free:
-    label: Is the experiment label-free?
-    doc: "Cast the awk output to a boolean. `param_value_from_file` stores it as an `expression.json` dataset, which is what\
-      \ Galaxy parses when the value is used in a `when` expression \u2014 the mechanism that lets a *derived* value gate\
-      \ a step."
-    position:
-      top: 920
-      left: 740
-    tool_id: param_value_from_file
-    tool_version: 0.1.0
-    in:
-      input1: Detect label-free labelling (SDRF comment[label])/outfile
-    out:
-    - id: boolean_param
-    tool_state:
-      param_type: boolean
-      remove_newlines: true
   proteomics_lfq:
     label: ProteomicsLFQ label-free quantification
     doc: "ProteomicsLFQ (OpenMS) performs the second-pass search, feature detection,\nretention-time alignment across runs,\
@@ -1036,10 +1129,12 @@ steps:
       files must be provided in the same order as the spectra files \u2014 the workflow sorts\nboth lists by name upstream\
       \ (Sort mzML/Sort idXML) to preserve the positional\npairing.\n      Gate: runs only when the SDRF says the experiment\
       \ is label-free. The gate rides on `adv_opts|force`, which the wrapper passes to the tool verbatim (`-force` only overrides\
-      \ tool-specific checks), because a skipped step must still be a parameter-driven condition."
+      \ tool-specific checks), because a skipped step must still be a parameter-driven condition.\nRuns only for label-free\
+      \ experiments: the step is gated with the workflow's conditionally-skip trigger (`when: $(inputs.when)`) fed by the\
+      \ SDRF-derived `Is the experiment label-free?` boolean."
     position:
-      top: 240
-      left: 1960
+      top: 220
+      left: 2660
     tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_proteomicslfq/ProteomicsLFQ/3.6+galaxy0
     tool_version: 3.6+galaxy0
     tool_shed_repository:
@@ -1056,7 +1151,7 @@ steps:
       proteinFDR: protein_level_fdr_cutoff
       quantification_method: quantification_method
       PeptideQuantification|quantify_decoys: quantify_decoys
-      adv_opts|force: Is the experiment label-free?/boolean_param
+      when: Is the experiment label-free?/boolean_param
     out:
     - id: out
     - id: out_cxml
@@ -1262,15 +1357,91 @@ steps:
       - out_FLAG
       - out_cxml_FLAG
       - out_msstats_FLAG
-    when: $(inputs['adv_opts|force'])
+    when: $(inputs.when)
+  mzml_stats:
+    label: mzML statistics
+    doc: 'quantms-utils `mzmlstats` extracts the per-run MS statistics (spectra, MS1/MS2 counts, run
+
+      time) that the quality-control report summarizes.
+
+      In the combined workflow the step runs for label-free experiments only (`when` trigger fed by `Is the experiment label-free?`).'
+    position:
+      top: 340
+      left: 2660
+    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/quantmsutils_mzmlstats/quantmsutils_mzmlstats/0.0.31+galaxy0
+    tool_version: 0.0.31+galaxy0
+    tool_shed_repository:
+      changeset_revision: d250f3160155
+      name: quantmsutils_mzmlstats
+      owner: galaxyp
+      tool_shed: toolshed.g2.bx.psu.edu
+    when: $(inputs.when)
+    in:
+      ms_path: Index mzML/out
+      when: Is the experiment label-free?/boolean_param
+    out:
+    - id: ms_info
+    - id: ms2_info
+    - id: ms1_feature_info
+    tool_state:
+      ms2_file: true
+      feature_detection: true
+      batch_size: 10000
+  pmultiqc:
+    label: pmultiqc quality-control report
+    doc: 'PMultiQC with the quantms plugin renders the diagnostic report from the experimental design,
+
+      the ProteomicsLFQ mzTab and the per-run mzML statistics: identifications, MS1/MS2
+
+      acquisition metrics and quantification summaries in one interactive HTML page.
+
+      In the combined workflow the report runs for label-free experiments only (`when` trigger fed by `Is the experiment label-free?`).'
+    position:
+      top: 460
+      left: 2660
+    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/pmultiqc/pmultiqc/0.0.48+galaxy0
+    tool_version: 0.0.48+galaxy0
+    tool_shed_repository:
+      changeset_revision: e984dbc15307
+      name: pmultiqc
+      owner: galaxyp
+      tool_shed: toolshed.g2.bx.psu.edu
+    in:
+      software_cond|exp_design: Generate experimental design/experimental_design
+      software_cond|mztab: ProteomicsLFQ label-free quantification/out
+      software_cond|ms_info: mzML statistics/ms_info
+      pmultiqc_options|quantification_method: quantification_method
+      when: Is the experiment label-free?/boolean_param
+    out:
+    - id: html_report
+    tool_state:
+      software_cond:
+        software: quantms
+        __current_case__: 0
+        mzml: null
+        idxml: null
+      pmultiqc_options:
+        remove_decoy: true
+        decoy_affix: DECOY_
+        contaminant_affix: CONT
+        affix_type: prefix
+        keep_raw: false
+        condition: ''
+        disable_table: false
+        disable_hoverinfo: false
+      title: ''
+      comment: ''
+    when: $(inputs.when)
   design_paths:
     label: Rewrite design spectra paths
-    doc: IsobaricWorkflow resolves the design Spectra_Filepath literally while the wrapper stages the spectra under in_cond.in/0/,
+    doc: 'IsobaricWorkflow resolves the design Spectra_Filepath literally while the wrapper stages the spectra under in_cond.in/0/,
       and the SDRF-derived design holds bare file names. This step keeps the first (OpenMS) table of the --twotables output
       and prefixes the spectra column; the MSstatsConverter keeps reading the untouched two-table design.
+
+      Runs only for isobaric experiments (`when` trigger fed by `Is the experiment isobaric?`).'
     position:
-      top: 20
-      left: 1960
+      top: 880
+      left: 2660
     tool_id: toolshed.g2.bx.psu.edu/repos/bgruening/text_processing/tp_awk_tool/9.12+galaxy0
     tool_version: 9.12+galaxy0
     tool_shed_repository:
@@ -1280,22 +1451,27 @@ steps:
       tool_shed: toolshed.g2.bx.psu.edu
     in:
       infile: Generate experimental design/experimental_design
+      when: Is the experiment isobaric?/boolean_param
     tool_state:
       code: BEGIN{FS=OFS="\t"} NR==1{for(i=1;i<=NF;i++) if($i=="Spectra_Filepath") c=i; print; next} /^Sample\t/{exit} NF==0{next}
         { if(c) $c="in_cond.in/0/"$c; print }
       variables: []
     out:
     - id: outfile
+    when: $(inputs.when)
   isobaric_workflow:
     label: Isobaric quantification
     doc: 'OpenMS IsobaricWorkflow is the source''s `ISOBARIC_WORKFLOW` reduce step: it takes every mzML of the experiment
       together with the rescored identifications, quantifies the reporter ions per channel, and writes the consensusXML (`out`),
       the mzTab it always produces and the QPX-ready `out_qpx` directory. Parameters follow `modules/local/openms/isobaric_workflow/main.nf`:
       protein inference `aggregation`, `unique_peptides` quantitation, PSM/protein FDR 1.0, picked FDR with the `rev` decoy
-      string, precursor purity 0.0 and isotope deviation 10.0.'
+      string, precursor purity 0.0 and isotope deviation 10.0.
+
+      Runs only for isobaric experiments: gated with the conditionally-skip trigger (`when: $(inputs.when)`) fed by the SDRF-derived
+      `Is the experiment isobaric?` boolean.'
     position:
-      top: 360
-      left: 1960
+      top: 980
+      left: 2660
     tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_isobaricworkflow/IsobaricWorkflow/3.6+galaxy0
     tool_version: 3.6+galaxy0
     tool_shed_repository:
@@ -1310,7 +1486,7 @@ steps:
       type: labelling_type
       psmFDR: psm_level_fdr_cutoff
       proteinFDR: protein_level_fdr_cutoff
-      adv_opts|force: Is the experiment isobaric?/boolean_param
+      when: Is the experiment isobaric?/boolean_param
     out:
     - id: out
     - id: out_mzTab
@@ -1591,8 +1767,8 @@ steps:
         count_sps_matches: false
         sps_fragment_mass_tolerance: 20
         sps_fragment_mass_tolerance_unit: ppm
-        picked_fdr: false
-        picked_decoy_string: ''
+        picked_fdr: true
+        picked_decoy_string: rev
         picked_decoy_prefix: prefix
         FDR_type: PSM
         protein_quantification: unique_peptides
@@ -1601,15 +1777,18 @@ steps:
       OPTIONAL_OUTPUTS:
       - out_FLAG
       - out_mzTab_FLAG
-    when: $(inputs['adv_opts|force'])
+    when: $(inputs.when)
   msstats_converter:
     label: MSstats converter
-    doc: MSstatsConverter turns the consensusXML into the MSstats input table (`-method ISO`), exactly the source's `MSSTATS_CONVERTER`
+    doc: 'MSstatsConverter turns the consensusXML into the MSstats input table (`-method ISO`), exactly the source''s `MSSTATS_CONVERTER`
       step for isobaric data. The LFQ workflow gets the same table from ProteomicsLFQ, which is why only this variant needs
       the converter.
+
+      Runs only for isobaric experiments, with the same `when` trigger as IsobaricWorkflow: when IsobaricWorkflow is skipped
+      its outputs are null, so this step has to be skipped as well.'
     position:
-      top: 480
-      left: 1960
+      top: 1120
+      left: 2660
     tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_msstatsconverter/MSstatsConverter/3.6+galaxy0
     tool_version: 3.6+galaxy0
     tool_shed_repository:
@@ -1620,7 +1799,7 @@ steps:
     in:
       in: Isobaric quantification/out
       in_design: Generate experimental design/experimental_design
-      adv_opts|force: Is the experiment isobaric?/boolean_param
+      when: Is the experiment isobaric?/boolean_param
     out:
     - id: out
     tool_state:
@@ -1641,15 +1820,15 @@ steps:
         force: false
         test: 'False'
       OPTIONAL_OUTPUTS: []
-    when: $(inputs['adv_opts|force'])
+    when: $(inputs.when)
   consensus_pick:
     label: Pick the experiment consensusXML
     doc: The two quantification tails produce different artefacts (ProteomicsLFQ consensusXML vs IsobaricWorkflow consensusXML);
       exactly one of them runs, the other yields a skipped dataset, and `pick_value` (pick_style `first`) selects the one
       that exists.
     position:
-      top: 600
-      left: 1960
+      top: 120
+      left: 3340
     tool_id: toolshed.g2.bx.psu.edu/repos/iuc/pick_value/pick_value/0.2.0
     tool_version: 0.2.0
     tool_shed_repository:
@@ -1677,8 +1856,8 @@ steps:
     doc: 'Same reduction for the MSstats table: ProteomicsLFQ writes it for label-free data, MSstatsConverter for isobaric
       data.'
     position:
-      top: 680
-      left: 1960
+      top: 240
+      left: 3340
     tool_id: toolshed.g2.bx.psu.edu/repos/iuc/pick_value/pick_value/0.2.0
     tool_version: 0.2.0
     tool_shed_repository:
@@ -1706,8 +1885,8 @@ steps:
     doc: The qpx `convert openms-consensus` command turns the consensusXML of whichever quantification branch ran into a QPX
       parquet dataset and its MuData view.
     position:
-      top: 780
-      left: 1960
+      top: 360
+      left: 3340
     tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/qpx_convert_openms_consensus/qpx_convert_openms_consensus/1.3.0+galaxy0
     tool_version: 1.3.0+galaxy0
     tool_shed_repository:
@@ -1743,6 +1922,9 @@ outputs:
   consensus_result:
     outputSource: Pick the experiment consensusXML/data_param
     doc: OpenMS consensusXML of whichever quantification branch ran.
+  multiqc_report:
+    outputSource: pmultiqc quality-control report/html_report
+    doc: MultiQC HTML report of the label-free branch (skipped for isobaric experiments).
   sdrf_validation_report:
     outputSource: Check SDRF samplesheet/report
     doc: Report of the samplesheet check. Empty for a valid samplesheet; findings and errors are listed line by line, and
@@ -1756,7 +1938,7 @@ outputs:
   idresults:
     outputSource: Index identifications against the FASTA/out
     doc: 'Checkpoint: rescorred and re-indexed idXML per run (list collection).'
-release: '0.7'
+release: '0.8'
 license: MIT
 comments:
 - type: frame
@@ -1766,25 +1948,37 @@ comments:
   - Generate experimental design
   - Build decoy protein database
   - Merge target and decoy database
-  - Detect isobaric labelling (SDRF comment[label])
-  - Detect label-free labelling (SDRF comment[label])
-  - Is the experiment isobaric?
-  - Is the experiment label-free?
   color: blue
   position:
   - 400
   - 0
   size:
-  - 700
-  - 1000
+  - 600
+  - 820
 - type: frame
-  title: 02 - Per-sample identification (map over mzML)
+  title: 02 - Labelling mode from the SDRF
+  contains_steps:
+  - Detect isobaric labelling (SDRF comment[label])
+  - Detect label-free labelling (SDRF comment[label])
+  - Is the experiment isobaric?
+  - Is the experiment label-free?
+  color: yellow
+  position:
+  - 1050
+  - 0
+  size:
+  - 500
+  - 420
+- type: frame
+  title: 03 - Per-sample identification (map over mzML)
   contains_steps:
   - Index mzML
   - Comet database search
-  - MSGF+ database search
   - Sage database search
+  - MSGF+ database search
   - Merge and clean engine PSMs
+  - Predict MS2 and retention-time features
+  - Pick the PSM bundle
   - Add spectrum quality features
   - Convert PSMs to idXML
   - Sanitize non-finite search features
@@ -1792,27 +1986,49 @@ comments:
   - Index identifications against the FASTA
   color: green
   position:
-  - 1150
+  - 1620
   - 0
   size:
-  - 760
   - 900
+  - 1100
 - type: frame
-  title: '03 - Quantification: label-free or isobaric (whichever the SDRF says)'
+  title: 04 - Label-free quantification (label-free SDRFs only)
   contains_steps:
   - Sort mzML for ProteomicsLFQ
   - Sort idXML for ProteomicsLFQ
   - ProteomicsLFQ label-free quantification
-  - Isobaric quantification
+  - mzML statistics
+  - pmultiqc quality-control report
+  color: orange
+  position:
+  - 2600
+  - 0
+  size:
+  - 600
+  - 760
+- type: frame
+  title: 05 - Isobaric quantification (TMT/iTRAQ SDRFs only)
+  contains_steps:
   - Rewrite design spectra paths
+  - Isobaric quantification
   - MSstats converter
+  color: red
+  position:
+  - 2600
+  - 820
+  size:
+  - 600
+  - 520
+- type: frame
+  title: 06 - Results (whichever branch ran)
+  contains_steps:
   - Pick the experiment consensusXML
   - Pick the MSstats input table
   - Build QPX dataset
-  color: orange
+  color: turquoise
   position:
-  - 1960
+  - 3280
   - 0
   size:
-  - 760
-  - 900
+  - 600
+  - 460

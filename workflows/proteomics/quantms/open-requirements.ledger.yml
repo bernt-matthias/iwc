@@ -802,6 +802,44 @@ discoveries:
     annotation through this wrapper stays unavailable until it stages the spectrum under the run name
     (its stage-transfer helper already does so for transfer learning).
 
+- id: when-trigger-takes-step-output-connection
+  raised_by: run-workflow-test (0.8 combined-workflow rework)
+  evidence: >-
+    Corrects step-when-requires-own-parameter-and-expression-json (b) and
+    step-when-not-evaluated-for-tool-steps. The Galaxy workflow editor's "Conditionally skip step?"
+    trigger is a step attribute when: $(inputs.when) plus an extra input connection named 'when'
+    (in: {when: <label>/<output>}); it is independent of the tool's parameters. In Galaxy 26.1's
+    ToolModule.execute the extra step input is resolved through
+    progress.replacement_for_connection(..., is_data=True) into extra_step_state and passed to
+    evaluate_value_from_expressions, where to_cwl() parses expression.json datasets via
+    read_expression_json. The log line "Failed to use input connections for inputs [{'when'}]" is
+    only a warning about the pseudo-input not being a tool parameter - the when evaluation still
+    sees the value. Measured: probe workflow with two gated tp_awk_tool steps fed by
+    param_value_from_file booleans - with the TMT SDRF (counting condition true) the gated step ran
+    and the other was skipped, with the BSA SDRF vice versa; a pick_value down-stream of a skipped
+    branch mapped over a list:list collection picked the non-skipped branch for every element
+    (probe, 4 elements); the combined workflow's one-run LFQ smoke test had jobs
+    DecoyDatabase, Rewrite design spectra paths, IsobaricWorkflow and MSstatsConverter skipped and
+    all label-free steps ok (30 ok, 4 skipped). Galaxy's own regression workflow
+    lib/galaxy_test/workflow/optional_text_to_bool.gxwf.yml uses the same when connection fed by an
+    expression tool's boolean output.
+  impact: >-
+    Step-level conditionals can be driven by SDRF-derived booleans through the trigger, so the
+    adv_opts|force workaround is not needed and the gated steps keep their normal parameter
+    defaults. A skipped step yields expression.json null datasets (blurb skipped) that pick_value
+    treats as absent; consumers of a skipped step's output have to be gated too (MSstatsConverter)
+    or pick between branches (Pick the PSM bundle, consensus_pick, msstats_pick).
+- id: label-detection-awk-case-sensitive
+  raised_by: run-workflow-test (0.8 combined-workflow rework)
+  evidence: >-
+    The SDRF comment[label] values are TMT126..TMT131 (upper case) and 'label free sample'. The
+    0.6 single workflow's label_isobaric awk step matched /(tmt|itraq)/ case-sensitively, so TMT
+    SDRFs printed false and the isobaric branch would never run. Both awk programs now use
+    tolower($c).
+  impact: >-
+    The labelling-mode decision works for the TMT/iTRAQ labels the source emits ('TMT126',
+    'iTRAQ114', 'label free sample').
+
 decisions:
 - id: protein-database-required-fasta-input
   decided_by: nextflow-summary-to-galaxy-reference-data
@@ -1328,3 +1366,22 @@ decisions:
   evidence:
   - msrescore2feature-spectrum-path-extension
   - model-bundles-installed-and-pinned
+- id: gate-steps-with-when-trigger
+  decided_by: run-workflow-test (0.8 combined workflow)
+  decision: >-
+    Gate the branch steps of variants/quantms-single.gxwf.yml with Galaxy's conditionally-skip
+    trigger (when: $(inputs.when) + an extra 'when' input connection from the expression.json
+    boolean) instead of the adv_opts|force parameter workaround, add the three label-free-only
+    steps (Predict MS2 and retention-time features, mzML statistics, pmultiqc) gated the same way,
+    pick the PSM bundle with pick_value between the prediction step and the cleaned union, and gate
+    MSstatsConverter together with IsobaricWorkflow.
+  rationale: >-
+    The trigger is the workflow editor's documented mechanism for conditional steps and keeps the
+    tools' parameters at their defaults; the force workaround also forced the adv_opts parameter to
+    be true on the running branch. The three label-free steps were previously left out only because
+    their wrappers expose no boolean parameter to misuse as a gate.
+  supersedes:
+  - when-input-not-connected-blocks-invocation
+  evidence:
+  - when-trigger-takes-step-output-connection
+  - label-detection-awk-case-sensitive

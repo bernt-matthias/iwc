@@ -1,4 +1,4 @@
-- doc: 'Branch check for variants/quantms-single.gxwf.yml: the label-free BSA CI dataset, so the SDRF-derived `is_label_free` gate is true and the isobaric tail must be skipped. Assertions are the same as for the per-mode workflow.'
+- doc: 'Label-free branch of variants/quantms-single.gxwf.yml: the BSA CI dataset has comment[label] = label free sample, so the SDRF-derived `Is the experiment label-free?` boolean is true; the isobaric tail (Rewrite design spectra paths, IsobaricWorkflow, MSstatsConverter) is skipped through the conditionally-skip trigger (`when`), while the label-free tail (ProteomicsLFQ, mzML statistics, pmultiqc) and the DeepLC prediction step run. Assertions follow the per-mode workflow.'
   job:
     sdrf:
       class: File
@@ -117,6 +117,11 @@
       asserts:
       - that: has_text
         text: Spectra_Filepath
+    multiqc_report:
+      class: File
+      asserts:
+      - that: has_text
+        text: multiqc
     idresults:
       class: Collection
       collection_type: list

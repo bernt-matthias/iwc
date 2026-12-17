@@ -1,5 +1,42 @@
 # Changelog
 
+## [0.8] - 2026-12-17
+
+The combined workflow gets real conditional steps, the three label-free-only steps, and a clean
+canvas layout.
+
+- **Conditional execution now uses Galaxy's "Conditionally skip step?" trigger** instead of the
+  `adv_opts|force` parameter workaround. A step carries `when: $(inputs.when)` plus an extra `when`
+  input connection (`in: {when: <label>/boolean_param}`) fed by the `param_value_from_file`
+  `expression.json` boolean. Verified step by step: the gated job is `skipped` for `false` and `ok`
+  for `true` (including mapped-over steps like `Predict MS2 and retention-time features`); the
+  earlier probe that concluded the `when` pseudo-input is dropped for tool steps was wrong (the
+  warning `Failed to use input connections for inputs [{'when'}]` is logged but the connection is
+  consumed by the `when` evaluation).
+- **Three label-free steps added to `variants/quantms-single.gxwf.yml`** (now 31 steps), all gated
+  with the label-free boolean: `Predict MS2 and retention-time features` (DeepLC, with the pinned
+  `ms2pip_4.2.0_CID` / `alphapeptdeep_v3_generic_1.4.1` bundle values), `mzML statistics` and
+  `pmultiqc quality-control report`. Because the prediction step is skipped for isobaric runs, a
+  new `Pick the PSM bundle` (`pick_value`, style `first`) takes its output when it exists and the
+  cleaned union otherwise; it is mapped over the per-run bundle collections like the steps around it.
+- `ProteomicsLFQ` (label-free) and `IsobaricWorkflow` / `MSstatsConverter` / `Rewrite design spectra
+  paths` (isobaric) are gated with the trigger; `MSstatsConverter` is skipped together with
+  `IsobaricWorkflow` whose output it consumes, and `consensus_pick` / `msstats_pick` select the
+  branch results. `multiqc_report` is a new output.
+- **Fix: the label-detection awk regex was case-sensitive** (`/(tmt|itraq)/`), so the TMT SDRF
+  labels `TMT126`…`TMT131` were classified as label-free and the isobaric branch would never run.
+  Both awk steps now match case-insensitively.
+- `IsobaricWorkflow` options aligned with the TMT variant: `picked_fdr: true`,
+  `picked_decoy_string: rev`.
+- Canvas reorganised into six frames: SDRF validation/design → labelling mode → identification
+  chain → label-free quantification → isobaric quantification → results.
+- Verified on the kept Galaxy: one-run smoke test (30 ok, 4 skipped) and the full `test_lfq`
+  fixture test **passed** — 110 jobs ok, 4 skipped (`DecoyDatabase`, `Rewrite design spectra
+  paths`, `IsobaricWorkflow`, `MSstatsConverter`), 0 failed (invocation `36f89b9ee2fe30e1`).
+  The label-free branch reproduces the per-mode workflow exactly: 184 PSMs (10 decoys, 100 %
+  identical on scan/peptide/charge), 102 features, 38 protein groups, 90 MSstats rows, h5mu
+  139,536 B, MultiQC 2,588,834 B, 6 idXML and 8 QPX tables.
+
 ## [0.7] - 2026-12-15
 
 Run both pipelines' tests side by side, compare them, and fix what the comparison exposed.

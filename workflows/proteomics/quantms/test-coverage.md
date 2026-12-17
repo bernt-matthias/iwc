@@ -376,7 +376,13 @@ from `depot.galaxyproject.org` converted to sandboxes. The fixes that made the r
   MSstats rows, consensusXML 21,802,835 B, h5mu 832,823 B, 2,819 PSMs identical to the reference)
   and the delivered `quantms.gxwf.yml` test on a Galaxy whose MS2PIP/AlphaPeptDeep data tables were
   populated by the two data managers (80/81 jobs ok, 1 gated skip; 184 PSMs).
-- Written but not executed as-is: the single-file variant's test.
+- Executed green: the combined `variants/quantms-single.gxwf.yml` test on the label-free fixture
+  (110 jobs ok, 4 skipped through the conditional-step trigger — `DecoyDatabase`,
+  `Rewrite design spectra paths`, `IsobaricWorkflow`, `MSstatsConverter`; 184 PSMs identical to the
+  per-mode LFQ workflow). Its TMT branch has not been run end to end (the shared search steps still
+  carry the label-free parameters) and the single-file variant's second test case does not exist.
+- Not executed: nothing else in the per-mode workflows; `test_localize`, the `id_only` profiles and
+  the full-size profiles remain unported (see above).
 - Not portable as-is: `test_lfq_sage` (needs a target-only FASTA that `quantms-test-datasets` does
   not ship); the other profiles need model bundles, the phospho step or full-size fixtures.
 - The single-file variant carries the branch decision but not per-branch search parameters: fixed

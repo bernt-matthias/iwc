@@ -134,19 +134,51 @@ the source pipeline.
 
 ## One workflow for both branches
 
-`variants/quantms-single.gxwf.yml` (25 steps) reproduces the source's single-workflow behaviour: two
-`tp_awk_tool` steps read `comment[label]` from the SDRF, `param_value_from_file` turns that into an
-`expression.json` boolean, and the label-free and isobaric quantification tails are gated on it with
-`when: $(inputs['adv_opts|force'])`; `pick_value` (pick_style `first`) then selects the consensusXML
-and MSstats table of whichever branch ran, feeding one shared QPX step. The gate has to ride on a real
-parameter (`adv_opts|force`, "Overrides tool-specific checks") because Galaxy evaluates `when` over the
-step's own parameter values, and a value only takes part in that evaluation when it arrives as an
-`expression.json` dataset — a `when` pseudo-input fed from a step output is dropped. See
-`interaction-log.md` §16 for the probe evidence. This variant still has no complete green run: the
-two attempts were torn down when the ephemeral test Galaxy was shut down mid-flight, and it also
-needs the design-path rewrite step that the TMT variant carries. It carries the branch decision but
-not per-branch search parameters: fixed modifications and MS-GF+'s `protocol` are wrapper
-parameters, not derived from the SDRF.
+`variants/quantms-single.gxwf.yml` (31 steps) reproduces the source's single-workflow behaviour:
+
+```
+sdrf ─┬─ tp_awk_tool  (prints true/false from comment[label], case-insensitive)
+      ├─ tp_awk_tool  (same, for "label free")
+      └─ param_value_from_file (x2)  → expression.json booleans
+                                       Is the experiment isobaric? / Is the experiment label-free?
+   shared identification chain ──►  Predict MS2 and retention-time features   when ← label-free
+                                ──►  mzML statistics                           when ← label-free
+                                ──►  pmultiqc quality-control report           when ← label-free
+                                ──►  ProteomicsLFQ label-free quantification   when ← label-free
+                                ──►  Rewrite design spectra paths              when ← isobaric
+                                ──►  Isobaric quantification                   when ← isobaric
+                                ──►  MSstats converter                         when ← isobaric
+   pick_value × 3 (pick_style first): PSM bundle, consensusXML, MSstats table → one QPX step
+```
+
+The gating uses Galaxy's **"Conditionally skip step?"** trigger: the step carries `when: $(inputs.when)`
+and an extra `when` input connection (`in: {when: <step>/boolean_param}`, no tool parameter involved).
+The booleans come from the SDRF (`comment[label]` read by awk, cast by `param_value_from_file` into
+`expression.json` datasets). A `when` expression only evaluates to a boolean when its source arrives as
+an `expression.json` dataset, and a skipped step's outputs are null expression.json datasets, which
+`pick_value` (pick_style `first`) ignores:
+
+- **Predict MS2 and retention-time features** (DeepLC, label-free only) sits between the union and the
+  spectrum-quality step; `Pick the PSM bundle` takes its output when it ran and the cleaned union
+  otherwise.
+- **Label-free tail** (label-free only): sort steps, ProteomicsLFQ, mzML statistics and pmultiqc.
+- **Isobaric tail** (isobaric only): design-path rewrite, IsobaricWorkflow and MSstatsConverter (which
+  runs only when IsobaricWorkflow ran, because it consumes its output).
+- **Results** (both): `consensus_pick` and `msstats_pick` select the running branch's consensusXML and
+  MSstats table, and one QPX step builds the dataset. `multiqc_report` is produced by the label-free
+  branch only.
+
+Verified on the kept Galaxy: the one-run smoke test (30 ok, 4 skipped) and the full `test_lfq`
+fixture test pass (110 jobs ok, 4 skipped: `DecoyDatabase`, `Rewrite design spectra paths`,
+`IsobaricWorkflow`, `MSstatsConverter`), and the label-free branch reproduces the per-mode workflow
+exactly (184 PSMs, 102 features, 38 protein groups, 90 MSstats rows, h5mu 139,536 B, 100 % identical
+PSMs).
+
+The combined workflow carries the **label-free search parameters** (Carbamidomethyl fixed, MS-GF+
+CID/high-res, Sage 5 ppm/0.03 Da): fixed modifications and MS-GF+'s `protocol` are wrapper parameters
+that are not derived from the SDRF, so a TMT run through the combined workflow needs the TMT variant
+unless those parameters are changed (they are the TMT profile's values there). The SDRF-driven gates
+themselves work for both branches.
 
 ## Tool sources
 

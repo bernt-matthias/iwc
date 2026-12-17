@@ -1215,3 +1215,71 @@ prediction step, sanitize step) then **passed** as a planemo test on the kept Ga
 gated skip, 0 failed (invocation `e4c9d99ffdb8366c`), 184 PSMs (174/10), 102 features, 38 protein
 groups, 90 MSstats rows, h5mu 139,536 B, MultiQC 2,588,834 B — the same quantification outcome as
 the 19-step 0.5 equivalent.
+
+## 18. Real conditional steps in the combined workflow (0.8)
+
+The 0.6 single-workflow variant gated its branches with `when: $(inputs['adv_opts|force'])`, i.e. by
+feeding the SDRF-derived boolean into each OpenMS wrapper's "Overrides tool-specific checks"
+parameter. That worked but misused a tool parameter, forced `adv_opts.force` to true on the running
+branch, and left three label-free steps out because their wrappers have no boolean parameter.
+Section 16's probe had also concluded that the dedicated `when` trigger cannot be fed from a step
+output. Both were wrong.
+
+### The trigger
+
+In the workflow editor "Conditionally skip step?" sets the step attribute `when: $(inputs.when)` and
+adds an **extra input connection named `when`**, independent of the tool's parameters:
+
+```yaml
+steps:
+  proteomics_lfq:
+    when: $(inputs.when)
+    in:
+      when: Is the experiment label-free?/boolean_param
+      in_cond|in: ...
+```
+
+In `lib/galaxy/workflow/modules.py` (`ToolModule.execute`) the extra input is resolved through
+`progress.replacement_for_connection(..., is_data=True)` into `extra_step_state` and evaluated by
+`evaluate_value_from_expressions`, where `to_cwl()` parses `expression.json` datasets
+(`read_expression_json`). The log warning `Failed to use input connections for inputs [{'when'}]`
+means only that the pseudo-input is not a tool parameter; the evaluation still sees the value. A
+skipped step's outputs become `expression.json` datasets with `null` content (`blurb: skipped`),
+which `pick_value` treats as absent. Galaxy's own regression workflow
+`lib/galaxy_test/workflow/optional_text_to_bool.gxwf.yml` uses the same pattern.
+
+Measured on the kept Galaxy (26.1.3.dev0):
+
+* probe workflow (`tp_awk_tool` → `param_value_from_file` → two gated `tp_awk_tool` steps): TMT
+  SDRF → the isobaric-gated step ran, the label-free-gated one was `skipped`; BSA SDRF → the other
+  way round;
+* the same probe with a nested `list:list` collection and a `pick_value` downstream of the gated
+  branch: pick_value mapped over both levels (4 jobs) and returned the non-skipped branch's elements;
+* one-run smoke test of the reworked combined workflow: 30 jobs ok, 4 skipped
+  (`DecoyDatabase`, `Rewrite design spectra paths`, `IsobaricWorkflow`, `MSstatsConverter`).
+
+### What changed in `variants/quantms-single.gxwf.yml` (31 steps)
+
+* **Label detection fix**: the SDRF labels are `TMT126`…`TMT131`, so the case-sensitive awk regex
+  `/(tmt|itraq)/` printed `false` for TMT SDRFs — the isobaric branch could never have run. Both
+  awk steps now use `tolower($c)`.
+* **Conditional steps by trigger**: `ProteomicsLFQ`, `mzML statistics`, `pmultiqc` and
+  `Predict MS2 and retention-time features` on the label-free boolean; `Rewrite design spectra
+  paths`, `Isobaric quantification` and `MSstats converter` on the isobaric boolean (so that
+  MSstatsConverter is skipped together with IsobaricWorkflow whose output it consumes).
+  `adv_opts|force` is no longer connected anywhere.
+* **Label-free steps added**: `Predict MS2 and retention-time features` (with the pinned
+  `ms2pip_4.2.0_CID` / `alphapeptdeep_v3_generic_1.4.1` bundles, DeepLC generator),
+  `mzML statistics` and `pmultiqc quality-control report` (new `multiqc_report` output).
+* Between the prediction step and the spectrum-quality step a new `Pick the PSM bundle`
+  (`pick_value`, style `first`, mapped over the per-run tables like its neighbours) selects the
+  annotated bundle when the label-free branch ran and the cleaned union otherwise.
+* `IsobaricWorkflow` options aligned with the TMT variant (`picked_fdr: true`,
+  `picked_decoy_string: rev`).
+* Canvas reorganised into six frames: SDRF validation/design, labelling mode, identification chain,
+  label-free quantification, isobaric quantification, results.
+
+The combined workflow still searches with the label-free parameters (Carbamidomethyl, MS-GF+
+`automatic`/`CID`/`high_res`, Sage 5 ppm/0.03 Da): fixed modifications and MS-GF+'s `protocol` are
+wrapper parameters that cannot be derived from the SDRF, so a TMT run needs the TMT variant. Its
+full `test_lfq` fixture test is verified in the following run (see test-coverage.md).
