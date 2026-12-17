@@ -732,7 +732,7 @@ steps:
     tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/quantmsrescoring_psm_feature_clean/quantmsrescoring_psm_feature_clean/0.0.25+galaxy0
     tool_version: 0.0.25+galaxy0
     tool_shed_repository:
-      changeset_revision: 8bb8dbb955bc
+      changeset_revision: 7d8ed4e929ad
       name: quantmsrescoring_psm_feature_clean
       owner: galaxyp
       tool_shed: toolshed.g2.bx.psu.edu
@@ -770,10 +770,10 @@ steps:
     position:
       top: 340
       left: 1680
-    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/quantmsrescoring_msrescore2feature/quantmsrescoring_msrescore2feature/0.0.25+galaxy0
-    tool_version: 0.0.25+galaxy0
+    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/quantmsrescoring_msrescore2feature/quantmsrescoring_msrescore2feature/0.0.25+galaxy1
+    tool_version: 0.0.25+galaxy1
     tool_shed_repository:
-      changeset_revision: 230a7e3b2b0c
+      changeset_revision: '608284553893'
       name: quantmsrescoring_msrescore2feature
       owner: galaxyp
       tool_shed: toolshed.g2.bx.psu.edu
@@ -854,7 +854,7 @@ steps:
     tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/quantmsrescoring_spectrum2feature/quantmsrescoring_spectrum2feature/0.0.25+galaxy0
     tool_version: 0.0.25+galaxy0
     tool_shed_repository:
-      changeset_revision: 74805de9c3cb
+      changeset_revision: 6c034d2dbae3
       name: quantmsrescoring_spectrum2feature
       owner: galaxyp
       tool_shed: toolshed.g2.bx.psu.edu
@@ -879,10 +879,10 @@ steps:
     position:
       top: 560
       left: 1680
-    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_idfileconverter/IDFileConverter/3.6+galaxy0
-    tool_version: 3.6+galaxy0
+    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_idfileconverter/IDFileConverter/3.6+galaxy1
+    tool_version: 3.6+galaxy1
     tool_shed_repository:
-      changeset_revision: 3fb82584edfd
+      changeset_revision: 5c901e09d346
       name: openms_idfileconverter
       owner: galaxyp
       tool_shed: toolshed.g2.bx.psu.edu
@@ -1941,7 +1941,7 @@ outputs:
   idresults:
     outputSource: Index identifications against the FASTA/out
     doc: 'Checkpoint: rescorred and re-indexed idXML per run (list collection).'
-release: '0.8'
+release: '0.9'
 license: MIT
 comments:
 - type: frame

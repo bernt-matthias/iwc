@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.9] - 2026-12-17
+
+Refresh every pinned Tool Shed wrapper to the revisions published after the upstream fixes.
+
+- **Upstream fixes now published on the Tool Shed and pinned**:
+  - `quantmsrescoring_msrescore2feature` `0.0.25+galaxy0` → `0.0.25+galaxy1` (`608284553893`,
+    tools-galaxyp #875): stages the mzML under its run name and passes a directory to MS2Rescore,
+    unblocking MS2PIP/AlphaPeptDeep annotation. Pinned in the combined and single workflows
+    (`ms_rescore_features`); `feature_generators` still stays `[deeplc]` in this pass.
+  - `data_manager_ms2pip_models` (the data manager behind the MS2PIP bundles) is now published as
+    `1.0.0+galaxy3` (`bd1522d8577e`, tools-galaxyp #874): one `--model` per selected model. It is a
+    data manager, not a workflow step, so no workflow pin changes for it.
+  - `openms_idfileconverter` `3.6+galaxy0` → `3.6+galaxy1` (`5c901e09d346`) in all three workflows
+    (`id_to_idxml`): the latest published revision; its inputs are unchanged from `3.6+galaxy0`.
+- **Pins corrected to the revisions the Tool Shed actually publishes**:
+  `quantmsrescoring_psm_feature_clean` changeset `8bb8dbb955bc` → `7d8ed4e929ad` and
+  `quantmsrescoring_spectrum2feature` changeset `74805de9c3cb` → `6c034d2dbae3` (both remain
+  `0.0.25+galaxy0`; their parsed schemas are identical). The other 17 pinned repositories were
+  already at their latest published revision and are unchanged.
+- **Not published yet**: `openms_isobaricworkflow` is still on the Tool Shed only at `3.6+galaxy0`
+  (`0264798cd993`) even though tools-galaxyp #878 (optional `psm_score`/`protein_score`, empty→NaN
+  restore) is merged upstream. The two variants keep their pin and the `'nan'` string values; when
+  `3.6+galaxy1` appears the pin moves and `psm_score`/`protein_score` can be left unset.
+- Verification: `gxwf validate` on the combined workflow passes (21/21 steps) and
+  `scripts/check-workflow.py` reports 0 problems for all three workflows against a schema cache
+  built from the Tool Shed's current versions; the two variants report only the known
+  `IsobaricWorkflow` `psm_score` `'nan'` schema error caused by the unpublished wrapper revision.
+
+
 ## [0.8] - 2026-12-17
 
 The combined workflow gets real conditional steps, the three label-free-only steps, and a clean

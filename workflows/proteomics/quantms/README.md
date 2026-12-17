@@ -81,17 +81,19 @@ the source pipeline.
   after the union so the workflow keeps both the cleaned multi-engine table and the predictions.
   **It needs both model data tables populated first**, because the wrapper stages
   `--ms2pip <bundle>` and `--alphapeptdeep <bundle>` unconditionally: run the galaxyp
-  `data_manager_ms2pip_models` (one model per run — the multiselect is passed as one comma-joined
-  argument, so select a single model) and `data_manager_alphapeptdeep_models`. The step's
+  `data_manager_ms2pip_models` (current `1.0.0+galaxy3` handles one or more selected models; older
+  revisions passed the multiselect as one comma-joined argument, so they only worked with a single
+  model) and `data_manager_alphapeptdeep_models`. The step's
   `tool_state` names two installed bundles: `ms2pip_4.2.0_CID` (the BSA test data is CID; HCD/TMT
   datasets need another model installed) and `alphapeptdeep_v3_generic_1.4.1` (the only v3 bundle).
   Without those data tables the workflow fails validation — this is the one deployment prerequisite
-  beyond Tool Shed tools. The step runs the **DeepLC** generator only: the published wrapper
-  (0.0.25+galaxy0) hands MS2Rescore the Galaxy object-store path (`dataset_<uuid>.dat`) as `--mzml`,
+  beyond Tool Shed tools. The step runs the **DeepLC** generator only: the earlier wrapper
+  (0.0.25+galaxy0) handed MS2Rescore the Galaxy object-store path (`dataset_<uuid>.dat`) as `--mzml`,
   and MS2Rescore requires a `.mzML`-suffixed file or a directory there, so MS2PIP and AlphaPeptDeep
-  annotations fail on any real Galaxy dataset (DeepLC predicts retention times from the sequence and
-  does not read the spectrum). Re-enable `ms2pip`/`alphapeptdeep` in `feature_generators` once the
-  wrapper stages the spectrum under the run name (see `test-coverage.md`, ledger entry
+  annotations failed on any real Galaxy dataset (DeepLC predicts retention times from the sequence
+  and does not read the spectrum). The pinned wrapper `0.0.25+galaxy1` (`608284553893`) stages the
+  spectrum under its run name and passes a directory; `feature_generators` is still `[deeplc]` here
+  and `ms2pip`/`alphapeptdeep` can be enabled as a follow-up (see `test-coverage.md`, ledger entry
   `msrescore2feature-spectrum-path-extension`)
 - **Add spectrum quality features** (`spectrum_features`): `rescoring spectrum2feature` annotates the
   merged bundle with spectrum-quality columns (the source's `SPECTRUM_FEATURES`)
@@ -186,13 +188,14 @@ Every step comes from a Tool Shed repository pinned to an explicit changeset rev
 embeds no user-defined tool**. The galaxyp **OpenMS 3.6+galaxy0/galaxy1** wrappers do the
 mass-spectrometry work (DecoyDatabase `17:3e0fdec1b948`, FileConverter `e396ecee2c3d`, CometAdapter
 `10:cd045b45b80a`, MSGFPlusAdapter `2cd98b91453b`, SageAdapter `308df9e927d2`, IDFileConverter
-`3fb82584edfd`, PercolatorAdapter `10:ebeb62fdfb30`, ProteomicsLFQ `0:88dc3dbdcaed`), the
-quantms-utils / quantms-rescoring / sdrf-pipelines / QPX / pmultiqc steps the same owner's published
-wrappers (quantmsutils_checksamplesheet `3a9e85677195`, sdrfpipelines_convert_openms `3cb2aea55859`,
-quantmsrescoring_psm_feature_clean `8bb8dbb955bc`, quantmsrescoring_spectrum2feature
-`74805de9c3cb`, quantmsutils_mzmlstats `d250f3160155`, qpx_convert_openms_consensus
-`eb807589b9e1`, pmultiqc `e984dbc15307`), plus the iuc `pick_value` utility (`1:b19e21af9c52`) and
-the core `__SORTLIST__` collection-sort utility (`1.0.0`).
+`5c901e09d346` (3.6+galaxy1), PercolatorAdapter `10:ebeb62fdfb30`, ProteomicsLFQ `0:88dc3dbdcaed`),
+the quantms-utils / quantms-rescoring / sdrf-pipelines / QPX / pmultiqc steps the same owner's
+published wrappers (quantmsutils_checksamplesheet `3a9e85677195`,
+sdrfpipelines_convert_openms `3cb2aea55859`, quantmsrescoring_psm_feature_clean `7d8ed4e929ad`,
+quantmsrescoring_spectrum2feature `6c034d2dbae3`, quantmsrescoring_msrescore2feature
+`608284553893` (0.0.25+galaxy1), quantmsutils_mzmlstats `d250f3160155`,
+qpx_convert_openms_consensus `eb807589b9e1`, pmultiqc `e984dbc15307`), plus the iuc `pick_value`
+utility (`1:b19e21af9c52`) and the core `__SORTLIST__` collection-sort utility (`1.0.0`).
 
 **Merge and clean engine PSMs** runs the published `quantmsrescoring_psm_feature_clean` wrapper: one
 `repeat engines` entry per search engine, each connected to that engine's nested per-run bundle

@@ -880,6 +880,34 @@ discoveries:
     the values as the string 'nan' (float('nan') is accepted, load is clean); afterwards they can pin
     the new revision and leave the two parameters unset.
 
+- id: toolshed-upstream-fixes-deployed-0-9
+  raised_by: workflow maintenance (0.9 tool-version refresh)
+  evidence: >-
+    Queried the production Tool Shed API (repository metadata for every tool-hosting repository in
+    the workflow, 23 repositories including the two data-manager repos, 2026-12-17). New published
+    revisions: quantmsrescoring_msrescore2feature 0.0.25+galaxy1 (changeset 608284553893,
+    numeric_revision 1, created 2026-12-16T22:14:07) and data_manager_ms2pip_models 1.0.0+galaxy3
+    (bd1522d8577e, created 2026-12-16T22:05:47), matching the merged upstream PRs #875 and #874.
+    openms_idfileconverter's latest is 3.6+galaxy1 (5c901e09d346, created 2026-12-10T23:03:53) while
+    the workflow pinned 3.6+galaxy0 (3fb82584edfd); its parsed input schema only differs in two
+    defaults (adv_opts|scan_regex, mz_name), no keys changed. quantmsrescoring_psm_feature_clean and
+    quantmsrescoring_spectrum2feature are published only as changesets 7d8ed4e929ad and
+    6c034d2dbae3 (0.0.25+galaxy0), not the previously recorded pins 8bb8dbb955bc and 74805de9c3cb;
+    their parsed schemas are identical to the cached ones. openms_isobaricworkflow is still
+    published only as 3.6+galaxy0 (0264798cd993) although upstream PR #878 is merged
+    (upstream/master d03a55dc). All other 17 tool repositories already matched their latest
+    published revision. The ToolShed TRS endpoint used by gxwf validate reports the repository
+    revision for a version (galaxyp~repo~tool/versions/<ver> -> repository_revision.changeset_revision)
+    and its tool schema (ParsedTool), confirming the revision/version pair of the refreshed pins.
+  impact: >-
+    All workflow pins updated to the latest published revisions: msrescore2feature 0.0.25+galaxy1
+    (608284553893, combined and single workflows), IDFileConverter 3.6+galaxy1 (5c901e09d346, all
+    three workflows), psm_feature_clean 7d8ed4e929ad and spectrum2feature 6c034d2dbae3 (all three).
+    The msrescore2feature wrapper now stages the spectrum under its run name, so MS2PIP and
+    AlphaPeptDeep can be re-enabled in feature_generators once a test Galaxy has the model data
+    tables (still [deeplc] in this pass). IsobaricWorkflow stays at 3.6+galaxy0 with quoted 'nan'
+    parameters until 3.6+galaxy1 is published.
+
 decisions:
 - id: protein-database-required-fasta-input
   decided_by: nextflow-summary-to-galaxy-reference-data
@@ -1441,3 +1469,20 @@ decisions:
   evidence:
   - conditional-step-outputs-are-optional-in-editor
   - isobaricworkflow-nan-params-required
+- id: refresh-pins-to-toolshed-latest-0-9
+  decided_by: workflow maintenance (0.9)
+  decision: >-
+    Move every workflow pin to the latest published Tool Shed revision: msrescore2feature to
+    0.0.25+galaxy1 (608284553893), IDFileConverter to 3.6+galaxy1 (5c901e09d346), and correct the
+    psm_feature_clean/spectrum2feature changesets to 7d8ed4e929ad / 6c034d2dbae3. Leave
+    IsobaricWorkflow at 3.6+galaxy0 and leave feature_generators at [deeplc].
+  rationale: >-
+    The user asked to update tool versions after the upstream fixes were deployed. The published
+    wrapper revisions keep the tool_state interfaces unchanged (checked against the TRS schemas of
+    the new versions: only default values moved), so no tool_state edit is needed and the workflow
+    picks up the spectrum staging fix and the latest IDFileConverter revision. IsobaricWorkflow has
+    no newer published revision yet, and re-enabling MS2PIP/AlphaPeptDeep changes the workflow's
+    runtime behaviour and would need a test run with the model data tables; both are left for the
+    next pass.
+  evidence:
+  - toolshed-upstream-fixes-deployed-0-9

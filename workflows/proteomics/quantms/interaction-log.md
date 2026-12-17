@@ -1341,3 +1341,39 @@ Fix in two parts:
   baseline, no conversion error) and with `planemo test tools/openms/IsobaricWorkflow.xml` (2/2
   pass). Once that revision is on the Tool Shed the workflow pin moves to it and the two parameters
   can be left unset (`null`).
+
+## 20. Tool-version refresh after the upstream deployment (0.9)
+
+The upstream fixes from the previous rounds were merged into tools-galaxyp (`upstream/master`
+`d03a55dc`: PR #874 data-manager multi-model, PR #875 msrescore2feature spectrum staging, PR #878
+IsobaricWorkflow optional score filters) and the deployment to the Tool Shed was checked against the
+API for every repository the workflow uses (23 repositories including the two data managers):
+
+- `quantmsrescoring_msrescore2feature`: `0.0.25+galaxy0` (`230a7e3b2b0c`) → **`0.0.25+galaxy1`**
+  (`608284553893`, 2026-12-16T22:14:07) — pinned in `quantms.gxwf.yml` and
+  `variants/quantms-single.gxwf.yml`.
+- `data_manager_ms2pip_models`: `1.0.0+galaxy2` → `1.0.0+galaxy3` (`bd1522d8577e`,
+  2026-12-16T22:05:47) — a data manager, not a workflow step; no workflow pin.
+- `openms_idfileconverter`: `3.6+galaxy0` (`3fb82584edfd`) → **`3.6+galaxy1`** (`5c901e09d346`,
+  2026-12-10T23:03:53) — pinned in all three workflows (`id_to_idxml`); its TRS schema only differs
+  in two parameter defaults (`adv_opts|scan_regex`, `mz_name`), no input keys changed.
+- `quantmsrescoring_psm_feature_clean` / `quantmsrescoring_spectrum2feature` were pinned to
+  `8bb8dbb955bc` / `74805de9c3cb`, which the Tool Shed metadata does not list; their published
+  revisions are **`7d8ed4e929ad`** / **`6c034d2dbae3`** (still `0.0.25+galaxy0`, parsed schemas
+  identical to the cached ones). Pins corrected in all three workflows.
+- `openms_isobaricworkflow` is still published only as `3.6+galaxy0` (`0264798cd993`): PR #878 is
+  merged upstream but has not reached the Tool Shed yet. Its pin and the quoted `'nan'`
+  `psm_score`/`protein_score` values stay unchanged; `3.6+galaxy1` will allow leaving them unset.
+- The other 17 tool repositories were already at their latest published revision.
+
+Interface check: fetched the TRS schemas
+(`https://toolshed.g2.bx.psu.edu/api/tools/<owner>~<repo>~<tool>/versions/<version>`) for every tool
+version now pinned and built a clean schema cache (`/tmp/gxwf-cache-0.9`). `gxwf validate` on
+`quantms.gxwf.yml` passes with 21/21 steps; `scripts/check-workflow.py` reports 0 problems for all
+three workflows. The two variants still report only the pre-existing `IsobaricWorkflow`
+`psm_score: 'nan'` schema error (wrapper revision not yet published).
+
+`feature_generators` stays `[deeplc]` in this pass: the spectrum-staging fix in
+`msrescore2feature 0.0.25+galaxy1` unblocks `ms2pip`/`alphapeptdeep`, but enabling them changes the
+workflow's runtime behaviour and needs a test run on a Galaxy with both model data tables populated
+(next pass).

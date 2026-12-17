@@ -3,7 +3,7 @@
   "workflow_path": "workflows/proteomics/quantms/quantms.gxwf.yml",
   "status": "pass",
   "not_run_reason": null,
-  "validated_at": "2026-12-15T13:00:00Z",
+  "validated_at": "2026-12-17T21:20:00Z",
   "summary": {
     "steps": 21,
     "tool_state_ok": 21,
@@ -16,7 +16,7 @@
   "checked": [
     "gxformat2 structure (class GalaxyWorkflow, map-form inputs/outputs/steps, frame annotations)",
     "per-step tool_state against the cached tool input schemas for all 19 steps of the label-free workflow and all 15 steps of the isobaric variant, including the 3.6+galaxy0/galaxy1 OpenMS wrappers, the quantms-rescoring wrappers and the core collection utilities",
-    "every step resolves to a pinned Tool Shed revision; the workflow embeds no GalaxyUserTool any more (the inline psm_feature_clean was replaced by galaxyp/quantmsrescoring_psm_feature_clean 8bb8dbb955bc)",
+    "every step resolves to a pinned Tool Shed revision; the workflow embeds no GalaxyUserTool anymore (the inline psm_feature_clean was replaced by galaxyp/quantmsrescoring_psm_feature_clean 7d8ed4e929ad; 0.9 refreshed all pins to the latest published revisions: msrescore2feature 0.0.25+galaxy1 608284553893, IDFileConverter 3.6+galaxy1 5c901e09d346, spectrum2feature 6c034d2dbae3)",
     "the repeat-based union step connects one idparquet multi-dataset param per engine (Comet, Sage, MS-GF+) to that engine's nested per-run bundle collection plus the run's mzML",
     "13-step shape after migrating the five authored user-defined tools to the published galaxyp wrappers, 15 steps after the two-engine union chain (0.4), 18 steps after replacing the union tool with its wrapper and adding mzML indexing, the MS-GF+ engine and the spectrum-quality annotation (0.5)",
     "21-step label-free workflow (0.7 added Sanitize non-finite search features), 17-step isobaric variant (0.7 added Sanitize non-finite search features + Rewrite design spectra paths) and 27-step single-file variant; all three pass scripts/check-workflow.py with 0 problems"
@@ -251,6 +251,62 @@
         "identical_to_per_mode_lfq_workflow_psms": 184,
         "gating": "when: $(inputs.when) + in: {when: <expression.json boolean>} (conditionally-skip trigger); Pick the PSM bundle (pick_value, style first) is mapped over the per-run table collections",
         "smoke_run_one_run": "30 ok, 4 skipped"
+      }
+    },
+    "toolversion_refresh_0_9": {
+      "status": "pass",
+      "tool_shed_check": "queried the production Tool Shed API metadata for all 23 repositories (tools + 2 data managers) on 2026-12-17; latest revisions compared to the workflow pins",
+      "updated_pins": {
+        "quantmsrescoring_msrescore2feature": {
+          "from": "0.0.25+galaxy0 (230a7e3b2b0c)",
+          "to": "0.0.25+galaxy1 (608284553893)",
+          "workflows": [
+            "quantms.gxwf.yml",
+            "variants/quantms-single.gxwf.yml"
+          ]
+        },
+        "openms_idfileconverter": {
+          "from": "3.6+galaxy0 (3fb82584edfd)",
+          "to": "3.6+galaxy1 (5c901e09d346)",
+          "workflows": [
+            "quantms.gxwf.yml",
+            "variants/quantms-single.gxwf.yml",
+            "variants/quantms-tmt.gxwf.yml"
+          ]
+        },
+        "quantmsrescoring_psm_feature_clean": {
+          "from": "changeset 8bb8dbb955bc",
+          "to": "changeset 7d8ed4e929ad",
+          "version": "0.0.25+galaxy0",
+          "workflows": [
+            "quantms.gxwf.yml",
+            "variants/quantms-single.gxwf.yml",
+            "variants/quantms-tmt.gxwf.yml"
+          ]
+        },
+        "quantmsrescoring_spectrum2feature": {
+          "from": "changeset 74805de9c3cb",
+          "to": "changeset 6c034d2dbae3",
+          "version": "0.0.25+galaxy0",
+          "workflows": [
+            "quantms.gxwf.yml",
+            "variants/quantms-single.gxwf.yml",
+            "variants/quantms-tmt.gxwf.yml"
+          ]
+        }
+      },
+      "not_updated": {
+        "openms_isobaricworkflow": "still only 3.6+galaxy0 (0264798cd993) on the Tool Shed although tools-galaxyp PR #878 is merged upstream; variants keep quoted 'nan' for psm_score/protein_score"
+      },
+      "data_manager_deployed": {
+        "data_manager_ms2pip_models": "1.0.0+galaxy3 (bd1522d8577e), not a workflow step"
+      },
+      "verification": {
+        "gxwf_validate_combined": "Structural validation: OK; Tool state: 21 validated, 0 skipped (rc=0)",
+        "gxwf_validate_single": "Structural validation: OK; Tool state: 31 validated, 0 skipped; only known IsobaricWorkflow psm_score 'nan' schema errors (rc=1)",
+        "gxwf_validate_tmt": "Structural validation: OK; Tool state: 17 validated, 0 skipped; only known IsobaricWorkflow psm_score 'nan' schema errors (rc=1)",
+        "check_workflow": "0 problems for quantms.gxwf.yml, variants/quantms-single.gxwf.yml and variants/quantms-tmt.gxwf.yml against a schema cache of the currently pinned Tool Shed versions",
+        "schema_cache": "/tmp/gxwf-cache-0.9 built from the Tool Shed TRS endpoint for every pinned tool version"
       }
     }
   },
