@@ -12,7 +12,8 @@ Make the search-engine set selectable per run, and prepare the wrapper-side supp
   multi-select workflow input to a text parameter as the Python list repr string
   (`"['comet', 'sage']"`), so each gate maps all 11 permutations of the subsets containing its
   engine to `true` (unmapped default `false`).
-- **Wrapper-side support (tools-galaxyp branch `fix/psm-feature-clean-optional-engines`)**:
+- **Wrapper-side support (tools-galaxyp branch `fix/psm-feature-clean-optional-engines`, commit
+  `0af5be72`)**:
   `quantmsrescoring_psm_feature_clean`'s repeat `idparquet` parameter is now optional, so a repeat
   entry can be connected to a conditional search step that was skipped; `idparquet_bundle.py`
   ignores empty/`expression.json` repeat entries and requires at least one complete engine bundle;
@@ -23,9 +24,11 @@ Make the search-engine set selectable per run, and prepare the wrapper-side supp
   the current pin all three engines selected (the default and existing tests) runs unchanged,
   while subset selections need the `0.0.25+galaxy1` pin.
 - **Verification**: `gxwf validate` passes for all three workflows (24/24, 34/34, 20/20 steps) and
-  `scripts/check-workflow.py` reports 0 problems; a Galaxy probe with the locally patched wrapper
-  (`search_engines = [comet, sage]`, one BSA mzML) skipped `MSGF+ database search`, ran Comet and
-  Sage, and `psm_feature_clean` produced the 4-table cleaned bundle (invocation `e3a96d530a2eeedc`).
+  `scripts/check-workflow.py` reports 0 problems; the wrapper branch's `planemo lint` is clean and
+  `planemo test quantmsrescoring_psm_feature_clean.xml` passes 4/4 (including the new skipped-entry
+  test); a Galaxy probe with the locally patched wrapper (`search_engines = [comet, sage]`, one BSA
+  mzML) skipped `MSGF+ database search`, ran Comet and Sage, and `psm_feature_clean` produced the
+  4-table cleaned bundle (invocation `e3a96d530a2eeedc`).
 
 
 ## [0.10] - 2026-12-18

@@ -1420,7 +1420,7 @@ The engine set is now selectable from the workflow inputs instead of being fixed
   engine (11 entries) to `true`, unmapped default `false`. Verified with a probe workflow on the kept
   Galaxy: `[comet, sage]` matched the repr mapping, `[sage, comet]` did not (unmapped), a string
   `"comet,sage"` did not; omitting the input uses the workflow default.
-- **Wrapper side** (tools-galaxyp branch `fix/psm-feature-clean-optional-engines`): repeat
+- **Wrapper side** (tools-galaxyp branch `fix/psm-feature-clean-optional-engines`, commit `0af5be72`): repeat
   `idparquet` parameter of `quantmsrescoring_psm_feature_clean` is `optional="true"`;
   `idparquet_bundle.py` ignores repeat entries that are empty or contain only skipped
   `expression.json` placeholders and fails only if no engine has a complete bundle; a new
@@ -1429,7 +1429,10 @@ The engine set is now selectable from the workflow inputs instead of being fixed
   before `done` is required); version pinned to `@TOOL_VERSION@+galaxy1`; a fourth tool test exercises
   a skipped (`expression.json`, content `null`) repeat entry using a new `test-data/skipped.expression.json`
   fixture. The workflow pin remains `7d8ed4e929ad` (`0.0.25+galaxy0`) until the
-  revision is published on the Tool Shed.
+  revision is published on the Tool Shed. `planemo lint` is clean and `planemo test
+  tools/quantms-rescoring/quantmsrescoring_psm_feature_clean.xml` passes 4/4 on a disposable Galaxy
+  26.1 (the new fourth test passes a skipped `expression.json`/`null` repeat entry between comet and
+  msgf and checks the merged output).
 - **Probe**: with the modified wrapper files copied into the kept Galaxy's installed tool directory
   (XML version temporarily kept at `+galaxy0`), a probe workflow over one BSA mzML with
   `search_engines` default `[comet, sage]` ran Comet and Sage, skipped `MSGF+ database search` (job

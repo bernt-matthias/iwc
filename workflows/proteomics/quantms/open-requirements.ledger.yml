@@ -1104,6 +1104,9 @@ discoveries:
     MSGF+ database search job was skipped, Comet and Sage succeeded, and psm_feature_clean job 581
     succeeded producing a list:list collection with 4 parquet tables per run (invocation
     e3a96d530a2eeedc). The same probe with only comet/sage gates verified map_param_value gating.
+    Wrapper branch commit 0af5be72: planemo lint clean and planemo test
+    quantmsrescoring_psm_feature_clean.xml 4/4 pass on a disposable Galaxy 26.1, including the new
+    fourth test with a skipped (expression.json, content null) repeat entry between comet and msgf.
   impact: >-
     Subset engine selection works end to end in Galaxy once the wrapper revision is published and
     pinned; the published 0.0.25+galaxy0 wrapper fails on an empty repeat entry as before.

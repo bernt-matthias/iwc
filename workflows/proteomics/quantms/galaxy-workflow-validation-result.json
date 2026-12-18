@@ -327,7 +327,7 @@
     "engine_selection_0_11": {
       "status": "pass",
       "workflow_changes": "search_engines multi-select input ([string], restrictions comet/sage/msgf, default all three), map_param_value 0.2.0 gates (gate_comet, gate_sage, gate_msgf; permutation mappings for Galaxy's Python-list repr serialization), when-gated comet_search/sage_search/msgf_search; workflows now 24/34/20 steps; release 0.11",
-      "wrapper_branch": "tools-galaxyp fix/psm-feature-clean-optional-engines: optional repeat idparquet (different dataset for psm_feature_clean), idparquet_bundle.py ignores empty/expression.json repeat entries and requires >=1 complete bundle, @STAGED_IDPARQUET_ARGS@ builds --idparquet flags from engines/*.idparquet, version @TOOL_VERSION@+galaxy1, new fourth tool test with a skipped (expression.json/null) repeat entry",
+      "wrapper_branch": "tools-galaxyp fix/psm-feature-clean-optional-engines: optional repeat idparquet (different dataset for psm_feature_clean), idparquet_bundle.py ignores empty/expression.json repeat entries and requires >=1 complete bundle, @STAGED_IDPARQUET_ARGS@ builds --idparquet flags from engines/*.idparquet, version @TOOL_VERSION@+galaxy1, new fourth tool test with a skipped (expression.json/null) repeat entry; commit 0af5be72; planemo lint clean; planemo test 4/4 pass",
       "pin_note": "workflows still pin quantmsrescoring_psm_feature_clean 0.0.25+galaxy0 (7d8ed4e929ad) until the 0.0.25+galaxy1 revision is published on the Tool Shed; default all-three selection works with the current pin, subset selection requires the new revision",
       "static_validation": {
         "gxwf_validate_combined": "Structural validation: OK; Tool state: 24 validated, 0 skipped (rc=0)",
@@ -340,7 +340,8 @@
         "galaxy": "kept Galaxy 26.1 with map_param_value 0.2.0 installed and the modified psm_feature_clean wrapper files copied into the installed 0.0.25+galaxy0 directory",
         "result": "invocation e3a96d530a2eeedc completed; Comet job 578 ok, Sage job 579 ok, MSGF+ job 580 skipped, psm_feature_clean job 581 ok; output list:list collection with 4 parquet tables per run",
         "earlier_probe": "map_param_value workflow confirmed that the multi-select value arrives as Python list repr ['comet', 'sage'] and defaults apply when the input is omitted"
-      }
+      },
+      "wrapper_tests": "planemo lint clean; planemo test tools/quantms-rescoring/quantmsrescoring_psm_feature_clean.xml 4/4 pass (disposable Galaxy 26.1, container ghcr.io/bigbio/quantms-rescoring:0.0.25), including the new fourth test with test-data/skipped.expression.json"
     }
   },
   "import_hygiene": {
