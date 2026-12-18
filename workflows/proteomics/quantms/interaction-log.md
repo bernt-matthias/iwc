@@ -1444,3 +1444,27 @@ The engine set is now selectable from the workflow inputs instead of being fixed
   omit `search_engines` and use the default.
 - Static validation: `gxwf validate` passes for all three workflows (24/24, 34/34, 20/20) and
   `scripts/check-workflow.py` reports 0 problems against `/tmp/gxwf-cache-0.11`.
+
+## 23. Chemistry inputs for search parameters (0.12)
+
+Fixed/variable modifications and the MS-GF+ protocol are now workflow inputs rather than pinned
+tool_state values:
+
+- `fixed_modifications` / `variable_modifications`: `type: [string]`, `restrictOnConnections: true`
+  (the option list is derived from the connected Comet/Sage/MS-GF+ select parameters, which share
+  the same 3035 Unimod values), defaults `Carbamidomethyl (C)` / `Oxidation (M)` in the label-free
+  and combined workflows and `Methylthio (C)`, `TMT6plex (N-term)`, `TMT6plex (K)` / `Oxidation (M)`
+  in the TMT variant. Connected to all three search steps; the pinned tool_state entries were
+  removed.
+- `msgf_protocol`: select (`automatic`, `phospho`, `iTRAQ`, `iTRAQ_phospho`, `TMT`, `none`),
+  default `automatic` (TMT variant `TMT`), connected to `msgf_search.protocol` (source treats this
+  as a profile parameter, not SDRF-derived).
+- Static validation: `gxwf validate` passes 24/24, 34/34, 20/20 and `check-workflow.py` reports 0
+  problems. Runtime probe on the kept Galaxy (probe workflow `mzml_indexing` + `comet_search`, one
+  BSA mzML, workflow inputs omitted): job succeeded and `CometAdapter.ctd` contained the
+  `<ITEMLIST name="fixed_modifications">` with `Carbamidomethyl (C)` and
+  `<ITEMLIST name="variable_modifications">` with `Oxidation (M)`; planemo test of the probe passed.
+- Not done in this pass: automatic derivation from `openms_config` (`openms.tsv` already produced by
+  sdrf-pipelines convert-openms), which needs a small expression-tool companion wrapper emitting
+  `expression.json` JSON arrays/scalars; enzyme, tolerances, fragment method and instrument remain
+  pinned per workflow variant.

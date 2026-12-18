@@ -3,7 +3,7 @@
   "workflow_path": "workflows/proteomics/quantms/quantms.gxwf.yml",
   "status": "pass",
   "not_run_reason": null,
-  "validated_at": "2026-12-18T10:25:00Z",
+  "validated_at": "2026-12-18T11:10:00Z",
   "summary": {
     "steps": 24,
     "tool_state_ok": 24,
@@ -342,6 +342,43 @@
         "earlier_probe": "map_param_value workflow confirmed that the multi-select value arrives as Python list repr ['comet', 'sage'] and defaults apply when the input is omitted"
       },
       "wrapper_tests": "planemo lint clean; planemo test tools/quantms-rescoring/quantmsrescoring_psm_feature_clean.xml 4/4 pass (disposable Galaxy 26.1, container ghcr.io/bigbio/quantms-rescoring:0.0.25), including the new fourth test with test-data/skipped.expression.json"
+    },
+    "chemistry_inputs_0_12": {
+      "status": "pass",
+      "workflow_changes": "new workflow inputs fixed_modifications, variable_modifications (type [string], restrictOnConnections true, per-profile defaults) wired to comet_search/sage_search/msgf_search, and msgf_protocol (select) wired to msgf_search.protocol; pinned values removed from tool_state; release 0.12",
+      "defaults": {
+        "label_free_and_combined": {
+          "fixed_modifications": [
+            "Carbamidomethyl (C)"
+          ],
+          "variable_modifications": [
+            "Oxidation (M)"
+          ],
+          "msgf_protocol": "automatic"
+        },
+        "tmt_variant": {
+          "fixed_modifications": [
+            "Methylthio (C)",
+            "TMT6plex (N-term)",
+            "TMT6plex (K)"
+          ],
+          "variable_modifications": [
+            "Oxidation (M)"
+          ],
+          "msgf_protocol": "TMT"
+        }
+      },
+      "static_validation": {
+        "gxwf_validate_combined": "Structural validation: OK; Tool state: 24 validated, 0 skipped (rc=0)",
+        "gxwf_validate_single": "Structural validation: OK; Tool state: 34 validated, 0 skipped (rc=0)",
+        "gxwf_validate_tmt": "Structural validation: OK; Tool state: 20 validated, 0 skipped (rc=0)",
+        "check_workflow": "0 problems for all three workflows against /tmp/gxwf-cache-0.11"
+      },
+      "probe": {
+        "workflow": "mzml_indexing + comet_search on one BSA mzML, workflow inputs omitted (defaults)",
+        "result": "planemo test passed (invocation 7c5667513355c6ff); CometAdapter.ctd contained ITEMLIST fixed_modifications LISTITEM Carbamidomethyl (C) and ITEMLIST variable_modifications LISTITEM Oxidation (M)"
+      },
+      "not_done": "automatic SDRF derivation from openms_config needs a companion expression-tool wrapper emitting JSON-list expression.json outputs; enzyme, tolerances, fragment method and instrument remain pinned per variant"
     }
   },
   "import_hygiene": {

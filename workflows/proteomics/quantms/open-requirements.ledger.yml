@@ -126,9 +126,14 @@ entries:
   raised_by: workflow-maintenance (0.10 backlog)
   step: comet_search, sage_search, msgf_search
   unmet: Fixed/variable modifications and MS-GF+ protocol derived from the SDRF as in the source
-  missing: They are pinned in tool_state (and differ between the LFQ and TMT variants); matching
-    other chemistries needs workflow-level parameter inputs
+  missing: 0.12 adds workflow inputs fixed_modifications/variable_modifications/msgf_protocol (with
+    restrictOnConnections option derivation and per-profile defaults), so these are no longer pinned
+    and other chemistries can be selected; automatic derivation from openms_config (openms.tsv)
+    still needs a small expression-tool companion wrapper (or converter outputs) emitting
+    expression.json JSON arrays/scalars, and enzyme, tolerances, fragment method and instrument
+    remain pinned per workflow variant
   resolved_by: null
+  note: Workflow inputs cover the chemistry selection; automatic SDRF parsing is the remaining part.
 - id: unwired-source-steps
   status: open
   kind: dropped
@@ -1112,6 +1117,22 @@ discoveries:
     Subset engine selection works end to end in Galaxy once the wrapper revision is published and
     pinned; the published 0.0.25+galaxy0 wrapper fails on an empty repeat entry as before.
 
+- id: workflow-multiselect-input-default-to-select-multiple
+  raised_by: workflow-maintenance (0.12)
+  evidence: >-
+    A gxformat2 workflow input of type [string] with restrictOnConnections true and a list default
+    connects to a tool select multiple parameter: probe workflow with only mzml_indexing and
+    comet_search on the kept Galaxy (one BSA mzML, job inputs omitted so defaults applied) ran
+    successfully; the generated CometAdapter.ctd contained ITEMLIST fixed_modifications with
+    LISTITEM "Carbamidomethyl (C)" and ITEMLIST variable_modifications with LISTITEM "Oxidation (M)".
+    The three OpenMS search wrappers (CometAdapter, SageAdapter, MSGFPlusAdapter) share the identical
+    3035-value option list for fixed_modifications/variable_modifications, so the derived option
+    intersection is complete; MSGFPlusAdapter protocol options are TMT, automatic, iTRAQ,
+    iTRAQ_phospho, none, phospho.
+  impact: >-
+    Chemistry-defining parameters can be exposed as workflow inputs without duplicating the huge
+    Unimod option list; defaults keep existing tests and behavior unchanged.
+
 decisions:
 - id: protein-database-required-fasta-input
   decided_by: nextflow-summary-to-galaxy-reference-data
@@ -1739,3 +1760,16 @@ decisions:
   evidence:
   - map-param-value-multi-select-list-repr
   - psm-feature-clean-optional-engines-probe
+- id: expose-modification-and-protocol-inputs-0-12
+  decided_by: workflow-maintenance (0.12)
+  decision: >-
+    Add fixed_modifications, variable_modifications and msgf_protocol as workflow inputs in all
+    three workflows, wire fixed/variable modifications to Comet, Sage and MS-GF+ and protocol to
+    MS-GF+, and remove the pinned values from tool_state. Defaults preserve the LFQ and TMT
+    profiles. Do not add a new companion wrapper in this pass.
+  rationale: >-
+    This covers other chemistries immediately with existing pinned ToolShed tools and no deployment
+    dependency; automatic parsing of openms_config can be layered on later once a ToolShed wrapper
+    emitting JSON-list expression.json values is available.
+  evidence:
+  - workflow-multiselect-input-default-to-select-multiple

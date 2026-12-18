@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.12] - 2026-12-18
+
+Expose the chemistry-defining search parameters as workflow inputs instead of pinning them in `tool_state`.
+
+- **New workflow inputs** in all three workflows:
+  - `fixed_modifications` and `variable_modifications`: multi-select (`type: [string]`), option list
+    derived from the connected Comet/Sage/MS-GF+ select parameters (`restrictOnConnections: true`;
+    the three wrappers share the same 3035 Unimod values), defaults matching the profile chemistry
+    (label-free/combined: `Carbamidomethyl (C)` fixed, `Oxidation (M)` variable; TMT variant:
+    `Methylthio (C)`, `TMT6plex (N-term)`, `TMT6plex (K)` fixed, `Oxidation (M)` variable). Connected
+    to `comet_search`, `sage_search` and `msgf_search`; the pinned values are removed from their
+    `tool_state`.
+  - `msgf_protocol`: select (`automatic`, `phospho`, `iTRAQ`, `iTRAQ_phospho`, `TMT`, `none`),
+    default `automatic` in the label-free and combined workflows and `TMT` in the TMT variant;
+    connected to `msgf_search.protocol`. In the source this is a profile parameter too (not from
+    SDRF).
+- **Automatic SDRF derivation is not done yet**: `Generate experimental design` already emits
+  `openms_config` (`openms.tsv`) with `FixedModifications`/`VariableModifications`/tolerances/enzyme
+  per run, but converting its cells into a list-valued tool parameter needs a small expression-tool
+  companion wrapper (or extending the sdrf-pipelines converter) to emit `expression.json` JSON
+  arrays; that tool is not on the Tool Shed yet. Enzyme, tolerances, fragment method and instrument
+  also remain pinned per workflow variant.
+- **Verification**: `gxwf validate` passes for all three workflows (24/24, 34/34, 20/20 steps), and
+  `scripts/check-workflow.py` reports 0 problems. Probe on the kept Galaxy (one BSA mzML, Comet
+  search, workflow defaults omitted): the job completed and the generated `CometAdapter.ctd` carried
+  `<ITEMLIST name="fixed_modifications"><LISTITEM value="Carbamidomethyl (C)"/>` and
+  `<ITEMLIST name="variable_modifications"><LISTITEM value="Oxidation (M)"/>`.
+
+
 ## [0.11] - 2026-12-18
 
 Make the search-engine set selectable per run, and prepare the wrapper-side support for subset runs.

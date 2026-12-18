@@ -44,6 +44,8 @@ model paths are the one part that still needs external model bundles (see
 | `mzml_features` | Compute per-file MS1 statistics for the report |
 | `accession` | QPX dataset accession (empty = generated) |
 | `search_engines` | Multi-select of search engines to run: `comet`, `sage`, `msgf` (default all three); gates the corresponding search steps, at least one engine must be selected |
+| `fixed_modifications` / `variable_modifications` | Multi-selects of Unimod terms passed to Comet, Sage and MS-GF+; options are derived from the connected search tool parameters. Defaults: `Carbamidomethyl (C)` fixed / `Oxidation (M)` variable (TMT variant: `Methylthio (C)`, `TMT6plex (N-term)`, `TMT6plex (K)` fixed) |
+| `msgf_protocol` | MS-GF+ protocol (`automatic`, `phospho`, `iTRAQ`, `iTRAQ_phospho`, `TMT`, `none`); default `automatic`, TMT variant `TMT` |
 
 ## Processing
 
@@ -328,6 +330,12 @@ delivered workflows or their tests):
   (Carbamidomethyl, MS-GF+ CID/high_res, Sage 5 ppm/0.03 Da). Needs branch-specific search
   settings (or a documented split: TMT runs use the TMT variant) and a second test case with the
   TMT SDRF + PXD000001 mzML.
+- **SDRF-derived modifications** — 0.12 exposes `fixed_modifications`, `variable_modifications` and
+  `msgf_protocol` as workflow inputs (defaults preserve the LFQ/TMT profiles), covering other
+  chemistries without editing the workflow. Automatic derivation from the SDRF's `openms_config`
+  (`openms.tsv`, already produced) still needs a small expression-tool companion wrapper to emit
+  JSON-list parameter values; enzyme, tolerances, fragment method and instrument remain pinned per
+  workflow variant.
 - **Per-profile engine sets** — implemented in 0.11 for the workflow side: `search_engines` is a
   multi-select (`comet`, `sage`, `msgf`; default all three) mapped by three `map_param_value` steps
   to booleans that gate the search steps, and the upstream wrapper branch

@@ -6,8 +6,9 @@ doc: 'Galaxy port of bigbio/quantms as one workflow for both quantification bran
   result into `expression.json` booleans (`Is the experiment isobaric?`, `Is the experiment label-free?`), and the label-free
   (ProteomicsLFQ + mzML statistics + pmultiqc) and isobaric (IsobaricWorkflow + MSstatsConverter) tails are gated with the
   conditionally-skip trigger (`when: $(inputs.when)` on the extra `when` input connection). `pick_value` then selects the
-  PSM bundle, the consensusXML and the MSstats table of whichever branch ran, feeding one QPX step. Search parameters (fixed
-  modifications, MS-GF+ protocol) are those of the label-free profile: the wrapper parameters are not derived from the SDRF.'
+  PSM bundle, the consensusXML and the MSstats table of whichever branch ran, feeding one QPX step. Fixed/variable
+  modifications and the MS-GF+ protocol are workflow inputs defaulting to the label-free profile; enzyme, tolerances and
+  dissociation method remain pinned to the label-free values.'
 inputs:
   sdrf:
     position:
@@ -177,6 +178,42 @@ inputs:
     - msgf
     optional: false
     doc: 'Search engines to run for identification. Select one or more of comet (CometAdapter), sage (SageAdapter) and msgf (MSGFPlusAdapter); the selected engines are gated on and merged by the union step. At least one engine must be selected.'
+  fixed_modifications:
+    position:
+      top: 1055
+      left: 0
+    type:
+    - string
+    restrictOnConnections: true
+    default:
+    - Carbamidomethyl (C)
+    optional: false
+    doc: 'Fixed modifications passed to Comet, Sage and MS-GF+ (Unimod terms in OpenMS notation, e.g. Carbamidomethyl (C) or TMT6plex (N-term)). The allowed options are derived from the connected search tool parameters; the default matches the source profile chemistry. The source pipeline reads these values from the SDRF.'
+  variable_modifications:
+    position:
+      top: 1110
+      left: 0
+    type:
+    - string
+    restrictOnConnections: true
+    default:
+    - Oxidation (M)
+    optional: false
+    doc: 'Variable modifications passed to Comet, Sage and MS-GF+ (Unimod terms in OpenMS notation, e.g. Oxidation (M) or Phospho (S)). The allowed options are derived from the connected search tool parameters; the default matches the source profile chemistry. The source pipeline reads these values from the SDRF.'
+  msgf_protocol:
+    position:
+      top: 1165
+      left: 0
+    type: text
+    default: automatic
+    restrictions:
+    - automatic
+    - phospho
+    - iTRAQ
+    - iTRAQ_phospho
+    - TMT
+    - none
+    doc: 'MS-GF+ protocol (automatic, phospho, iTRAQ, iTRAQ_phospho, TMT or none). In the source this is a profile parameter (default automatic; TMT in the TMT test profiles), not derived from the SDRF.'
 steps:
   samplesheet_check:
     label: Check SDRF samplesheet
@@ -626,6 +663,8 @@ steps:
       tool_shed: toolshed.g2.bx.psu.edu
     when: $(inputs.when)
     in:
+      fixed_modifications: fixed_modifications
+      variable_modifications: variable_modifications
       when: Run Comet search/output_param_boolean
       in: Index mzML/out
       database: Merge target and decoy database/data_param
@@ -652,10 +691,6 @@ steps:
       activation_method: ALL
       max_fragment_charge: 3
       clip_nterm_methionine: true
-      fixed_modifications:
-      - Carbamidomethyl (C)
-      variable_modifications:
-      - Oxidation (M)
       binary_modifications: ''
       reindex: true
       PeptideIndexing:
@@ -724,6 +759,8 @@ steps:
       tool_shed: toolshed.g2.bx.psu.edu
     when: $(inputs.when)
     in:
+      fixed_modifications: fixed_modifications
+      variable_modifications: variable_modifications
       when: Run Sage search/output_param_boolean
       in_cond|in: Index mzML/out
       database: Merge target and decoy database/data_param
@@ -744,10 +781,6 @@ steps:
       fragment_tol_right: 0.03
       fragment_tol_unit: Da
       enzyme: Trypsin
-      fixed_modifications:
-      - Carbamidomethyl (C)
-      variable_modifications:
-      - Oxidation (M)
       q_value_threshold: 1.0
       annotate_matches: 'true'
       deisotope: 'false'
@@ -819,6 +852,9 @@ steps:
       tool_shed: toolshed.g2.bx.psu.edu
     when: $(inputs.when)
     in:
+      protocol: msgf_protocol
+      fixed_modifications: fixed_modifications
+      variable_modifications: variable_modifications
       when: Run MSGF+ search/output_param_boolean
       in: Index mzML/out
       database: Merge target and decoy database/data_param
@@ -833,7 +869,6 @@ steps:
       fragment_method: CID
       instrument: high_res
       enzyme: Trypsin/P
-      protocol: automatic
       tryptic: fully
       min_precursor_charge: 2
       max_precursor_charge: 4
@@ -842,10 +877,6 @@ steps:
       add_features: true
       max_mods: 3
       max_missed_cleavages: 2
-      fixed_modifications:
-      - Carbamidomethyl (C)
-      variable_modifications:
-      - Oxidation (M)
       allow_dense_centroided_peaks: false
       conf: null
       reindex: true
@@ -2110,7 +2141,7 @@ outputs:
   idresults:
     outputSource: Index identifications against the FASTA/out
     doc: 'Checkpoint: rescorred and re-indexed idXML per run (list collection).'
-release: '0.11'
+release: '0.12'
 license: MIT
 comments:
 - type: frame
