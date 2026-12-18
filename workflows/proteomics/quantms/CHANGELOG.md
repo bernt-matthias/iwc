@@ -12,10 +12,11 @@ Make the search-engine set selectable per run, and prepare the wrapper-side supp
   multi-select workflow input to a text parameter as the Python list repr string
   (`"['comet', 'sage']"`), so each gate maps all 11 permutations of the subsets containing its
   engine to `true` (unmapped default `false`).
-- **Wrapper-side support (tools-galaxyp branch `fix/psm-feature-clean-optional-engines`, commit
-  `0af5be72`)**:
-  `quantmsrescoring_psm_feature_clean`'s repeat `idparquet` parameter is now optional, so a repeat
-  entry can be connected to a conditional search step that was skipped; `idparquet_bundle.py`
+- **Wrapper-side support (tools-galaxyp branch `fix/psm-feature-clean-optional-engines`, commits
+  `0af5be72` and `8523c340`)**:
+  the shared `idparquet_input` macro gained a `token_optional` token (`optional="@OPTIONAL@"`) and
+  `quantmsrescoring_psm_feature_clean` expands it with `optional="true"`, so a repeat entry can be
+  connected to a conditional search step that was skipped; `idparquet_bundle.py`
   ignores empty/`expression.json` repeat entries and requires at least one complete engine bundle;
   the command builds the `--idparquet` flags from the staged directories via a new
   `@STAGED_IDPARQUET_ARGS@` token; version pinned to `@TOOL_VERSION@+galaxy1`; a new tool test

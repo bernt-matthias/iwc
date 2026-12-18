@@ -1104,7 +1104,8 @@ discoveries:
     MSGF+ database search job was skipped, Comet and Sage succeeded, and psm_feature_clean job 581
     succeeded producing a list:list collection with 4 parquet tables per run (invocation
     e3a96d530a2eeedc). The same probe with only comet/sage gates verified map_param_value gating.
-    Wrapper branch commit 0af5be72: planemo lint clean and planemo test
+    Wrapper branch commits 0af5be72 and 8523c340 (the latter reuses the shared idparquet_input macro
+    with a token_optional token, optional="@OPTIONAL@"): planemo lint clean and planemo test
     quantmsrescoring_psm_feature_clean.xml 4/4 pass on a disposable Galaxy 26.1, including the new
     fourth test with a skipped (expression.json, content null) repeat entry between comet and msgf.
   impact: >-

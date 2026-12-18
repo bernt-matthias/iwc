@@ -1420,8 +1420,10 @@ The engine set is now selectable from the workflow inputs instead of being fixed
   engine (11 entries) to `true`, unmapped default `false`. Verified with a probe workflow on the kept
   Galaxy: `[comet, sage]` matched the repr mapping, `[sage, comet]` did not (unmapped), a string
   `"comet,sage"` did not; omitting the input uses the workflow default.
-- **Wrapper side** (tools-galaxyp branch `fix/psm-feature-clean-optional-engines`, commit `0af5be72`): repeat
-  `idparquet` parameter of `quantmsrescoring_psm_feature_clean` is `optional="true"`;
+- **Wrapper side** (tools-galaxyp branch `fix/psm-feature-clean-optional-engines`, commits
+  `0af5be72` and `8523c340`): the shared `idparquet_input` macro gained `token_optional`
+  (`optional="@OPTIONAL@"`, default empty) and `quantmsrescoring_psm_feature_clean` expands it with
+  `optional="true"`;
   `idparquet_bundle.py` ignores repeat entries that are empty or contain only skipped
   `expression.json` placeholders and fails only if no engine has a complete bundle; a new
   `@STAGED_IDPARQUET_ARGS@` command token builds the `--idparquet` flags from the staged
