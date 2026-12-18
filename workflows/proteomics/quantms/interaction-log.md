@@ -1377,3 +1377,30 @@ three workflows. The two variants still report only the pre-existing `IsobaricWo
 `msrescore2feature 0.0.25+galaxy1` unblocks `ms2pip`/`alphapeptdeep`, but enabling them changes the
 workflow's runtime behaviour and needs a test run on a Galaxy with both model data tables populated
 (next pass).
+
+## 21. IsobaricWorkflow 3.6+galaxy1 pin and backlog (0.10)
+
+The Tool Shed now publishes `galaxyp/openms_isobaricworkflow` revision `2856a17d21c0`
+(`3.6+galaxy1`, numeric revision 2, created 2026-12-17T22:13:38) — the optional-score-filter fix
+of tools-galaxyp PR #878. The TRS schema for `3.6+galaxy1` reports `psm_score` and `protein_score`
+as `type: float, optional: true, value: null` (no prefilled `nan`). All other tool repositories are
+unchanged from the 0.9 pins.
+
+- Bumped the pin to `3.6+galaxy1` / `2856a17d21c0` in both `variants/quantms-single.gxwf.yml` and
+  `variants/quantms-tmt.gxwf.yml` and changed `psm_score`/`protein_score` from `'nan'` to `null`.
+  `gxwf validate` accepts `null` and rejects `''` or an omitted key; with `null` all three workflows
+  pass tool-state validation (21/21, 31/31, 17/17) and `scripts/check-workflow.py` reports 0
+  problems for all three using a schema cache built from the pinned Tool Shed versions
+  (`/tmp/gxwf-cache-0.10`). Release bumped to `0.10` in all three workflow files.
+- Recorded the remaining work from the TODO review as a new "Backlog / open items" section in
+  `README.md` and as 10 open entries in `open-requirements.ledger.yml` (MS2PIP/AlphaPeptDeep
+  prediction, combined-workflow TMT branch, per-profile engine sets, SDRF-derived modifications,
+  unwired source steps, remaining Nextflow test profiles, gate-off/content assertions, test
+  portability, candidate 4-component subworkflow restructuring, IWC submission hygiene). Also
+  added the 0.10 discovery (`isobaricworkflow-3-6-galaxy1-published`,
+  `component-subworkflow-parameter-differences`) and decisions (`bump-isobaricworkflow-pin-and-unset-scores-0-10`,
+  `keep-component-subworkflows-as-candidate-0-10`).
+- The subworkflow assessment is recorded in the backlog: prep and the rescoring tail are identical
+  across branches, LFQ vs TMT differ in 10 search-parameter values, and inline subworkflows are the
+  portable form (relative `@import` only resolves in local tooling); a shared generator emitting the
+  three standalone workflows is the lower-risk maintainability option.

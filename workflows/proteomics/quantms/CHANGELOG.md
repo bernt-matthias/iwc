@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.10] - 2026-12-18
+
+Bump the isobaric wrapper pin to the published optional-score-filter revision and record the
+remaining work as a backlog.
+
+- **`openms_isobaricworkflow` `3.6+galaxy0` → `3.6+galaxy1`** (changeset `2856a17d21c0`, the Tool
+  Shed publication of tools-galaxyp #878): `psm_score` and `protein_score` are now optional floats
+  with no prefilled value, and the wrapper command restores the CTD default `nan` when they arrive
+  empty. Both variants (`variants/quantms-single.gxwf.yml`, `variants/quantms-tmt.gxwf.yml`) set the
+  two parameters to `null` instead of the quoted `'nan'` workaround. `psm_score`/`protein_score`
+  remain unset, so the score filters behave exactly as before; the wrapper keeps the empty→NaN
+  rewrite in its command.
+- **Validation**: with the new pin `gxwf validate` passes for all three workflows (combined 21/21,
+  single 31/31, TMT 17/17 steps; the variants no longer report the `IsobaricWorkflow` `psm_score`
+  schema error) and `scripts/check-workflow.py` reports 0 problems for all three against a schema
+  cache of the pinned versions.
+- **Backlog recorded**: `README.md` has a new "Backlog / open items" section and
+  `open-requirements.ledger.yml` now carries 10 open entries covering MS2PIP/AlphaPeptDeep
+  prediction, the untested combined-workflow TMT branch, per-profile engine sets, SDRF-derived
+  modifications, unwired source steps, the remaining Nextflow test profiles, gate-off/content
+  assertions, test portability, the candidate four-component subworkflow restructuring, and IWC
+  submission hygiene. No delivered workflow behaviour changes beyond the pin/parameter cleanup.
+
+
 ## [0.9] - 2026-12-17
 
 Refresh every pinned Tool Shed wrapper to the revisions published after the upstream fixes.

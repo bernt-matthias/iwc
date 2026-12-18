@@ -219,7 +219,8 @@ does not have:
   mzML input
 
 The isobaric (TMT/iTRAQ) branch is a separate workflow, `variants/quantms-tmt.gxwf.yml` (17 steps),
-built from the source's `workflows/tmt.nf` with `openms_isobaricworkflow` (`0264798cd993`) and
+built from the source's `workflows/tmt.nf` with `openms_isobaricworkflow` (`2856a17d21c0`,
+`3.6+galaxy1`, where `psm_score`/`protein_score` are optional and left unset/`null`) and
 `openms_msstatsconverter` (`1fbdf93e8794`). Two steps are specific to it: **Rewrite design spectra
 paths** (`tp_awk_tool`) keeps the first table of the two-table experimental design and prefixes its
 `Spectra_Filepath` column with `in_cond.in/0/` (the staged layout `IsobaricWorkflow` resolves
@@ -302,3 +303,54 @@ uvx --from pyyaml python scripts/check-workflow.py quantms.gxwf.yml --cache-dir 
 
 `planemo workflow_lint --iwc` reports no problems for the workflow and its tests apart from the
 optional `creator` field, which is left for the submitting author to fill in.
+
+## Backlog / open items
+
+Recorded as open entries in `open-requirements.ledger.yml` (non-blocking; none affects the
+delivered workflows or their tests):
+
+- **MS2PIP / AlphaPeptDeep prediction** — `ms_rescore_features` still runs
+  `feature_generators: [deeplc]`. Unblocked in 0.9 by `msrescore2feature 0.0.25+galaxy1` and
+  `data_manager_ms2pip_models 1.0.0+galaxy3`; needs a test Galaxy with both model data tables
+  (and a new run of the data manager for multi-model selection) and a comparison with Nextflow.
+- **Combined workflow TMT branch** — `variants/quantms-single.gxwf.yml` has only been run on the
+  label-free fixture; its shared search steps carry the LFQ search parameters
+  (Carbamidomethyl, MS-GF+ CID/high_res, Sage 5 ppm/0.03 Da). Needs branch-specific search
+  settings (or a documented split: TMT runs use the TMT variant) and a second test case with the
+  TMT SDRF + PXD000001 mzML.
+- **Per-profile engine sets** — the workflow always runs `comet,sage,msgf`; Nextflow profiles use
+  `comet,sage`, `sage,comet`, `msgf`, `comet,msgf`. The static `repeat engines` of
+  `psm_feature_clean` cannot be switched by a parameter; needs one workflow per engine set or a
+  gated union/pick architecture.
+- **SDRF-derived modifications** — fixed/variable modifications and MS-GF+ `protocol` are pinned
+  in `tool_state`, not read from the SDRF; matching the source for other chemistries needs
+  workflow inputs.
+- **Unwired source steps** — `quantmsrescoring_transfer_learning` (needs a model file),
+  `openms_phosphoscoring` (and the `test_localize` profile), `thermo_raw_file_converter` /
+  `openms_peakpickerhires` (second spectra collection cannot be merged in gxformat2), and
+  `TDF2MZML` / `DECOMPRESS` (no wrappers).
+- **Remaining Nextflow test profiles** — `test_lfq_sage` (needs a target-only FASTA for
+  `add_decoys=true`), `test_tmt_corr` (expose `correction_matrix` / `isotope_correction` and a
+  fixture), the three `test_dda_id_*` profiles (`id_only` gate skipping quantification; assertion
+  on `idresults`; model bundles / transfer learning), and `test_full_lfq` / `test_full_tmt`
+  (full-size PXD001819/PXD005486 fixtures, likely manual/nightly). Also add gate-off tests
+  (`mzml_features=false`, `add_decoys=true` on LFQ) and stronger content assertions (QPX tables,
+  consensusXML/mzTab bounds, MSstats counts, MultiQC sections).
+- **Test portability** — `planemo test` of the workflows assumes a Galaxy with the `sdrf.tsv`
+  datatype (26.1+) and the MS2PIP/AlphaPeptDeep data tables populated; a fresh Galaxy needs the
+  data managers run or test data-table overrides. Fixtures are remote GitHub URLs.
+- **Subworkflow restructuring (candidate)** — factor the 4 components (`prep` = SDRF validation /
+  design / decoy / merge, `identification` = indexing / searches / union / features / rescoring,
+  `lfq_quant`, `isobaric_quant`) into Galaxy subworkflows so the LFQ/TMT/combined workflows share
+  them. Assessment: it helps editor readability (31 → ~6 nodes) and reuse, and prep plus the
+  rescoring tail are identical across branches; but LFQ and TMT differ in 10 search-parameter
+  values (Comet/Sage/MS-GF+ enzymes, fixed modifications, tolerances, MS-GF+ protocol, fragment
+  method, instrument), so true 1:1 reuse requires exposing those as subworkflow inputs (or two
+  generated identification flavours). Inline subworkflows are portable; relative `@import` is only
+  resolved by local tooling (not bare Galaxy upload), and nested collection mapping plus `when`
+  gating of subworkflow outputs needs a prototype run; `check-workflow.py` would need recursion
+  into `run:`.
+- **IWC submission hygiene** — move Foundry working files (`foundry-run.yml`,
+  `galaxy-test-plan.yml`, `iwc-comparison-notes.md`, `nextflow-galaxy-*.md`,
+  `test-data-refs.json`, etc.) out of the deliverable directory before opening the PR; optional
+  `creator` metadata (lint warning).

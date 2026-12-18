@@ -3,7 +3,7 @@
   "workflow_path": "workflows/proteomics/quantms/quantms.gxwf.yml",
   "status": "pass",
   "not_run_reason": null,
-  "validated_at": "2026-12-17T21:20:00Z",
+  "validated_at": "2026-12-18T08:06:00Z",
   "summary": {
     "steps": 21,
     "tool_state_ok": 21,
@@ -308,6 +308,20 @@
         "check_workflow": "0 problems for quantms.gxwf.yml, variants/quantms-single.gxwf.yml and variants/quantms-tmt.gxwf.yml against a schema cache of the currently pinned Tool Shed versions",
         "schema_cache": "/tmp/gxwf-cache-0.9 built from the Tool Shed TRS endpoint for every pinned tool version"
       }
+    },
+    "isobaricworkflow_pin_0_10": {
+      "status": "pass",
+      "pin": "openms_isobaricworkflow 3.6+galaxy1 (changeset 2856a17d21c0), Tool Shed numeric_revision 2, created 2026-12-17T22:13:38",
+      "parameter_change": "psm_score and protein_score set to null (unset) instead of the quoted 'nan' workaround in variants/quantms-single.gxwf.yml and variants/quantms-tmt.gxwf.yml",
+      "tool_shed_schema": "TRS parsed schema reports both parameters as type float, optional true, value None",
+      "verification": {
+        "gxwf_validate_combined": "Structural validation: OK; Tool state: 21 validated, 0 skipped (rc=0)",
+        "gxwf_validate_single": "Structural validation: OK; Tool state: 31 validated, 0 skipped (rc=0)",
+        "gxwf_validate_tmt": "Structural validation: OK; Tool state: 17 validated, 0 skipped (rc=0)",
+        "check_workflow": "0 problems for all three workflows against /tmp/gxwf-cache-0.10 (schemas of the pinned Tool Shed versions)",
+        "schema_cache": "/tmp/gxwf-cache-0.10"
+      },
+      "backlog": "10 open entries added to open-requirements.ledger.yml and README 'Backlog / open items'; see interaction-log.md \u00a721"
     }
   },
   "import_hygiene": {

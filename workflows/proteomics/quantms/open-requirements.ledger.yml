@@ -80,6 +80,127 @@ entries:
     scripts/embed-udts.py are gone. The migration was verified by a green planemo run against a
     local Galaxy 26.1 (33 jobs, 32 ok + 1 gated skip).
 
+- id: msrescore-ms2pip-alphapeptdeep-prediction
+  status: open
+  kind: gap
+  raised_by: workflow-maintenance (0.10 backlog)
+  step: ms_rescore_features
+  unmet: MS2PIP and AlphaPeptDeep annotation enabled in ms_rescore_features
+  missing: feature_generators stays [deeplc]; enabling the two generators needs a Galaxy with the
+    ms2pip/alphapeptdeep model data tables (re-run data_manager_ms2pip_models 1.0.0+galaxy3 for
+    multi-model selection) and a test run against the Nextflow predictions
+  resolved_by: null
+  note: Unblocked by the 0.9 pins (quantmsrescoring_msrescore2feature 0.0.25+galaxy1 stages the mzML
+    under its run name; data_manager_ms2pip_models 1.0.0+galaxy3 fixes multi-model selection).
+- id: single-workflow-tmt-branch-untested
+  status: open
+  kind: gap
+  raised_by: workflow-maintenance (0.10 backlog)
+  step: variants/quantms-single.gxwf.yml
+  unmet: The combined workflow's isobaric branch executed end to end on a TMT fixture
+  missing: The shared search steps carry the LFQ search parameters (Carbamidomethyl, MS-GF+
+    CID/high_res, Sage 5 ppm/0.03 Da); a TMT run needs branch-specific search settings (or a
+    documented split to variants/quantms-tmt.gxwf.yml) and a second test case with the TMT SDRF and
+    the PXD000001 mzML
+  resolved_by: null
+  note: Only the label-free branch of the combined workflow has been run (110 jobs ok, 4 skipped).
+- id: per-profile-engine-sets
+  status: open
+  kind: gap
+  raised_by: workflow-maintenance (0.10 backlog)
+  step: psm_clean
+  unmet: The search-engine set selectable per Nextflow test profile (comet,sage / sage,comet / msgf /
+    comet,msgf / msgf,comet)
+  missing: psm_feature_clean takes a static repeat engines; switching requires one workflow per
+    engine set or gated union/pick_value steps inside one workflow
+  resolved_by: null
+  note: The delivered workflows always run comet,sage,msgf.
+- id: sdrf-derived-modifications
+  status: open
+  kind: gap
+  raised_by: workflow-maintenance (0.10 backlog)
+  step: comet_search, sage_search, msgf_search
+  unmet: Fixed/variable modifications and MS-GF+ protocol derived from the SDRF as in the source
+  missing: They are pinned in tool_state (and differ between the LFQ and TMT variants); matching
+    other chemistries needs workflow-level parameter inputs
+  resolved_by: null
+- id: unwired-source-steps
+  status: open
+  kind: dropped
+  raised_by: workflow-maintenance (0.10 backlog)
+  units: quantmsrescoring_transfer_learning, openms_phosphoscoring, thermo_raw_file_converter /
+    openms_peakpickerhires, TDF2MZML, DECOMPRESS
+  because: transfer_learning needs a model file and a trained model to hand on; phospho scoring is
+    only needed by the unported test_localize profile; the raw converters need a second spectra
+    collection merged with the mzML one (no gxformat2 collection-concatenation primitive); TDF2MZML
+    and DECOMPRESS have no published wrapper
+  unmet: These source processes are not wired into the delivered workflows
+  missing: A model fixture, a phospho test fixture, a two-collection input design, and wrappers
+    respectively
+  resolved_by: null
+- id: remaining-nextflow-test-profiles
+  status: open
+  kind: dropped
+  raised_by: workflow-maintenance (0.10 backlog)
+  step: tests
+  units: test_lfq_sage, test_tmt_corr, test_dda_id_ms2pip, test_dda_id_alphapeptdeep,
+    test_dda_id_fine_tuning, test_full_lfq, test_full_tmt
+  because: test_lfq_sage (add_decoys=true) needs a target-only FASTA fixture because the shipped
+    BSA FASTA already contains decoys; test_tmt_corr needs the correction_matrix/isotope_correction
+    configured as workflow inputs and a matrix fixture; the id_only profiles need an id_only gate
+    (skipping quantification, asserting on idresults) plus model bundles / transfer learning;
+    test_full_* use tens-of-GB PXD001819/PXD005486 fixtures
+  unmet: Galaxy tests for the remaining Nextflow test profiles
+  missing: Fixtures and the workflow gates/inputs listed above
+  resolved_by: null
+  note: Cheap additions in the order test_lfq_sage, gate-off tests (mzml_features=false,
+    add_decoys=true), combined-workflow TMT test, tmt_corr, localize, id_only.
+- id: gate-off-and-content-assertions
+  status: open
+  kind: gap
+  raised_by: workflow-maintenance (0.10 backlog)
+  step: tests
+  unmet: Tests covering gate-off branches and stronger semantic content assertions
+  missing: No test sets mzml_features=false or quantify_decoys=false; assertions for final_result
+    (size), multiqc_report (has_text 'multiqc') and msstats_in (column names) are coarse; QPX table
+    contents/rows, consensusXML/mzTab bounds and MSstats row counts would be stronger
+  resolved_by: null
+- id: workflow-test-portability
+  status: open
+  kind: gap
+  raised_by: workflow-maintenance (0.10 backlog)
+  step: tests
+  unmet: The workflow tests run on a stock Galaxy / CI without pre-populated data tables
+  missing: Tests require the sdrf.tsv datatype (Galaxy 26.1+) and the MS2PIP/AlphaPeptDeep data
+    tables from the two data managers; a fresh planemo Galaxy needs the data managers run or test
+    data-table overrides, and the fixtures are remote GitHub URLs
+  resolved_by: null
+- id: component-subworkflows
+  status: open
+  kind: gap
+  raised_by: workflow-maintenance (0.10 backlog)
+  step: workflow structure
+  unmet: Four-component subworkflow restructuring (prep, identification, LFQ quant, isobaric quant)
+    so the LFQ/TMT/combined workflows share them 1:1
+  missing: Not implemented; LFQ and TMT differ in 10 search-parameter values (Comet/Sage/MS-GF+
+    enzymes, fixed modifications, tolerances, MS-GF+ protocol/fragment method/instrument) so 1:1
+    reuse needs subworkflow inputs or two generated identification flavours; nested collection
+    mapping + when-gated subworkflow outputs need a prototype, and check-workflow.py would need
+    recursion into run:; relative @import only resolves in local tooling, not bare Galaxy upload
+  resolved_by: null
+  note: Assessment recorded in README 'Backlog / open items'; a shared generator emitting the three
+    standalone workflow files gives most of the maintenance benefit without nesting risk.
+- id: iwc-submission-hygiene
+  status: open
+  kind: gap
+  raised_by: workflow-maintenance (0.10 backlog)
+  step: deliverable directory
+  unmet: IWC PR-ready deliverable directory
+  missing: Move Foundry working files (foundry-run.yml, galaxy-test-plan.yml,
+    iwc-comparison-notes.md, nextflow-galaxy-*.md, test-data-refs.json, etc.) out of the deliverable
+    directory before opening the PR; optional creator metadata (planemo workflow_lint --iwc warning)
+  resolved_by: null
+
 discoveries:
 - id: database-consumers
   raised_by: nextflow-summary-to-galaxy-reference-data
@@ -908,6 +1029,43 @@ discoveries:
     tables (still [deeplc] in this pass). IsobaricWorkflow stays at 3.6+galaxy0 with quoted 'nan'
     parameters until 3.6+galaxy1 is published.
 
+- id: isobaricworkflow-3-6-galaxy1-published
+  raised_by: workflow-maintenance (0.10)
+  evidence: >-
+    Tool Shed repository metadata for galaxyp/openms_isobaricworkflow now lists a second published
+    revision: numeric_revision 2, changeset 2856a17d21c0, 3.6+galaxy1, created 2026-12-17T22:13:38
+    (the previous pin was 0264798cd993, 3.6+galaxy0). The TRS schema
+    (api/tools/galaxyp~openms_isobaricworkflow~IsobaricWorkflow/versions/3.6+galaxy1) reports
+    psm_score and protein_score as type float, optional true, value None (no prefilled nan), i.e.
+    the deployed wrapper is the optional-score-filter fix of tools-galaxyp PR #878. All other tool
+    repositories in the workflow still have their 0.9 pins as latest.
+  impact: >-
+    The variants can move to 3.6+galaxy1 (2856a17d21c0) and leave psm_score/protein_score unset via
+    JSON null in tool_state. gxwf validate accepts null and fails on '' or an omitted key; with null
+    all three workflows pass tool_state validation (21/21, 31/31, 17/17) and check-workflow.py
+    reports 0 problems. The wrapper restores the CTD default nan for empty values in its command, so
+    unset scores still disable the score filters.
+
+- id: component-subworkflow-parameter-differences
+  raised_by: workflow-maintenance (0.10 backlog analysis)
+  evidence: >-
+    Compared the tool_state of the common steps across the three workflows. LFQ (quantms.gxwf.yml)
+    and combined (variants/quantms-single.gxwf.yml) have identical tool_state for every common step;
+    the combined workflow only adds the labelling-mode steps, the isobaric tail and pick/eval steps.
+    LFQ vs the TMT variant differ only in the three search steps: comet_search (enzyme,
+    fixed_modifications, fragment_bin_offset, fragment_mass_tolerance, precursor_mass_tolerance),
+    sage_search (enzyme, fixed_modifications, fragment_tol_left/right, precursor_tol_left/right) and
+    msgf_search (fixed_modifications, fragment_method, instrument, precursor_mass_tolerance,
+    protocol); the TMT variant also omits ms_rescore_features and index_identifications. gxformat2
+    format2 supports inline subworkflows (run: class GalaxyWorkflow), URL/TRS references and @import
+    (resolved only with a workflow_directory, i.e. gxwf/planemo, not a bare Galaxy upload); the
+    Galaxy subworkflow module supports when expressions and mapped-over collections, but nested
+    collection mapping and skipped-subworkflow outputs via pick_value are untested here.
+  impact: >-
+    Prep and rescoring components can be shared 1:1; a shared identification component needs the
+    search parameters exposed as subworkflow inputs (or separate generated LFQ/TMT flavours). A
+    shared generator emitting standalone YAMLs avoids the subworkflow mapping/gating risk.
+
 decisions:
 - id: protein-database-required-fasta-input
   decided_by: nextflow-summary-to-galaxy-reference-data
@@ -1486,3 +1644,34 @@ decisions:
     next pass.
   evidence:
   - toolshed-upstream-fixes-deployed-0-9
+- id: bump-isobaricworkflow-pin-and-unset-scores-0-10
+  decided_by: workflow-maintenance (0.10)
+  decision: >-
+    Bump openms_isobaricworkflow to 3.6+galaxy1 (2856a17d21c0) in the two workflow variants and set
+    psm_score/protein_score to null instead of the quoted 'nan' string; record the remaining work in
+    the README backlog and as open ledger entries.
+  rationale: >-
+    The wrapper revision makes both score filters optional, which is how the workflow should express
+    "filter disabled"; null is the unset optional value and restores the CTD default nan through the
+    wrapper command, while the earlier 'nan' strings only worked around the required-parameter
+    wrapper. The backlog entries record the remaining work (prediction generators, combined TMT
+    test, engine sets, SDRF modifications, unported profiles/steps, subworkflow restructuring, test
+    portability and submission hygiene) without changing the delivered workflow behaviour.
+  supersedes:
+  - keep-isobaric-scores-as-nan-string-until-wrapper-published
+  evidence:
+  - isobaricworkflow-3-6-galaxy1-published
+  - component-subworkflow-parameter-differences
+- id: keep-component-subworkflows-as-candidate-0-10
+  decided_by: workflow-maintenance (0.10)
+  decision: >-
+    Keep the four-component subworkflow restructuring as a candidate backlog item rather than doing
+    it now; prefer a shared generator of the three standalone workflow files if only maintainability
+    is wanted.
+  rationale: >-
+    Prep and the rescoring tail are identical across the branches, but the three search steps differ
+    in 10 parameter values between LFQ and TMT, and nested collection mapping plus when-gated
+    subworkflow outputs would need a prototype and a check-workflow.py extension. Standalone files
+    with a generator avoid nesting risk while giving the same single-source maintenance benefit.
+  evidence:
+  - component-subworkflow-parameter-differences

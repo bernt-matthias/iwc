@@ -963,10 +963,10 @@ steps:
     position:
       top: 120
       left: 1960
-    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_isobaricworkflow/IsobaricWorkflow/3.6+galaxy0
-    tool_version: 3.6+galaxy0
+    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_isobaricworkflow/IsobaricWorkflow/3.6+galaxy1
+    tool_version: 3.6+galaxy1
     tool_shed_repository:
-      changeset_revision: 0264798cd993
+      changeset_revision: 2856a17d21c0
       name: openms_isobaricworkflow
       owner: galaxyp
       tool_shed: toolshed.g2.bx.psu.edu
@@ -991,8 +991,8 @@ steps:
         __current_case__: 0
       exp_design: null
       calculate_id_purity: false
-      psm_score: 'nan'
-      protein_score: 'nan'
+      psm_score: null
+      protein_score: null
       delete_unreferenced_peptide_hits: false
       inference_method: aggregation
       proteinFDR: 1.0
@@ -1334,5 +1334,5 @@ steps:
       - run
       - sample
       mudata: true
-release: '0.9'
+release: '0.10'
 license: MIT
