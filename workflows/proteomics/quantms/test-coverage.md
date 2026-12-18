@@ -38,11 +38,14 @@ what has to be decided before "compare every test case" is possible.
 ## The three structural gaps
 
 1. **Engine sets.** NF picks the engine set per profile (`comet,sage`, `sage,comet`, `msgf`, `comet,msgf`,
-   `msgf,comet`); the Galaxy workflow runs a fixed set — 0.5 always runs `comet,msgf,sage`. The union step
-   (`quantmsrescoring_psm_feature_clean`) takes a static `repeat engines`, so the engine set cannot simply be
-   switched by a parameter: a skipped search step yields a skipped bundle, and the wrapper's staging script
-   requires the four parquet tables. Options: one workflow per engine set (3–4 files, IWC-conventional), or
-   several gated union steps inside one workflow (one per engine-set combination, merged with `pick_value`).
+   `msgf,comet`); until 0.10 the Galaxy workflow ran a fixed set (`comet,msgf,sage`), because a skipped
+   search step yielded a skipped bundle and `psm_feature_clean`'s staging script required the four parquet
+   tables. **0.11** adds the `search_engines` multi-select input, three `map_param_value` boolean gates on
+   the search steps (via the conditionally-skip trigger) and an optional repeat `idparquet` parameter in
+   `quantmsrescoring_psm_feature_clean` (tools-galaxyp branch `fix/psm-feature-clean-optional-engines`,
+   `0.0.25+galaxy1`, pending Tool Shed publication) that ignores empty engine entries. Once the new wrapper
+   revision is published and pinned, subsets run in one workflow; engine-subset test cases are still to be
+   added (the default all-three test is unchanged).
 2. **`id_only`.** Three profiles stop after identification. Our workflows always quantify; gating the
    quantification tail off (which the single-file variant can do) leaves `final_result`/`msstats_in` as
    *skipped* datasets, so a test cannot assert them — a ported `id_only` variant would have to assert on the
@@ -381,6 +384,13 @@ from `depot.galaxyproject.org` converted to sandboxes. The fixes that made the r
   `Rewrite design spectra paths`, `IsobaricWorkflow`, `MSstatsConverter`; 184 PSMs identical to the
   per-mode LFQ workflow). Its TMT branch has not been run end to end (the shared search steps still
   carry the label-free parameters) and the single-file variant's second test case does not exist.
+- **0.11 engine selection**: `search_engines` multi-select + `map_param_value` gates added to all
+  three workflows (default all three engines); the wrapper branch
+  `fix/psm-feature-clean-optional-engines` makes empty repeat entries ignorable. Probe on the kept
+  Galaxy with the locally patched wrapper (`search_engines = [comet, sage]`, one BSA mzML):
+  `MSGF+ database search` job skipped, Comet/Sage ok, `psm_feature_clean` ok (4-table output,
+  invocation `e3a96d530a2eeedc`). Subset test cases and the `0.0.25+galaxy1` pin bump are pending
+  the Tool Shed publication.
 - Not executed: nothing else in the per-mode workflows; `test_localize`, the `id_only` profiles and
   the full-size profiles remain unported (see above).
 - Not portable as-is: `test_lfq_sage` (needs a target-only FASTA that `quantms-test-datasets` does

@@ -1404,3 +1404,38 @@ unchanged from the 0.9 pins.
   across branches, LFQ vs TMT differ in 10 search-parameter values, and inline subworkflows are the
   portable form (relative `@import` only resolves in local tooling); a shared generator emitting the
   three standalone workflows is the lower-risk maintainability option.
+
+## 22. Per-profile search-engine selection (0.11)
+
+The engine set is now selectable from the workflow inputs instead of being fixed to comet+sage+msgf.
+
+- **Workflow input `search_engines`**: gxformat2 `type: [string]` with restrictions `[comet, sage,
+  msgf]` and default all three, in all three workflows (now 24 / 34 / 20 steps). Three
+  `iuc/map_param_value` steps (`gate_comet`, `gate_sage`, `gate_msgf`, 0.2.0 changeset
+  `022a635f2283`) map the selected list to `output_param_boolean`, and `comet_search`, `sage_search`
+  and `msgf_search` carry `when: $(inputs.when)` with an extra `when` input connection to their gate.
+- **Galaxy serialization detail**: a multi-select workflow input connected to a text parameter
+  arrives as the Python list repr string `"['comet', 'sage']"` (order preserved, not JSON, not
+  comma-separated). Each gate therefore maps all permutations of the non-empty subsets containing its
+  engine (11 entries) to `true`, unmapped default `false`. Verified with a probe workflow on the kept
+  Galaxy: `[comet, sage]` matched the repr mapping, `[sage, comet]` did not (unmapped), a string
+  `"comet,sage"` did not; omitting the input uses the workflow default.
+- **Wrapper side** (tools-galaxyp branch `fix/psm-feature-clean-optional-engines`): repeat
+  `idparquet` parameter of `quantmsrescoring_psm_feature_clean` is `optional="true"`;
+  `idparquet_bundle.py` ignores repeat entries that are empty or contain only skipped
+  `expression.json` placeholders and fails only if no engine has a complete bundle; a new
+  `@STAGED_IDPARQUET_ARGS@` command token builds the `--idparquet` flags from the staged
+  `engines/*.idparquet` directories (Cheetah collapses the `for` loop into one line, so the semicolon
+  before `done` is required); version pinned to `@TOOL_VERSION@+galaxy1`; a fourth tool test exercises
+  a skipped (`expression.json`, content `null`) repeat entry using a new `test-data/skipped.expression.json`
+  fixture. The workflow pin remains `7d8ed4e929ad` (`0.0.25+galaxy0`) until the
+  revision is published on the Tool Shed.
+- **Probe**: with the modified wrapper files copied into the kept Galaxy's installed tool directory
+  (XML version temporarily kept at `+galaxy0`), a probe workflow over one BSA mzML with
+  `search_engines` default `[comet, sage]` ran Comet and Sage, skipped `MSGF+ database search` (job
+  580) and ran `psm_feature_clean` (job 581, ok, 4-table collection per run; invocation
+  `e3a96d530a2eeedc`). Note: planemo 0.75.48's workflow test job staging turns a bare YAML list
+  parameter into a collection reference, which Galaxy rejects for parameter inputs; existing tests
+  omit `search_engines` and use the default.
+- Static validation: `gxwf validate` passes for all three workflows (24/24, 34/34, 20/20) and
+  `scripts/check-workflow.py` reports 0 problems against `/tmp/gxwf-cache-0.11`.

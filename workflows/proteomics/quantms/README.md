@@ -43,6 +43,7 @@ model paths are the one part that still needs external model bundles (see
 | `quantify_decoys` | Also quantify decoy peptides |
 | `mzml_features` | Compute per-file MS1 statistics for the report |
 | `accession` | QPX dataset accession (empty = generated) |
+| `search_engines` | Multi-select of search engines to run: `comet`, `sage`, `msgf` (default all three); gates the corresponding search steps, at least one engine must be selected |
 
 ## Processing
 
@@ -64,14 +65,19 @@ the source pipeline.
 
 - **Index mzML** (`mzml_indexing`): FileConverter rewrites every mzML with a spectrum index, the
   source's `MZML_INDEXING`; all downstream steps read the indexed file
+- **Search engine gates** (`gate_comet`, `gate_sage`, `gate_msgf`): `map_param_value` turns the
+  `search_engines` multi-select into three booleans; each search step is skipped via the
+  conditionally-skip trigger when its engine is not selected. A skipped engine yields an empty
+  bundle entry that the union step ignores; at least one engine is required.
 - **Comet database search** (`comet_search`): CometAdapter search of every mzML against the database
   with the modifications the SDRF declares (carbamidomethyl (C) fixed, oxidation (M) variable),
-  written as an OpenMS idparquet bundle
+  written as an OpenMS idparquet bundle (gated by `search_engines`)
 - **Sage database search** (`sage_search`): SageAdapter search of the same mzML with the source's
   Sage parameters (5 ppm / 0.03 Da, 6–40 residues, `rev` decoy prefix, IL-equivalent indexing),
-  also as an idparquet bundle
+  also as an idparquet bundle (gated by `search_engines`)
 - **MSGF+ database search** (`msgf_search`): MSGFPlusAdapter with the source's MS-GF+ parameters
   (`Trypsin/P`, CID, high-res, charges 2–4, at most 3 modifications), also as an idparquet bundle
+  (gated by `search_engines`)
 - **Merge and clean engine PSMs** (`psm_clean`): `quantms-rescoring psm_feature_clean` on one run —
   keeps PSMs that have an MS2 spectrum, drops invalid/duplicate hits, rebuilds the protein tables
   and writes the union Percolator feature table of all engines (the step the source pipeline runs
@@ -195,7 +201,11 @@ sdrfpipelines_convert_openms `3cb2aea55859`, quantmsrescoring_psm_feature_clean 
 quantmsrescoring_spectrum2feature `6c034d2dbae3`, quantmsrescoring_msrescore2feature
 `608284553893` (0.0.25+galaxy1), quantmsutils_mzmlstats `d250f3160155`,
 qpx_convert_openms_consensus `eb807589b9e1`, pmultiqc `e984dbc15307`), plus the iuc `pick_value`
-utility (`1:b19e21af9c52`) and the core `__SORTLIST__` collection-sort utility (`1.0.0`).
+utility (`1:b19e21af9c52`), the iuc `map_param_value` utility (`2:022a635f2283`) and the core
+`__SORTLIST__` collection-sort utility (`1.0.0`). The `quantmsrescoring_psm_feature_clean` pin is
+still `7d8ed4e929ad` (`0.0.25+galaxy0`): the engine-subset input needs the optional-repeat-parameter
+revision `0.0.25+galaxy1` (tools-galaxyp branch `fix/psm-feature-clean-optional-engines`), which is
+bumped in once published; the default all-three selection works with the current pin.
 
 **Merge and clean engine PSMs** runs the published `quantmsrescoring_psm_feature_clean` wrapper: one
 `repeat engines` entry per search engine, each connected to that engine's nested per-run bundle
@@ -318,10 +328,13 @@ delivered workflows or their tests):
   (Carbamidomethyl, MS-GF+ CID/high_res, Sage 5 ppm/0.03 Da). Needs branch-specific search
   settings (or a documented split: TMT runs use the TMT variant) and a second test case with the
   TMT SDRF + PXD000001 mzML.
-- **Per-profile engine sets** — the workflow always runs `comet,sage,msgf`; Nextflow profiles use
-  `comet,sage`, `sage,comet`, `msgf`, `comet,msgf`. The static `repeat engines` of
-  `psm_feature_clean` cannot be switched by a parameter; needs one workflow per engine set or a
-  gated union/pick architecture.
+- **Per-profile engine sets** — implemented in 0.11 for the workflow side: `search_engines` is a
+  multi-select (`comet`, `sage`, `msgf`; default all three) mapped by three `map_param_value` steps
+  to booleans that gate the search steps, and the upstream wrapper branch
+  `fix/psm-feature-clean-optional-engines` makes the repeat `idparquet` parameter optional so
+  skipped engines are ignored. Remaining: publish the wrapper revision on the Tool Shed, bump the
+  workflow pin to `0.0.25+galaxy1`, and add engine-subset test cases (the default all-three test
+  runs unchanged; subset runs need the new pin).
 - **SDRF-derived modifications** — fixed/variable modifications and MS-GF+ `protocol` are pinned
   in `tool_state`, not read from the SDRF; matching the source for other chemistries needs
   workflow inputs.

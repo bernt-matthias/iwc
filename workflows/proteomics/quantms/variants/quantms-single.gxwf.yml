@@ -161,6 +161,22 @@ inputs:
     - itraq8plex
     doc: Isobaric chemistry passed to IsobaricWorkflow (`-type`). Whether the isobaric branch runs at all is derived from
       the SDRF, this parameter only says which plex it is.
+  search_engines:
+    position:
+      top: 920
+      left: 0
+    type:
+    - string
+    restrictions:
+    - comet
+    - sage
+    - msgf
+    default:
+    - comet
+    - sage
+    - msgf
+    optional: false
+    doc: 'Search engines to run for identification. Select one or more of comet (CometAdapter), sage (SageAdapter) and msgf (MSGFPlusAdapter); the selected engines are gated on and merged by the union step. At least one engine must be selected.'
 steps:
   samplesheet_check:
     label: Check SDRF samplesheet
@@ -436,6 +452,153 @@ steps:
         force: false
         test: 'False'
       OPTIONAL_OUTPUTS: []
+  gate_comet:
+    label: Run Comet search
+    doc: 'True when this engine is among the selected search engines. The `search_engines` workflow input is a multi-select; map_param_value maps the selected list to a boolean that gates the search step with the conditionally-skip trigger.'
+    position:
+      top: 20
+      left: 1900
+    tool_id: toolshed.g2.bx.psu.edu/repos/iuc/map_param_value/map_param_value/0.2.0
+    tool_version: 0.2.0
+    tool_shed_repository:
+      changeset_revision: 022a635f2283
+      name: map_param_value
+      owner: iuc
+      tool_shed: toolshed.g2.bx.psu.edu
+    in:
+      input_param_type|input_param: search_engines
+    out:
+    - id: output_param_boolean
+    tool_state:
+      input_param_type:
+        type: text
+        __current_case__: 0
+        mappings:
+        - from: "['comet']"
+          to: 'true'
+        - from: "['comet', 'sage']"
+          to: 'true'
+        - from: "['comet', 'msgf']"
+          to: 'true'
+        - from: "['sage', 'comet']"
+          to: 'true'
+        - from: "['msgf', 'comet']"
+          to: 'true'
+        - from: "['comet', 'sage', 'msgf']"
+          to: 'true'
+        - from: "['comet', 'msgf', 'sage']"
+          to: 'true'
+        - from: "['sage', 'comet', 'msgf']"
+          to: 'true'
+        - from: "['sage', 'msgf', 'comet']"
+          to: 'true'
+        - from: "['msgf', 'comet', 'sage']"
+          to: 'true'
+        - from: "['msgf', 'sage', 'comet']"
+          to: 'true'
+      unmapped:
+        on_unmapped: default
+        __current_case__: 2
+        default_value: 'false'
+      output_param_type: boolean
+  gate_sage:
+    label: Run Sage search
+    doc: 'True when this engine is among the selected search engines. The `search_engines` workflow input is a multi-select; map_param_value maps the selected list to a boolean that gates the search step with the conditionally-skip trigger.'
+    position:
+      top: 20
+      left: 2120
+    tool_id: toolshed.g2.bx.psu.edu/repos/iuc/map_param_value/map_param_value/0.2.0
+    tool_version: 0.2.0
+    tool_shed_repository:
+      changeset_revision: 022a635f2283
+      name: map_param_value
+      owner: iuc
+      tool_shed: toolshed.g2.bx.psu.edu
+    in:
+      input_param_type|input_param: search_engines
+    out:
+    - id: output_param_boolean
+    tool_state:
+      input_param_type:
+        type: text
+        __current_case__: 0
+        mappings:
+        - from: "['sage']"
+          to: 'true'
+        - from: "['comet', 'sage']"
+          to: 'true'
+        - from: "['sage', 'comet']"
+          to: 'true'
+        - from: "['sage', 'msgf']"
+          to: 'true'
+        - from: "['msgf', 'sage']"
+          to: 'true'
+        - from: "['comet', 'sage', 'msgf']"
+          to: 'true'
+        - from: "['comet', 'msgf', 'sage']"
+          to: 'true'
+        - from: "['sage', 'comet', 'msgf']"
+          to: 'true'
+        - from: "['sage', 'msgf', 'comet']"
+          to: 'true'
+        - from: "['msgf', 'comet', 'sage']"
+          to: 'true'
+        - from: "['msgf', 'sage', 'comet']"
+          to: 'true'
+      unmapped:
+        on_unmapped: default
+        __current_case__: 2
+        default_value: 'false'
+      output_param_type: boolean
+  gate_msgf:
+    label: Run MSGF+ search
+    doc: 'True when this engine is among the selected search engines. The `search_engines` workflow input is a multi-select; map_param_value maps the selected list to a boolean that gates the search step with the conditionally-skip trigger.'
+    position:
+      top: 20
+      left: 2340
+    tool_id: toolshed.g2.bx.psu.edu/repos/iuc/map_param_value/map_param_value/0.2.0
+    tool_version: 0.2.0
+    tool_shed_repository:
+      changeset_revision: 022a635f2283
+      name: map_param_value
+      owner: iuc
+      tool_shed: toolshed.g2.bx.psu.edu
+    in:
+      input_param_type|input_param: search_engines
+    out:
+    - id: output_param_boolean
+    tool_state:
+      input_param_type:
+        type: text
+        __current_case__: 0
+        mappings:
+        - from: "['msgf']"
+          to: 'true'
+        - from: "['comet', 'msgf']"
+          to: 'true'
+        - from: "['sage', 'msgf']"
+          to: 'true'
+        - from: "['msgf', 'comet']"
+          to: 'true'
+        - from: "['msgf', 'sage']"
+          to: 'true'
+        - from: "['comet', 'sage', 'msgf']"
+          to: 'true'
+        - from: "['comet', 'msgf', 'sage']"
+          to: 'true'
+        - from: "['sage', 'comet', 'msgf']"
+          to: 'true'
+        - from: "['sage', 'msgf', 'comet']"
+          to: 'true'
+        - from: "['msgf', 'comet', 'sage']"
+          to: 'true'
+        - from: "['msgf', 'sage', 'comet']"
+          to: 'true'
+      unmapped:
+        on_unmapped: default
+        __current_case__: 2
+        default_value: 'false'
+      output_param_type: boolean
   comet_search:
     label: Comet database search
     doc: 'CometAdapter (OpenMS) searches one mzML run against the merged target/decoy FASTA with the
@@ -461,7 +624,9 @@ steps:
       name: openms_cometadapter
       owner: galaxyp
       tool_shed: toolshed.g2.bx.psu.edu
+    when: $(inputs.when)
     in:
+      when: Run Comet search/output_param_boolean
       in: Index mzML/out
       database: Merge target and decoy database/data_param
       instrument: instrument
@@ -557,7 +722,9 @@ steps:
       name: openms_sageadapter
       owner: galaxyp
       tool_shed: toolshed.g2.bx.psu.edu
+    when: $(inputs.when)
     in:
+      when: Run Sage search/output_param_boolean
       in_cond|in: Index mzML/out
       database: Merge target and decoy database/data_param
       decoy_prefix: decoy_string
@@ -650,7 +817,9 @@ steps:
       name: openms_msgfplusadapter
       owner: galaxyp
       tool_shed: toolshed.g2.bx.psu.edu
+    when: $(inputs.when)
     in:
+      when: Run MSGF+ search/output_param_boolean
       in: Index mzML/out
       database: Merge target and decoy database/data_param
       min_peptide_length: min_peptide_length
@@ -1941,7 +2110,7 @@ outputs:
   idresults:
     outputSource: Index identifications against the FASTA/out
     doc: 'Checkpoint: rescorred and re-indexed idXML per run (list collection).'
-release: '0.10'
+release: '0.11'
 license: MIT
 comments:
 - type: frame
@@ -1987,6 +2156,9 @@ comments:
   - Sanitize non-finite search features
   - Percolator PSM rescoring
   - Index identifications against the FASTA
+  - Run Comet search
+  - Run Sage search
+  - Run MSGF+ search
   color: green
   position:
   - 1620

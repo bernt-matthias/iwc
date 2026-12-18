@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.11] - 2026-12-18
+
+Make the search-engine set selectable per run, and prepare the wrapper-side support for subset runs.
+
+- **Workflow input `search_engines`** (multi-select: `comet`, `sage`, `msgf`; default all three) in
+  all three workflows (label-free 24 steps, combined single 34, TMT variant 20). Three
+  `iuc/map_param_value` (`0.2.0`, changeset `022a635f2283`) steps (`gate_comet`, `gate_sage`,
+  `gate_msgf`) map the selected list to booleans, and the three search steps are gated with the
+  conditionally-skip trigger (`when: $(inputs.when)` + extra `when` connection). Galaxy passes a
+  multi-select workflow input to a text parameter as the Python list repr string
+  (`"['comet', 'sage']"`), so each gate maps all 11 permutations of the subsets containing its
+  engine to `true` (unmapped default `false`).
+- **Wrapper-side support (tools-galaxyp branch `fix/psm-feature-clean-optional-engines`)**:
+  `quantmsrescoring_psm_feature_clean`'s repeat `idparquet` parameter is now optional, so a repeat
+  entry can be connected to a conditional search step that was skipped; `idparquet_bundle.py`
+  ignores empty/`expression.json` repeat entries and requires at least one complete engine bundle;
+  the command builds the `--idparquet` flags from the staged directories via a new
+  `@STAGED_IDPARQUET_ARGS@` token; version pinned to `@TOOL_VERSION@+galaxy1`; a new tool test
+  covers a skipped (`expression.json`/`null`) repeat entry. **The workflows still pin the published
+  `0.0.25+galaxy0` (`7d8ed4e929ad`)** until the new revision is published on the Tool Shed: with
+  the current pin all three engines selected (the default and existing tests) runs unchanged,
+  while subset selections need the `0.0.25+galaxy1` pin.
+- **Verification**: `gxwf validate` passes for all three workflows (24/24, 34/34, 20/20 steps) and
+  `scripts/check-workflow.py` reports 0 problems; a Galaxy probe with the locally patched wrapper
+  (`search_engines = [comet, sage]`, one BSA mzML) skipped `MSGF+ database search`, ran Comet and
+  Sage, and `psm_feature_clean` produced the 4-table cleaned bundle (invocation `e3a96d530a2eeedc`).
+
+
 ## [0.10] - 2026-12-18
 
 Bump the isobaric wrapper pin to the published optional-score-filter revision and record the

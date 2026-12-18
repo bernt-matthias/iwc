@@ -111,10 +111,15 @@ entries:
   step: psm_clean
   unmet: The search-engine set selectable per Nextflow test profile (comet,sage / sage,comet / msgf /
     comet,msgf / msgf,comet)
-  missing: psm_feature_clean takes a static repeat engines; switching requires one workflow per
-    engine set or gated union/pick_value steps inside one workflow
+  missing: Publish the wrapper revision (tools-galaxyp branch fix/psm-feature-clean-optional-engines,
+    quantmsrescoring_psm_feature_clean 0.0.25+galaxy1 with optional repeat idparquet and empty-entry
+    skipping), bump the workflow pin from 7d8ed4e929ad/0.0.25+galaxy0 to it, and add engine-subset
+    test cases.
   resolved_by: null
-  note: The delivered workflows always run comet,sage,msgf.
+  note: 0.11 adds the search_engines multi-select input, three map_param_value boolean gates on the
+    search steps and the wrapper-side optional repeat entry support on the branch. With the current
+    published 0.0.25+galaxy0 pin the default all-three selection works; subset selections need the
+    new pin.
 - id: sdrf-derived-modifications
   status: open
   kind: gap
@@ -1066,6 +1071,43 @@ discoveries:
     search parameters exposed as subworkflow inputs (or separate generated LFQ/TMT flavours). A
     shared generator emitting standalone YAMLs avoids the subworkflow mapping/gating risk.
 
+- id: map-param-value-multi-select-list-repr
+  raised_by: workflow-maintenance (0.11)
+  evidence: >-
+    A gxformat2 workflow input of type [string] with restrictions and default renders as a multiple
+    select; Galaxy's InputParameterModule emits the selected value as a Python list. Connected to a
+    tool text parameter (map_param_value input_param), InputValueWrapper/TextToolParameter.to_param_dict_string
+    stringifies it with str(list), so map_param_value's JS source is the Python repr string
+    ("['comet', 'sage']"), not a JSON array or comma-separated string. Probe workflow on the kept
+    Galaxy (map_param_value 0.2.0 installed): job input [comet, sage] matched a mapping from
+    "['comet', 'sage']" and returned true; [sage, comet] returned the unmapped value (order is
+    preserved); a string input "comet,sage" did not match the repr. A workflow input default is used
+    when the invocation omits the input. Map_param_value therefore needs one mapping per permutation
+    of each selected subset (11 entries per engine for 3 engines).
+  impact: >-
+    The three gate steps (gate_comet/gate_sage/gate_msgf) enumerate all permutations of the non-empty
+    subsets containing their engine to 'true' with unmapped default 'false'. Note for tests: planemo
+    0.75.48 workflow test job staging treats a bare YAML list parameter as a dataset collection
+    (galactic_job_json replacement_item), which Galaxy rejects for workflow parameter inputs
+    ("workflow parameter inputs cannot be dictionaries"); tests omit search_engines to use the
+    default or exercise subsets via the invocation API.
+- id: psm-feature-clean-optional-engines-probe
+  raised_by: workflow-maintenance (0.11)
+  evidence: >-
+    Wrapper branch fix/psm-feature-clean-optional-engines: repeat idparquet param optional, the
+    staging script ignores empty and expression.json repeat entries and requires at least one
+    complete bundle, and @STAGED_IDPARQUET_ARGS@ builds --idparquet flags from engines/*.idparquet
+    staged directories (Cheetah collapses the shell loop, so the semicolon before done is required).
+    On the kept Galaxy with the locally patched wrapper (files copied into the installed
+    quantmsrescoring_psm_feature_clean directory, XML version kept 0.0.25+galaxy0 for the test):
+    probe workflow with search_engines default [comet, sage] over one BSA mzML ran 15 steps,
+    MSGF+ database search job was skipped, Comet and Sage succeeded, and psm_feature_clean job 581
+    succeeded producing a list:list collection with 4 parquet tables per run (invocation
+    e3a96d530a2eeedc). The same probe with only comet/sage gates verified map_param_value gating.
+  impact: >-
+    Subset engine selection works end to end in Galaxy once the wrapper revision is published and
+    pinned; the published 0.0.25+galaxy0 wrapper fails on an empty repeat entry as before.
+
 decisions:
 - id: protein-database-required-fasta-input
   decided_by: nextflow-summary-to-galaxy-reference-data
@@ -1675,3 +1717,21 @@ decisions:
     with a generator avoid nesting risk while giving the same single-source maintenance benefit.
   evidence:
   - component-subworkflow-parameter-differences
+- id: gate-search-steps-with-map-param-value-0-11
+  decided_by: workflow-maintenance (0.11)
+  decision: >-
+    Add a multi-select search_engines workflow input (comet, sage, msgf; default all three) to all
+    three workflows, map it to three boolean gates with map_param_value (one step per engine,
+    mappings over all permutations of the subsets containing the engine) and gate the three search
+    steps with the conditionally-skip trigger. Pair it with the optional repeat idparquet parameter
+    and empty-entry skipping in quantmsrescoring_psm_feature_clean (0.0.25+galaxy1 branch) so
+    skipped search outputs are ignored by the union.
+  rationale: >-
+    The user preferred a multi-select input transferred to three booleans via map_param_value rather
+    than three separate boolean inputs. Galaxy's list repr serialization forces permutation mappings,
+    but keeps the UI clean and the workflow self-contained. The current published wrapper pin stays
+    until the new revision is on the Tool Shed; the default all-three path is unchanged, and subset
+    selections become available with the pin bump.
+  evidence:
+  - map-param-value-multi-select-list-repr
+  - psm-feature-clean-optional-engines-probe

@@ -3,10 +3,10 @@
   "workflow_path": "workflows/proteomics/quantms/quantms.gxwf.yml",
   "status": "pass",
   "not_run_reason": null,
-  "validated_at": "2026-12-18T08:06:00Z",
+  "validated_at": "2026-12-18T10:25:00Z",
   "summary": {
-    "steps": 21,
-    "tool_state_ok": 21,
+    "steps": 24,
+    "tool_state_ok": 24,
     "tool_state_fail": 0,
     "tool_state_skip": 0,
     "structure_errors": 0,
@@ -19,7 +19,8 @@
     "every step resolves to a pinned Tool Shed revision; the workflow embeds no GalaxyUserTool anymore (the inline psm_feature_clean was replaced by galaxyp/quantmsrescoring_psm_feature_clean 7d8ed4e929ad; 0.9 refreshed all pins to the latest published revisions: msrescore2feature 0.0.25+galaxy1 608284553893, IDFileConverter 3.6+galaxy1 5c901e09d346, spectrum2feature 6c034d2dbae3)",
     "the repeat-based union step connects one idparquet multi-dataset param per engine (Comet, Sage, MS-GF+) to that engine's nested per-run bundle collection plus the run's mzML",
     "13-step shape after migrating the five authored user-defined tools to the published galaxyp wrappers, 15 steps after the two-engine union chain (0.4), 18 steps after replacing the union tool with its wrapper and adding mzML indexing, the MS-GF+ engine and the spectrum-quality annotation (0.5)",
-    "21-step label-free workflow (0.7 added Sanitize non-finite search features), 17-step isobaric variant (0.7 added Sanitize non-finite search features + Rewrite design spectra paths) and 27-step single-file variant; all three pass scripts/check-workflow.py with 0 problems"
+    "21-step label-free workflow (0.7 added Sanitize non-finite search features), 17-step isobaric variant (0.7 added Sanitize non-finite search features + Rewrite design spectra paths) and 27-step single-file variant; all three pass scripts/check-workflow.py with 0 problems",
+    "0.11 search-engine selection: search_engines multi-select input + three map_param_value gates + when-gated comet/sage/msgf search steps in all three workflows; tool_state validated for 24/34/20 steps against the cached Tool Shed schemas (including map_param_value 0.2.0)"
   ],
   "diagnostics": [],
   "residual_runtime_risks": [
@@ -322,6 +323,24 @@
         "schema_cache": "/tmp/gxwf-cache-0.10"
       },
       "backlog": "10 open entries added to open-requirements.ledger.yml and README 'Backlog / open items'; see interaction-log.md \u00a721"
+    },
+    "engine_selection_0_11": {
+      "status": "pass",
+      "workflow_changes": "search_engines multi-select input ([string], restrictions comet/sage/msgf, default all three), map_param_value 0.2.0 gates (gate_comet, gate_sage, gate_msgf; permutation mappings for Galaxy's Python-list repr serialization), when-gated comet_search/sage_search/msgf_search; workflows now 24/34/20 steps; release 0.11",
+      "wrapper_branch": "tools-galaxyp fix/psm-feature-clean-optional-engines: optional repeat idparquet (different dataset for psm_feature_clean), idparquet_bundle.py ignores empty/expression.json repeat entries and requires >=1 complete bundle, @STAGED_IDPARQUET_ARGS@ builds --idparquet flags from engines/*.idparquet, version @TOOL_VERSION@+galaxy1, new fourth tool test with a skipped (expression.json/null) repeat entry",
+      "pin_note": "workflows still pin quantmsrescoring_psm_feature_clean 0.0.25+galaxy0 (7d8ed4e929ad) until the 0.0.25+galaxy1 revision is published on the Tool Shed; default all-three selection works with the current pin, subset selection requires the new revision",
+      "static_validation": {
+        "gxwf_validate_combined": "Structural validation: OK; Tool state: 24 validated, 0 skipped (rc=0)",
+        "gxwf_validate_single": "Structural validation: OK; Tool state: 34 validated, 0 skipped (rc=0)",
+        "gxwf_validate_tmt": "Structural validation: OK; Tool state: 20 validated, 0 skipped (rc=0)",
+        "check_workflow": "0 problems for all three workflows against /tmp/gxwf-cache-0.11"
+      },
+      "probe": {
+        "workflow": "one BSA mzML, inputs omitted -> search_engines default [comet, sage]",
+        "galaxy": "kept Galaxy 26.1 with map_param_value 0.2.0 installed and the modified psm_feature_clean wrapper files copied into the installed 0.0.25+galaxy0 directory",
+        "result": "invocation e3a96d530a2eeedc completed; Comet job 578 ok, Sage job 579 ok, MSGF+ job 580 skipped, psm_feature_clean job 581 ok; output list:list collection with 4 parquet tables per run",
+        "earlier_probe": "map_param_value workflow confirmed that the multi-select value arrives as Python list repr ['comet', 'sage'] and defaults apply when the input is omitted"
+      }
     }
   },
   "import_hygiene": {
