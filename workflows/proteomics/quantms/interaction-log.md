@@ -1464,7 +1464,10 @@ tool_state values:
   BSA mzML, workflow inputs omitted): job succeeded and `CometAdapter.ctd` contained the
   `<ITEMLIST name="fixed_modifications">` with `Carbamidomethyl (C)` and
   `<ITEMLIST name="variable_modifications">` with `Oxidation (M)`; planemo test of the probe passed.
-- Not done in this pass: automatic derivation from `openms_config` (`openms.tsv` already produced by
-  sdrf-pipelines convert-openms), which needs a small expression-tool companion wrapper emitting
-  `expression.json` JSON arrays/scalars; enzyme, tolerances, fragment method and instrument remain
-  pinned per workflow variant.
+- **TODO (open)**: fixed and variable modifications should be extracted directly from the SDRF (the
+  `fixed_modifications`/`variable_modifications` columns, written to `openms_config`/`openms.tsv`
+  by sdrf-pipelines convert-openms) and wired to Comet/Sage/MS-GF+ automatically; the 0.12 workflow
+  inputs are a manual workaround. This needs a small expression-tool companion wrapper (or added
+  converter outputs) emitting `expression.json` JSON-list values, with a consistency check across
+  runs. MS-GF+ protocol is a profile parameter in the source and stays an input; enzyme, tolerances,
+  fragment method and instrument remain pinned per workflow variant.

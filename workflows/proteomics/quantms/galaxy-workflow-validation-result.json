@@ -378,7 +378,7 @@
         "workflow": "mzml_indexing + comet_search on one BSA mzML, workflow inputs omitted (defaults)",
         "result": "planemo test passed (invocation 7c5667513355c6ff); CometAdapter.ctd contained ITEMLIST fixed_modifications LISTITEM Carbamidomethyl (C) and ITEMLIST variable_modifications LISTITEM Oxidation (M)"
       },
-      "not_done": "automatic SDRF derivation from openms_config needs a companion expression-tool wrapper emitting JSON-list expression.json outputs; enzyme, tolerances, fragment method and instrument remain pinned per variant"
+      "not_done": "TODO: fixed/variable modifications should be extracted directly from the SDRF (openms_config/openms.tsv) and wired to Comet/Sage/MS-GF+ automatically; the 0.12 workflow inputs are a manual workaround. Needs a companion expression-tool wrapper (or converter outputs) emitting expression.json JSON-list arrays with a cross-run consistency check. MS-GF+ protocol is a profile parameter in the source; enzyme, tolerances, fragment method and instrument remain pinned per variant."
     }
   },
   "import_hygiene": {

@@ -125,15 +125,24 @@ entries:
   kind: gap
   raised_by: workflow-maintenance (0.10 backlog)
   step: comet_search, sage_search, msgf_search
-  unmet: Fixed/variable modifications and MS-GF+ protocol derived from the SDRF as in the source
-  missing: 0.12 adds workflow inputs fixed_modifications/variable_modifications/msgf_protocol (with
-    restrictOnConnections option derivation and per-profile defaults), so these are no longer pinned
-    and other chemistries can be selected; automatic derivation from openms_config (openms.tsv)
-    still needs a small expression-tool companion wrapper (or converter outputs) emitting
-    expression.json JSON arrays/scalars, and enzyme, tolerances, fragment method and instrument
-    remain pinned per workflow variant
+  unmet: >-
+    TODO: extract fixed and variable modifications directly from the SDRF (as the source pipeline
+    does), instead of selecting them manually through workflow inputs
+  missing: >-
+    The modifications are in the SDRF columns fixed_modifications / variable_modifications, and
+    Generate experimental design (sdrfpipelines_convert_openms) already writes them to openms_config
+    (openms.tsv) as FixedModifications / VariableModifications per run. What is missing is a way to
+    turn those cells into JSON-list parameter values for the search tools' select multiple
+    parameters: a small expression-tool companion wrapper (or added converter outputs) emitting
+    expression.json JSON arrays for Comet, Sage and MS-GF+, with a consistency check across runs.
+    0.12 added workflow inputs fixed_modifications/variable_modifications/msgf_protocol so other
+    chemistries can be selected now; that is a manual workaround, not the SDRF-derived behaviour.
+    MS-GF+ protocol is a profile parameter in the source (not SDRF-derived) and stays an input;
+    enzyme, tolerances, fragment method and instrument are still pinned per workflow variant.
   resolved_by: null
-  note: Workflow inputs cover the chemistry selection; automatic SDRF parsing is the remaining part.
+  note: >-
+    TODO remains open for direct SDRF extraction of modifications; workflow inputs cover the
+    manual chemistry selection in the meantime.
 - id: unwired-source-steps
   status: open
   kind: dropped

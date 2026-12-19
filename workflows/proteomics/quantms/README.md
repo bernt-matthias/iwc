@@ -330,12 +330,16 @@ delivered workflows or their tests):
   (Carbamidomethyl, MS-GF+ CID/high_res, Sage 5 ppm/0.03 Da). Needs branch-specific search
   settings (or a documented split: TMT runs use the TMT variant) and a second test case with the
   TMT SDRF + PXD000001 mzML.
-- **SDRF-derived modifications** — 0.12 exposes `fixed_modifications`, `variable_modifications` and
-  `msgf_protocol` as workflow inputs (defaults preserve the LFQ/TMT profiles), covering other
-  chemistries without editing the workflow. Automatic derivation from the SDRF's `openms_config`
-  (`openms.tsv`, already produced) still needs a small expression-tool companion wrapper to emit
-  JSON-list parameter values; enzyme, tolerances, fragment method and instrument remain pinned per
-  workflow variant.
+- **Extract modifications directly from the SDRF (TODO)** — 0.12 exposes `fixed_modifications`,
+  `variable_modifications` and `msgf_protocol` as workflow inputs (defaults preserve the LFQ/TMT
+  profiles) so other chemistries can be selected, but that is a manual workaround: fixed and
+  variable modifications should be extracted directly from the SDRF (its
+  `fixed_modifications`/`variable_modifications` columns, already converted into
+  `openms_config`/`openms.tsv` by `Generate experimental design`) and fed to Comet, Sage and
+  MS-GF+ without user input. That needs a small expression-tool companion wrapper (or added
+  converter outputs) emitting `expression.json` JSON-list values, plus a consistency check across
+  runs. MS-GF+ protocol is a profile parameter in the source (not SDRF-derived) and stays an input;
+  enzyme, tolerances, fragment method and instrument remain pinned per workflow variant.
 - **Per-profile engine sets** — implemented in 0.11 for the workflow side: `search_engines` is a
   multi-select (`comet`, `sage`, `msgf`; default all three) mapped by three `map_param_value` steps
   to booleans that gate the search steps, and the upstream wrapper branch
