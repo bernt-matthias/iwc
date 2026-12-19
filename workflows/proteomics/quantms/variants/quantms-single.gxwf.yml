@@ -214,6 +214,162 @@ inputs:
     - TMT
     - none
     doc: 'MS-GF+ protocol (automatic, phospho, iTRAQ, iTRAQ_phospho, TMT or none). In the source this is a profile parameter (default automatic; TMT in the TMT test profiles), not derived from the SDRF.'
+  enzyme:
+    position:
+      top: 1220
+      left: 0
+    type: text
+    restrictOnConnections: true
+    default: Trypsin
+    doc: 'Enzyme name passed to Comet and Sage (MS-GF+ receives the mapped name Trypsin/P etc.). The options are derived from the connected search tool parameters; default matches the source profile.'
+  precursor_mass_tolerance:
+    position:
+      top: 1275
+      left: 0
+    type: float
+    default: 5.0
+    doc: 'Precursor monoisotopic mass tolerance passed to Comet, MS-GF+ and the Sage right tolerance.'
+  precursor_mass_tolerance_unit:
+    position:
+      top: 1330
+      left: 0
+    type: text
+    restrictions:
+    - ppm
+    - Da
+    default: ppm
+    doc: 'Unit of the precursor mass tolerance (ppm or Da).'
+  fragment_mass_tolerance:
+    position:
+      top: 1385
+      left: 0
+    type: float
+    default: 0.03
+    doc: 'Fragment mass tolerance passed to Comet and the Sage right tolerance.'
+  fragment_mass_tolerance_unit:
+    position:
+      top: 1440
+      left: 0
+    type: text
+    restrictions:
+    - Da
+    - ppm
+    default: Da
+    doc: 'Unit of the fragment mass tolerance passed to Sage. Comet only supports Da and keeps its fragment unit fixed.'
+  sage_precursor_tol_left:
+    position:
+      top: 1495
+      left: 0
+    type: float
+    default: -5.0
+    doc: 'Left (negative) precursor tolerance for Sage; keep it as the negative of precursor_mass_tolerance (Galaxy cannot negate a runtime parameter).'
+  sage_fragment_tol_left:
+    position:
+      top: 1550
+      left: 0
+    type: float
+    default: -0.03
+    doc: 'Left (negative) fragment tolerance for Sage; keep it as the negative of fragment_mass_tolerance.'
+  fragment_method:
+    position:
+      top: 1605
+      left: 0
+    type: text
+    restrictions:
+    - CID
+    - HCD
+    - ETD
+    default: CID
+    doc: 'MS-GF+ fragmentation method (CID, HCD or ETD); source default derives it from the SDRF dissociation method.'
+  comet_fragment_bin_offset:
+    position:
+      top: 1660
+      left: 0
+    type: float
+    default: 0.0
+    doc: 'Comet fragment bin offset (0.0 for high-resolution/<=0.05 Da fragment tolerance, 0.4 for low-resolution, as derived in modules/local/openms/comet/main.nf).'
+  ms2_tolerance:
+    position:
+      top: 1715
+      left: 0
+    type: float
+    default: 0.05
+    doc: 'Fragment mass tolerance passed to the MS2/retention-time prediction step (source: fragment mass tolerance from the SDRF).'
+  ms2_tolerance_unit:
+    position:
+      top: 1770
+      left: 0
+    type: text
+    restrictions:
+    - Da
+    - ppm
+    default: Da
+    doc: 'Unit of the prediction fragment mass tolerance.'
+  tmt6plex_correction_matrix:
+    position:
+      top: 1825
+      left: 0
+    type: text
+    default: 0.0/0.0/8.6/0.3 0.0/0.1/7.8/0.1 0.0/1.5/6.2/0.2 0.0/1.5/5.7/0.1 0.0/3.1/3.6/0.0 0.1/2.9/3.8/0.0
+    doc: 'TMT6plex isotope correction matrix (space-separated channel rows in the OpenMS format; default is the quantms assets/tmt6plex_default_correction.matrix used by test_tmt_corr).'
+  isotope_correction:
+    position:
+      top: 1880
+      left: 0
+    type: boolean
+    default: true
+    doc: 'Enable isotope abundance correction in IsobaricWorkflow (source default false, test_tmt_corr sets true; the default here preserves the existing TMT variant run).'
+  id_only:
+    position:
+      top: 1990
+      left: 0
+    type: boolean
+    default: false
+    doc: 'Run only identification and rescoring (search engines, union, optional prediction/localization) and skip the quantification, QPX and report steps; source profile switch id_only.'
+  enable_mod_localization:
+    position:
+      top: 2045
+      left: 0
+    type: boolean
+    default: false
+    doc: 'Run OpenMS PhosphoScoring on the Percolator results and feed the localized idXML downstream (source enable_mod_localization / test_localize).'
+  enable_fine_tuning:
+    position:
+      top: 2100
+      left: 0
+    type: boolean
+    default: false
+    doc: 'Run quantms-rescoring transfer_learning before the prediction step and feed the retrained AlphaPeptDeep model to ms_rescore_features (source ms2features_fine_tuning / test_dda_id_fine_tuning).'
+  feature_generators:
+    position:
+      top: 1935
+      left: 0
+    type:
+    - string
+    restrictions:
+    - ms2pip
+    - deeplc
+    - alphapeptdeep
+    default:
+    - deeplc
+    optional: false
+    doc: 'Feature generators for ms_rescore_features (ms2pip, deeplc, alphapeptdeep; source ms2features_generators). Default deeplc preserves the existing label-free run.'
+  ms2pip_bundle:
+    position:
+      top: 2155
+      left: 0
+    type: text
+    restrictOnConnections: true
+    default: ms2pip_4.2.0_CID
+    doc: 'MS2PIP model bundle for ms_rescore_features and fine-tuning; options are derived from the connected data-table select. Default ms2pip_4.2.0_CID (BSA test data); use ms2pip_4.2.0_TMT for TMT data.'
+  alphapeptdeep_bundle:
+    position:
+      top: 2210
+      left: 0
+    type: text
+    restrictOnConnections: true
+    default: alphapeptdeep_v3_generic_1.4.1
+    doc: 'AlphaPeptDeep model bundle for ms_rescore_features and fine-tuning; options are derived from the connected data-table select.'
 steps:
   samplesheet_check:
     label: Check SDRF samplesheet
@@ -533,6 +689,28 @@ steps:
           to: 'true'
         - from: "['msgf', 'sage', 'comet']"
           to: 'true'
+        - from: "comet"
+          to: 'true'
+        - from: "cometsage"
+          to: 'true'
+        - from: "cometmsgf"
+          to: 'true'
+        - from: "sagecomet"
+          to: 'true'
+        - from: "msgfcomet"
+          to: 'true'
+        - from: "cometsagemsgf"
+          to: 'true'
+        - from: "cometmsgfsage"
+          to: 'true'
+        - from: "sagecometmsgf"
+          to: 'true'
+        - from: "sagemsgfcomet"
+          to: 'true'
+        - from: "msgfcometsage"
+          to: 'true'
+        - from: "msgfsagecomet"
+          to: 'true'
       unmapped:
         on_unmapped: default
         __current_case__: 2
@@ -581,6 +759,28 @@ steps:
         - from: "['msgf', 'comet', 'sage']"
           to: 'true'
         - from: "['msgf', 'sage', 'comet']"
+          to: 'true'
+        - from: "sage"
+          to: 'true'
+        - from: "cometsage"
+          to: 'true'
+        - from: "sagecomet"
+          to: 'true'
+        - from: "sagemsgf"
+          to: 'true'
+        - from: "msgfsage"
+          to: 'true'
+        - from: "cometsagemsgf"
+          to: 'true'
+        - from: "cometmsgfsage"
+          to: 'true'
+        - from: "sagecometmsgf"
+          to: 'true'
+        - from: "sagemsgfcomet"
+          to: 'true'
+        - from: "msgfcometsage"
+          to: 'true'
+        - from: "msgfsagecomet"
           to: 'true'
       unmapped:
         on_unmapped: default
@@ -631,11 +831,69 @@ steps:
           to: 'true'
         - from: "['msgf', 'sage', 'comet']"
           to: 'true'
+        - from: "msgf"
+          to: 'true'
+        - from: "cometmsgf"
+          to: 'true'
+        - from: "sagemsgf"
+          to: 'true'
+        - from: "msgfcomet"
+          to: 'true'
+        - from: "msgfsage"
+          to: 'true'
+        - from: "cometsagemsgf"
+          to: 'true'
+        - from: "cometmsgfsage"
+          to: 'true'
+        - from: "sagecometmsgf"
+          to: 'true'
+        - from: "sagemsgfcomet"
+          to: 'true'
+        - from: "msgfcometsage"
+          to: 'true'
+        - from: "msgfsagecomet"
+          to: 'true'
       unmapped:
         on_unmapped: default
         __current_case__: 2
         default_value: 'false'
       output_param_type: boolean
+  map_msgf_enzyme:
+    label: Map enzyme for MSGF+
+    doc: 'Map the workflow enzyme name to the MS-GF+ spelling (Trypsin -> Trypsin/P, Arg-C -> Arg-C/P, Asp-N -> Asp-N/B, Chymotrypsin -> Chymotrypsin/P, Lys-C -> Lys-C/P); unmapped names pass through unchanged, matching modules/local/openms/msgf/main.nf.'
+    position:
+      top: 240
+      left: 2340
+    tool_id: toolshed.g2.bx.psu.edu/repos/iuc/map_param_value/map_param_value/0.2.0
+    tool_version: 0.2.0
+    tool_shed_repository:
+      changeset_revision: 022a635f2283
+      name: map_param_value
+      owner: iuc
+      tool_shed: toolshed.g2.bx.psu.edu
+    in:
+      input_param_type|input_param: enzyme
+    out:
+    - id: output_param_text
+    tool_state:
+      input_param_type:
+        type: text
+        __current_case__: 0
+        mappings:
+        - from: Trypsin
+          to: Trypsin/P
+        - from: Arg-C
+          to: Arg-C/P
+        - from: Asp-N
+          to: Asp-N/B
+        - from: Chymotrypsin
+          to: Chymotrypsin/P
+        - from: Lys-C
+          to: Lys-C/P
+      unmapped:
+        on_unmapped: input
+        __current_case__: 0
+      output_param_type: text
   comet_search:
     label: Comet database search
     doc: 'CometAdapter (OpenMS) searches one mzML run against the merged target/decoy FASTA with the
@@ -663,6 +921,11 @@ steps:
       tool_shed: toolshed.g2.bx.psu.edu
     when: $(inputs.when)
     in:
+      enzyme: enzyme
+      precursor_mass_tolerance: precursor_mass_tolerance
+      precursor_error_units: precursor_mass_tolerance_unit
+      fragment_mass_tolerance: fragment_mass_tolerance
+      fragment_bin_offset: comet_fragment_bin_offset
       fixed_modifications: fixed_modifications
       variable_modifications: variable_modifications
       when: Run Comet search/output_param_boolean
@@ -675,13 +938,8 @@ steps:
     - id: out_idparquet
     tool_state:
       default_params_file: null
-      precursor_mass_tolerance: 5.0
-      precursor_error_units: ppm
       isotope_error: 0/1
-      fragment_mass_tolerance: 0.03
       fragment_error_units: Da
-      fragment_bin_offset: 0.0
-      enzyme: Trypsin
       num_enzyme_termini: fully
       missed_cleavages: 2
       num_hits: 1
@@ -759,6 +1017,13 @@ steps:
       tool_shed: toolshed.g2.bx.psu.edu
     when: $(inputs.when)
     in:
+      enzyme: enzyme
+      precursor_tol_left: sage_precursor_tol_left
+      precursor_tol_right: precursor_mass_tolerance
+      precursor_tol_unit: precursor_mass_tolerance_unit
+      fragment_tol_left: sage_fragment_tol_left
+      fragment_tol_right: fragment_mass_tolerance
+      fragment_tol_unit: fragment_mass_tolerance_unit
       fixed_modifications: fixed_modifications
       variable_modifications: variable_modifications
       when: Run Sage search/output_param_boolean
@@ -774,13 +1039,6 @@ steps:
         in_select: 'yes'
         __current_case__: 1
       batch_size: 0
-      precursor_tol_left: -5.0
-      precursor_tol_right: 5.0
-      precursor_tol_unit: ppm
-      fragment_tol_left: -0.03
-      fragment_tol_right: 0.03
-      fragment_tol_unit: Da
-      enzyme: Trypsin
       q_value_threshold: 1.0
       annotate_matches: 'true'
       deisotope: 'false'
@@ -852,6 +1110,11 @@ steps:
       tool_shed: toolshed.g2.bx.psu.edu
     when: $(inputs.when)
     in:
+      enzyme: Map enzyme for MSGF+/output_param_text
+      precursor_mass_tolerance: precursor_mass_tolerance
+      precursor_error_units: precursor_mass_tolerance_unit
+      fragment_method: fragment_method
+      instrument: instrument
       protocol: msgf_protocol
       fixed_modifications: fixed_modifications
       variable_modifications: variable_modifications
@@ -863,12 +1126,7 @@ steps:
     out:
     - id: out_idparquet
     tool_state:
-      precursor_mass_tolerance: 5.0
-      precursor_error_units: ppm
       isotope_error_range: 0,1
-      fragment_method: CID
-      instrument: high_res
-      enzyme: Trypsin/P
       tryptic: fully
       min_precursor_charge: 2
       max_precursor_charge: 4
@@ -978,38 +1236,192 @@ steps:
       owner: galaxyp
       tool_shed: toolshed.g2.bx.psu.edu
     in:
+      feature_generators: feature_generators
+      ms2pip|ms2pip_bundle: ms2pip_bundle
+      alphapeptdeep|alphapeptdeep_bundle: alphapeptdeep_bundle
+      prediction|ms2_tolerance: ms2_tolerance
+      prediction|ms2_tolerance_unit: ms2_tolerance_unit
       engines_0|idparquet: Merge and clean engine PSMs/output
       mzml: Index mzML/out
       when: Is the experiment label-free?/boolean_param
+      id_only: id_only
     out:
     - id: output
     tool_state:
       engines:
       - idparquet: null
       mzml: null
-      feature_generators:
-      - deeplc
       ms2pip:
-        ms2pip_bundle: ms2pip_4.2.0_CID
         force_model: false
         find_best_model: false
       deeplc:
         calibration_set_size: 0.2
         skip_deeplc_retrain: false
       alphapeptdeep:
-        alphapeptdeep_bundle: alphapeptdeep_v3_generic_1.4.1
         retrained_model: null
         consider_modloss: false
         transfer:
           enabled: 'no'
           __current_case__: 0
       prediction:
-        ms2_tolerance: 0.05
-        ms2_tolerance_unit: Da
+        valid_correlations_size: 0.7
+      feature_selection:
+        only_features: ''
+    when: $(inputs.when || inputs.id_only)
+  ms_rescore_features_ft:
+    label: Predict MS2 and retention-time features (fine-tuned model)
+    doc: "`rescoring msrescore2feature` annotates the PSM bundle with predicted features \u2014 MS2PIP fragment\nintensities,\
+      \ DeepLC retention times and optionally AlphaPeptDeep predictions, plus the\ncalibration/valid-correlation bookkeeping\
+      \ \u2014 and writes the annotated bundle. This is the\nsource's `MSRESCORE_FEATURES` step, which it runs instead of\
+      \ the plain union when\n`ms2features_enable` is set; here it runs *after* the union so the workflow keeps both the\n\
+      cleaned multi-engine table and the predictions.\nRequirement: the wrapper references both data tables unconditionally,\
+      \ so the target Galaxy must have the `ms2pip_models` and `alphapeptdeep_models` data managers (galaxyp) run once. The\
+      \ values below name the installed bundles: `ms2pip_4.2.0_CID` (the label-free BSA test data is CID; install another\
+      \ model with the data manager for HCD/TMT data) and `alphapeptdeep_v3_generic_1.4.1` (the only AlphaPeptDeep v3 bundle;\
+      \ its select must carry a value even though `alphapeptdeep` is not in `feature_generators`). Without those bundles the\
+      \ step fails validation. Only `deeplc` is enabled: the published wrapper (0.0.25+galaxy0) passes `$mzml`, the object\
+      \ store path `dataset_<uuid>.dat`, as `--mzml`; the MS2Rescore `infer_spectrum_path` helper requires a file name ending\
+      \ in `.mzML`/`.mgf`/`.d` or a directory, so the MS2PIP and AlphaPeptDeep generators fail on any real Galaxy dataset\
+      \ (their wrapper tests pass because Galaxy tool tests keep the original `*.mzML` test-data file names). DeepLC predicts\
+      \ retention times from the peptide sequence and does not read the spectrum, so it runs. Re-enable `ms2pip` / `alphapeptdeep`\
+      \ here once the wrapper stages the spectrum under the name of the run.\nTailored to the label-free branch: the step\
+      \ is gated with the `when` trigger fed by `Is the experiment label-free?`."
+    position:
+      top: 340
+      left: 2120
+    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/quantmsrescoring_msrescore2feature/quantmsrescoring_msrescore2feature/0.0.25+galaxy1
+    tool_version: 0.0.25+galaxy1
+    tool_shed_repository:
+      changeset_revision: '608284553893'
+      name: quantmsrescoring_msrescore2feature
+      owner: galaxyp
+      tool_shed: toolshed.g2.bx.psu.edu
+    in:
+      feature_generators: feature_generators
+      ms2pip|ms2pip_bundle: ms2pip_bundle
+      alphapeptdeep|alphapeptdeep_bundle: alphapeptdeep_bundle
+      alphapeptdeep|retrained_model: Fine-tune AlphaPeptDeep MS2 model/retrained_model
+      prediction|ms2_tolerance: ms2_tolerance
+      prediction|ms2_tolerance_unit: ms2_tolerance_unit
+      engines_0|idparquet: Merge and clean engine PSMs/output
+      mzml: Index mzML/out
+      when: enable_fine_tuning
+    out:
+    - id: output
+    tool_state:
+      engines:
+      - idparquet: null
+      mzml: null
+      ms2pip:
+        force_model: false
+        find_best_model: false
+      deeplc:
+        calibration_set_size: 0.2
+        skip_deeplc_retrain: false
+      alphapeptdeep:
+        retrained_model: null
+        consider_modloss: false
+        transfer:
+          enabled: 'no'
+          __current_case__: 0
+      prediction:
         valid_correlations_size: 0.7
       feature_selection:
         only_features: ''
     when: $(inputs.when)
+  transfer_learning:
+    label: Fine-tune AlphaPeptDeep MS2 model
+    doc: 'quantms-rescoring transfer_learning fine-tunes the AlphaPeptDeep MS2 model on one merged identification bundle (source MSRESCORE_FINE_TUNING, enabled by ms2features_fine_tuning / test_dda_id_fine_tuning). The retrained model is passed to the fine-tuned prediction step.'
+    position:
+      top: 460
+      left: 1900
+    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/quantmsrescoring_transfer_learning/quantmsrescoring_transfer_learning/0.0.25+galaxy0
+    tool_version: 0.0.25+galaxy0
+    tool_shed_repository:
+      changeset_revision: b23c5d8e45b4
+      name: quantmsrescoring_transfer_learning
+      owner: galaxyp
+      tool_shed: toolshed.g2.bx.psu.edu
+    when: $(inputs.when)
+    in:
+      when: enable_fine_tuning
+      engines_0|idparquet: Merge and clean engine PSMs/output
+      mzml: Index mzML/out
+      ms2pip_bundle: ms2pip_bundle
+      alphapeptdeep_bundle: alphapeptdeep_bundle
+      prediction|ms2_tolerance: ms2_tolerance
+      prediction|ms2_tolerance_unit: ms2_tolerance_unit
+    out:
+    - id: retrained_model
+    tool_state:
+      engines:
+      - idparquet: null
+      mzml: null
+      training:
+        calibration_set_size: 0.2
+        transfer_learning_test_ratio: 0.4
+        epoch_to_train_ms2: 20
+        consider_modloss: false
+        force_transfer_learning: false
+      prediction: {}
+  phospho_scoring:
+    label: Localize phosphorylation sites (PhosphoScoring)
+    doc: 'OpenMS PhosphoScoring scores phosphorylation site localization on the Percolator-rescored idXML (source PHOSPHO_SCORING / enable_mod_localization, test_localize profile).'
+    position:
+      top: 460
+      left: 2120
+    tool_id: toolshed.g2.bx.psu.edu/repos/galaxyp/openms_phosphoscoring/PhosphoScoring/3.6+galaxy0
+    tool_version: 3.6+galaxy0
+    tool_shed_repository:
+      changeset_revision: c80a1674d75b
+      name: openms_phosphoscoring
+      owner: galaxyp
+      tool_shed: toolshed.g2.bx.psu.edu
+    when: $(inputs.when)
+    in:
+      when: enable_mod_localization
+      in: Index mzML/out
+      id: Percolator PSM rescoring/out
+      fragment_mass_tolerance: fragment_mass_tolerance
+      fragment_mass_unit: fragment_mass_tolerance_unit
+    out:
+    - id: out
+    tool_state:
+      adv_opts:
+        max_peptide_length: 40
+        max_num_perm: 16384
+        unambiguous_score: 1000
+        force: false
+        test: 'False'
+      OPTIONAL_OUTPUTS: []
+  phospho_pick:
+    label: Pick the rescored identification
+    doc: 'Select the PhosphoScoring-localized idXML when localization ran, otherwise the Percolator idXML.'
+    position:
+      top: 560
+      left: 1900
+    tool_id: toolshed.g2.bx.psu.edu/repos/iuc/pick_value/pick_value/0.2.0
+    tool_version: 0.2.0
+    tool_shed_repository:
+      changeset_revision: b19e21af9c52
+      name: pick_value
+      owner: iuc
+      tool_shed: toolshed.g2.bx.psu.edu
+    in:
+      style_cond|type_cond|pick_from_0|value: Localize phosphorylation sites (PhosphoScoring)/out
+      style_cond|type_cond|pick_from_1|value: Percolator PSM rescoring/out
+    out:
+    - id: data_param
+    tool_state:
+      style_cond:
+        pick_style: first
+        type_cond:
+          param_type: data
+          pick_from:
+          - value:
+              __class__: ConnectedValue
+          - value:
+              __class__: ConnectedValue
   psm_bundle_pick:
     label: Pick the PSM bundle
     doc: The label-free branch annotates the merged PSM bundle with DeepLC features (`Predict MS2 and retention-time features`),
@@ -1028,8 +1440,9 @@ steps:
       owner: iuc
       tool_shed: toolshed.g2.bx.psu.edu
     in:
-      style_cond|type_cond|pick_from_0|value: Predict MS2 and retention-time features/output
-      style_cond|type_cond|pick_from_1|value: Merge and clean engine PSMs/output
+      style_cond|type_cond|pick_from_0|value: Predict MS2 and retention-time features (fine-tuned model)/output
+      style_cond|type_cond|pick_from_1|value: Predict MS2 and retention-time features/output
+      style_cond|type_cond|pick_from_2|value: Merge and clean engine PSMs/output
     out:
     - id: data_param
     tool_state:
@@ -1038,6 +1451,8 @@ steps:
         type_cond:
           param_type: data
           pick_from:
+          - value:
+              __class__: ConnectedValue
           - value:
               __class__: ConnectedValue
           - value:
@@ -1265,7 +1680,7 @@ steps:
       owner: galaxyp
       tool_shed: toolshed.g2.bx.psu.edu
     in:
-      in: Percolator PSM rescoring/out
+      in: Pick the rescored identification/data_param
       fasta: Merge target and decoy database/data_param
     out:
     - id: out
@@ -1300,7 +1715,10 @@ steps:
       left: 2660
     tool_id: __SORTLIST__
     tool_version: 1.0.0
+    when: $(inputs.when && !inputs.id_only)
     in:
+      id_only: id_only
+      when: Is the experiment label-free?/boolean_param
       input: Index mzML/out
     out:
     - id: output
@@ -1317,7 +1735,10 @@ steps:
       left: 2660
     tool_id: __SORTLIST__
     tool_version: 1.0.0
+    when: $(inputs.when && !inputs.id_only)
     in:
+      id_only: id_only
+      when: Is the experiment label-free?/boolean_param
       input: Index identifications against the FASTA/out
     out:
     - id: output
@@ -1343,6 +1764,7 @@ steps:
       owner: galaxyp
       tool_shed: toolshed.g2.bx.psu.edu
     in:
+      id_only: id_only
       in_cond|in: Sort mzML for ProteomicsLFQ/output
       ids_cond|ids: Sort idXML for ProteomicsLFQ/output
       design: Generate experimental design/experimental_design
@@ -1557,7 +1979,7 @@ steps:
       - out_FLAG
       - out_cxml_FLAG
       - out_msstats_FLAG
-    when: $(inputs.when)
+    when: $(inputs.when && !inputs.id_only)
   mzml_stats:
     label: mzML statistics
     doc: 'quantms-utils `mzmlstats` extracts the per-run MS statistics (spectra, MS1/MS2 counts, run
@@ -1575,8 +1997,9 @@ steps:
       name: quantmsutils_mzmlstats
       owner: galaxyp
       tool_shed: toolshed.g2.bx.psu.edu
-    when: $(inputs.when)
+    when: $(inputs.when && !inputs.id_only)
     in:
+      id_only: id_only
       ms_path: Index mzML/out
       when: Is the experiment label-free?/boolean_param
     out:
@@ -1607,6 +2030,7 @@ steps:
       owner: galaxyp
       tool_shed: toolshed.g2.bx.psu.edu
     in:
+      id_only: id_only
       software_cond|exp_design: Generate experimental design/experimental_design
       software_cond|mztab: ProteomicsLFQ label-free quantification/out
       software_cond|ms_info: mzML statistics/ms_info
@@ -1631,7 +2055,7 @@ steps:
         disable_hoverinfo: false
       title: ''
       comment: ''
-    when: $(inputs.when)
+    when: $(inputs.when && !inputs.id_only)
   design_paths:
     label: Rewrite design spectra paths
     doc: 'IsobaricWorkflow resolves the design Spectra_Filepath literally while the wrapper stages the spectra under in_cond.in/0/,
@@ -1650,6 +2074,7 @@ steps:
       owner: bgruening
       tool_shed: toolshed.g2.bx.psu.edu
     in:
+      id_only: id_only
       infile: Generate experimental design/experimental_design
       when: Is the experiment isobaric?/boolean_param
     tool_state:
@@ -1658,7 +2083,7 @@ steps:
       variables: []
     out:
     - id: outfile
-    when: $(inputs.when)
+    when: $(inputs.when && !inputs.id_only)
   isobaric_workflow:
     label: Isobaric quantification
     doc: 'OpenMS IsobaricWorkflow is the source''s `ISOBARIC_WORKFLOW` reduce step: it takes every mzML of the experiment
@@ -1680,8 +2105,11 @@ steps:
       owner: galaxyp
       tool_shed: toolshed.g2.bx.psu.edu
     in:
+      id_only: id_only
+      tmt6plex|correction_matrix: tmt6plex_correction_matrix
+      quantification|isotope_correction: isotope_correction
       in_cond|in: Index mzML/out
-      in_id_cond|in_id: Percolator PSM rescoring/out
+      in_id_cond|in_id: Pick the rescored identification/data_param
       exp_design: Rewrite design spectra paths/outfile
       type: labelling_type
       psmFDR: psm_level_fdr_cutoff
@@ -1778,7 +2206,6 @@ steps:
         correction_matrix: 0.00/0.00/6.89/0.22 0.00/0.94/5.90/0.16 0.00/1.88/4.90/0.10 0.00/2.82/3.90/0.07 0.06/3.77/2.99/0.00
           0.09/4.71/1.88/0.00 0.14/5.66/0.87/0.00 0.27/7.44/0.18/0.00
       quantification:
-        isotope_correction: true
         normalization: false
       tmt10plex:
         channel_126_description: ''
@@ -1962,7 +2389,6 @@ steps:
         channel_130_description: ''
         channel_131_description: ''
         reference_channel: 126
-        correction_matrix: 0.0/0.0/8.6/0.3 0.0/0.1/7.8/0.1 0.0/1.5/6.2/0.2 0.0/1.5/5.7/0.1 0.0/3.1/3.6/0.0 0.1/2.9/3.8/0.0
       adv_opts:
         count_sps_matches: false
         sps_fragment_mass_tolerance: 20
@@ -1977,7 +2403,7 @@ steps:
       OPTIONAL_OUTPUTS:
       - out_FLAG
       - out_mzTab_FLAG
-    when: $(inputs.when)
+    when: $(inputs.when && !inputs.id_only)
   msstats_converter:
     label: MSstats converter
     doc: 'MSstatsConverter turns the consensusXML into the MSstats input table (`-method ISO`), exactly the source''s `MSSTATS_CONVERTER`
@@ -2000,6 +2426,7 @@ steps:
       owner: galaxyp
       tool_shed: toolshed.g2.bx.psu.edu
     in:
+      id_only: id_only
       in: Pick the experiment consensusXML/data_param
       in_design: Generate experimental design/experimental_design
       when: Is the experiment isobaric?/boolean_param
@@ -2023,7 +2450,7 @@ steps:
         force: false
         test: 'False'
       OPTIONAL_OUTPUTS: []
-    when: $(inputs.when)
+    when: $(inputs.when && !inputs.id_only)
   consensus_pick:
     label: Pick the experiment consensusXML
     doc: The two quantification tails produce different artefacts (ProteomicsLFQ consensusXML vs IsobaricWorkflow consensusXML);
@@ -2039,7 +2466,9 @@ steps:
       name: pick_value
       owner: iuc
       tool_shed: toolshed.g2.bx.psu.edu
+    when: $(inputs.id_only == false)
     in:
+      id_only: id_only
       style_cond|type_cond|pick_from_0|value: ProteomicsLFQ label-free quantification/out_cxml
       style_cond|type_cond|pick_from_1|value: Isobaric quantification/out
     out:
@@ -2068,7 +2497,9 @@ steps:
       name: pick_value
       owner: iuc
       tool_shed: toolshed.g2.bx.psu.edu
+    when: $(inputs.id_only == false)
     in:
+      id_only: id_only
       style_cond|type_cond|pick_from_0|value: ProteomicsLFQ label-free quantification/out_msstats
       style_cond|type_cond|pick_from_1|value: MSstats converter/out
     out:
@@ -2097,7 +2528,9 @@ steps:
       name: qpx_convert_openms_consensus
       owner: galaxyp
       tool_shed: toolshed.g2.bx.psu.edu
+    when: $(inputs.id_only == false)
     in:
+      id_only: id_only
       consensusxml: Pick the experiment consensusXML/data_param
       sdrf_file: sdrf
       project_accession: accession
@@ -2141,7 +2574,7 @@ outputs:
   idresults:
     outputSource: Index identifications against the FASTA/out
     doc: 'Checkpoint: rescorred and re-indexed idXML per run (list collection).'
-release: '0.12'
+release: '0.14'
 license: MIT
 comments:
 - type: frame
@@ -2190,6 +2623,11 @@ comments:
   - Run Comet search
   - Run Sage search
   - Run MSGF+ search
+  - Map enzyme for MSGF+
+  - Fine-tune AlphaPeptDeep MS2 model
+  - Localize phosphorylation sites (PhosphoScoring)
+  - Pick the rescored identification
+  - Predict MS2 and retention-time features (fine-tuned model)
   color: green
   position:
   - 1620

@@ -67,6 +67,7 @@ def walk_schema(params, state, path, connected, missing, unknown, out, deviation
             missing.append((here, param.get("label") or name, kind))
             continue
         value = state[name]
+        extra = set()
         if kind == "section":
             walk_schema(param.get("parameters", []), value, f"{here}|", connected, missing, unknown, out, deviations)
         elif kind == "conditional":

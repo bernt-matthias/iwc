@@ -85,12 +85,15 @@ entries:
   kind: gap
   raised_by: workflow-maintenance (0.10 backlog)
   step: ms_rescore_features
-  unmet: MS2PIP and AlphaPeptDeep annotation enabled in ms_rescore_features
-  missing: feature_generators stays [deeplc]; enabling the two generators needs a Galaxy with the
-    ms2pip/alphapeptdeep model data tables (re-run data_manager_ms2pip_models 1.0.0+galaxy3 for
-    multi-model selection) and a test run against the Nextflow predictions
+  unmet: MS2PIP and AlphaPeptDeep annotation enabled by default and tested
+  missing: >-
+    0.14 exposes feature_generators, ms2pip_bundle and alphapeptdeep_bundle as workflow inputs (single
+    workflow, default feature_generators [deeplc]); enabling the two generators needs the model data
+    tables on the test Galaxy (data_manager_ms2pip_models 1.0.0+galaxy3 for multi-model selection)
+    and a test run against the Nextflow predictions.
   resolved_by: null
-  note: Unblocked by the 0.9 pins (quantmsrescoring_msrescore2feature 0.0.25+galaxy1 stages the mzML
+  note: >-
+    Unblocked by the 0.9 pins (quantmsrescoring_msrescore2feature 0.0.25+galaxy1 stages the mzML
     under its run name; data_manager_ms2pip_models 1.0.0+galaxy3 fixes multi-model selection).
 - id: single-workflow-tmt-branch-untested
   status: open
@@ -98,10 +101,11 @@ entries:
   raised_by: workflow-maintenance (0.10 backlog)
   step: variants/quantms-single.gxwf.yml
   unmet: The combined workflow's isobaric branch executed end to end on a TMT fixture
-  missing: The shared search steps carry the LFQ search parameters (Carbamidomethyl, MS-GF+
-    CID/high_res, Sage 5 ppm/0.03 Da); a TMT run needs branch-specific search settings (or a
-    documented split to variants/quantms-tmt.gxwf.yml) and a second test case with the TMT SDRF and
-    the PXD000001 mzML
+  missing: >-
+    0.13/0.14 expose all search settings as workflow inputs (modifications, protocol, enzyme,
+    tolerances, fragment method, instrument, bin offset) so a TMT run can be configured; remaining
+    is the TMT test case with the TMT SDRF and PXD000001 mzML (blocked on passing list-valued
+    fixed_modifications through the test runner) and executing the isobaric branch end to end.
   resolved_by: null
   note: Only the label-free branch of the combined workflow has been run (110 jobs ok, 4 skipped).
 - id: per-profile-engine-sets
@@ -147,33 +151,37 @@ entries:
   status: open
   kind: dropped
   raised_by: workflow-maintenance (0.10 backlog)
-  units: quantmsrescoring_transfer_learning, openms_phosphoscoring, thermo_raw_file_converter /
-    openms_peakpickerhires, TDF2MZML, DECOMPRESS
-  because: transfer_learning needs a model file and a trained model to hand on; phospho scoring is
-    only needed by the unported test_localize profile; the raw converters need a second spectra
-    collection merged with the mzML one (no gxformat2 collection-concatenation primitive); TDF2MZML
-    and DECOMPRESS have no published wrapper
-  unmet: These source processes are not wired into the delivered workflows
-  missing: A model fixture, a phospho test fixture, a two-collection input design, and wrappers
-    respectively
+  units: thermo_raw_file_converter / openms_peakpickerhires, TDF2MZML, DECOMPRESS
+  because: the raw/profile converters need a second spectra collection merged with the mzML one (no
+    gxformat2 collection-concatenation primitive); TDF2MZML and DECOMPRESS have no published wrapper
+  unmet: These source input-preparation processes are not wired into the delivered workflows
+  missing: A two-collection input design / profile-input variant and wrappers respectively
   resolved_by: null
+  note: >-
+    0.14 wired openms_phosphoscoring (gated by enable_mod_localization) and
+    quantmsrescoring_transfer_learning (gated by enable_fine_tuning) into the single workflow; the
+    remaining units are raw/profile input preparation only.
 - id: remaining-nextflow-test-profiles
   status: open
   kind: dropped
   raised_by: workflow-maintenance (0.10 backlog)
   step: tests
-  units: test_lfq_sage, test_tmt_corr, test_dda_id_ms2pip, test_dda_id_alphapeptdeep,
-    test_dda_id_fine_tuning, test_full_lfq, test_full_tmt
-  because: test_lfq_sage (add_decoys=true) needs a target-only FASTA fixture because the shipped
-    BSA FASTA already contains decoys; test_tmt_corr needs the correction_matrix/isotope_correction
-    configured as workflow inputs and a matrix fixture; the id_only profiles need an id_only gate
-    (skipping quantification, asserting on idresults) plus model bundles / transfer learning;
-    test_full_* use tens-of-GB PXD001819/PXD005486 fixtures
+  units: test_tmt, test_tmt_corr, test_localize, test_dda_id_ms2pip,
+    test_dda_id_alphapeptdeep, test_dda_id_fine_tuning, test_full_lfq, test_full_tmt
+  because: >-
+    The single workflow now has the needed inputs and steps (0.14), but planemo 0.75.48 workflow
+    test staging converts bare YAML lists into collections and Galaxy rejects them for workflow
+    parameter inputs, so list-valued overrides (fixed_modifications for TMT, feature_generators for
+    ms2pip/alphapeptdeep) cannot be passed in .gxwf-tests.yml; the phospho/model fixtures and the
+    model data tables also need provisioning, and test_full_* use tens-of-GB PXD001819/PXD005486
+    fixtures.
   unmet: Galaxy tests for the remaining Nextflow test profiles
-  missing: Fixtures and the workflow gates/inputs listed above
+  missing: A test runner that passes list inputs (planemo fix or API driver), model/phospho
+    fixtures, and a manual/nightly procedure for the full-size profiles
   resolved_by: null
-  note: Cheap additions in the order test_lfq_sage, gate-off tests (mzml_features=false,
-    add_decoys=true), combined-workflow TMT test, tmt_corr, localize, id_only.
+  note: >-
+    test_lfq and test_lfq_sage cases were added to variants/quantms-single.gxwf-tests.yml in 0.14
+    (not executed); full-size profiles are documented out of scope for standard CI.
 - id: gate-off-and-content-assertions
   status: open
   kind: gap
@@ -1142,6 +1150,23 @@ discoveries:
     Chemistry-defining parameters can be exposed as workflow inputs without duplicating the huge
     Unimod option list; defaults keep existing tests and behavior unchanged.
 
+- id: transfer-learning-and-phosphoscoring-wired-single
+  raised_by: workflow-maintenance (0.14)
+  evidence: >-
+    Single workflow wiring: enable_fine_tuning gates quantmsrescoring_transfer_learning
+    (0.0.25+galaxy0, changeset b23c5d8e45b4) before a second ms_rescore_features step whose
+    alphapeptdeep|retrained_model is connected to transfer_learning/retrained_model;
+    enable_mod_localization gates openms_phosphoscoring (3.6+galaxy0, changeset c80a1674d75b) on
+    Index mzML/out + Percolator PSM rescoring/out with a pick_value (Pick the rescored
+    identification) before index_identifications/isobaric_workflow; id_only gates the branch
+    quant/report steps and QPX with when expressions referencing connected workflow inputs.
+    Static validation: gxwf validate 25/25 (label-free), 39/39 (single), 21/21 (TMT) and
+    check-workflow.py 0 problems (after setting extra=set() for section parameters in
+    check-workflow.py). A probe verified boolean when expressions referencing connected inputs.
+  impact: >-
+    The workflow graph now supports the id_only, model-generator, localization and fine-tuning
+    profiles; runtime execution of those branches and their test fixtures remains.
+
 decisions:
 - id: protein-database-required-fasta-input
   decided_by: nextflow-summary-to-galaxy-reference-data
@@ -1781,4 +1806,18 @@ decisions:
     dependency; automatic parsing of openms_config can be layered on later once a ToolShed wrapper
     emitting JSON-list expression.json values is available.
   evidence:
+  - workflow-multiselect-input-default-to-select-multiple
+- id: implement-profile-stages-0-14
+  decided_by: workflow-maintenance (0.14)
+  decision: >-
+    Expose the remaining search settings as workflow inputs in all three workflows, add id_only,
+    feature_generators/bundle inputs, PhosphoScoring and transfer_learning features to the single
+    workflow, add test_lfq/test_lfq_sage test definitions, and document the full-size profiles as
+    out of scope for standard Galaxy CI.
+  rationale: >-
+    This implements the three staged plan items with the pinned Tool Shed tools available now;
+    list-valued profile overrides over the TMT/localize/id_only cases remain blocked on the planemo
+    workflow-test list-input staging bug (or an API test driver) and fixtures.
+  evidence:
+  - transfer-learning-and-phosphoscoring-wired-single
   - workflow-multiselect-input-default-to-select-multiple

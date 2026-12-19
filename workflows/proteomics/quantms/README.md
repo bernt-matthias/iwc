@@ -46,6 +46,14 @@ model paths are the one part that still needs external model bundles (see
 | `search_engines` | Multi-select of search engines to run: `comet`, `sage`, `msgf` (default all three); gates the corresponding search steps, at least one engine must be selected |
 | `fixed_modifications` / `variable_modifications` | Multi-selects of Unimod terms passed to Comet, Sage and MS-GF+; options are derived from the connected search tool parameters. Defaults: `Carbamidomethyl (C)` fixed / `Oxidation (M)` variable (TMT variant: `Methylthio (C)`, `TMT6plex (N-term)`, `TMT6plex (K)` fixed) |
 | `msgf_protocol` | MS-GF+ protocol (`automatic`, `phospho`, `iTRAQ`, `iTRAQ_phospho`, `TMT`, `none`); default `automatic`, TMT variant `TMT` |
+| `enzyme` | Search enzyme passed to Comet/Sage; MS-GF+ gets the mapped spelling (`Trypsin/P` etc.). Defaults `Trypsin` (LFQ/combined) / `Trypsin/P` (TMT) |
+| `precursor_mass_tolerance`, `precursor_mass_tolerance_unit` | Precursor mass tolerance and unit (`ppm`/`Da`) for Comet, MS-GF+ and the Sage right tolerance |
+| `fragment_mass_tolerance`, `fragment_mass_tolerance_unit`, `sage_fragment_tol_left` | Fragment mass tolerance and unit for Comet/Sage (left Sage value negative); Comet keeps fragment unit `Da` |
+| `fragment_method`, `comet_fragment_bin_offset` | MS-GF+ fragmentation method (`CID`/`HCD`/`ETD`) and Comet bin offset (`0.0`/`0.4`) |
+| `ms2_tolerance`, `ms2_tolerance_unit` | Fragment tolerance passed to the MS2/retention-time prediction step |
+| `tmt6plex_correction_matrix`, `isotope_correction` | Isobaric correction matrix (default matches `assets/tmt6plex_default_correction.matrix`) and isotope-correction switch (combined/TMT variants) |
+| `id_only`, `enable_mod_localization`, `enable_fine_tuning` | Single workflow: skip the quantification/QPX tail, run OpenMS PhosphoScoring after Percolator, or fine-tune AlphaPeptDeep via `quantmsrescoring_transfer_learning` |
+| `feature_generators`, `ms2pip_bundle`, `alphapeptdeep_bundle` | Single workflow: prediction generators (`ms2pip`, `deeplc`, `alphapeptdeep`; default `deeplc`) and model bundles (defaults `ms2pip_4.2.0_CID`, `alphapeptdeep_v3_generic_1.4.1`) |
 
 ## Processing
 
@@ -330,6 +338,15 @@ delivered workflows or their tests):
   (Carbamidomethyl, MS-GF+ CID/high_res, Sage 5 ppm/0.03 Da). Needs branch-specific search
   settings (or a documented split: TMT runs use the TMT variant) and a second test case with the
   TMT SDRF + PXD000001 mzML.
+- **TMT / localize / id_only profile tests** — workflow features are now present (search-parameter
+  inputs, `id_only`, `feature_generators`/bundles, `enable_mod_localization` with PhosphoScoring,
+  `enable_fine_tuning` with transfer_learning), but the test cases still need a runner that can pass
+  list-valued workflow inputs (planemo 0.75.48 workflow-test staging converts YAML lists into
+  collections; API driver or planemo fix) and the phospho/model fixtures. `test_lfq` and
+  `test_lfq_sage` cases were added to the single workflow tests but not executed in this pass.
+- **Full-size profiles** — `test_full_lfq`/`test_full_tmt` (tens-of-GB PXD001819/PXD005486
+  fixtures) are out of scope for standard Galaxy CI; document them as manual/nightly runs against
+  the same single workflow.
 - **Extract modifications directly from the SDRF (TODO)** — 0.12 exposes `fixed_modifications`,
   `variable_modifications` and `msgf_protocol` as workflow inputs (defaults preserve the LFQ/TMT
   profiles) so other chemistries can be selected, but that is a manual workaround: fixed and

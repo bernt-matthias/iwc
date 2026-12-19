@@ -1,5 +1,48 @@
 # Changelog
 
+## [0.14] - 2026-12-19
+
+Implement the three staged extensions for the single workflow: remaining search-setting inputs, id_only /
+model-generator / localization / fine-tuning features, and the full-size profile scope decision.
+
+- **Stage 1 – all remaining pinned search settings become workflow inputs** in all three workflows:
+  `enzyme` (with `map_msgf_enzyme` applying the source's Trypsin→Trypsin/P etc. mapping for MS-GF+),
+  `precursor_mass_tolerance` / `fragment_mass_tolerance` and their units, the Sage left tolerances
+  (`sage_precursor_tol_left`, `sage_fragment_tol_left`, because Galaxy cannot negate a runtime
+  parameter), `fragment_method`, `comet_fragment_bin_offset`, `ms2_tolerance` / `ms2_tolerance_unit`
+  (for ms_rescore_features), and `tmt6plex_correction_matrix` / `isotope_correction` (variants; the
+  default matrix equals `assets/tmt6plex_default_correction.matrix`). Defaults preserve the current
+  LFQ and TMT profiles. Step counts: label-free 25, combined single 39, TMT variant 21.
+  The `quantmsrescoring_psm_feature_clean` pin bump is still pending Tool Shed publication of
+  `0.0.25+galaxy1`; existing tests keep the published pin.
+- **Stage 2 – single workflow gains the remaining profile features**:
+  - `id_only` gates the quantification/report/QPX steps via `when` expressions
+    (`$(inputs.when && !inputs.id_only)` on the branch tails, `$(inputs.id_only == false)` on the
+    picks/QPX), leaving `idresults` available for identification-only profiles;
+  - `feature_generators` (multi-select `[ms2pip, deeplc, alphapeptdeep]`, default `[deeplc]`),
+    `ms2pip_bundle` and `alphapeptdeep_bundle` (options derived from the connected data-table
+    selects) are inputs; `ms_rescore_features` is gated by `Is the experiment label-free? || id_only`;
+  - `enable_mod_localization` gates a new `openms_phosphoscoring` step (`3.6+galaxy0`, changeset
+    `c80a1674d75b`) after Percolator; a `pick_value` (`Pick the rescored identification`) selects its
+    output when it ran and the Percolator idXML otherwise;
+  - `enable_fine_tuning` gates a new `quantmsrescoring_transfer_learning` step (`0.0.25+galaxy0`,
+    changeset `b23c5d8e45b4`) whose `retrained_model` feeds a second prediction step
+    (`Predict MS2 and retention-time features (fine-tuned model)`); `psm_bundle_pick` now picks
+    among the fine-tuned prediction, the normal prediction and the cleaned union.
+- **Tests**: `variants/quantms-single.gxwf-tests.yml` gains `test_lfq` and `test_lfq_sage` cases
+  (engine subsets passed as comma strings because planemo 0.75.48 workflow test staging turns YAML
+  lists into collections; `test_lfq_sage` uses the target-only BSA FASTA and `add_decoys=true`).
+  These two cases are defined but not executed in this pass. The TMT, tmt_corr, localize and
+  dda_id_* cases remain to be added once list-valued workflow inputs can be passed by the test
+  runner (planemo fix or API driver) and the model/phospho fixtures are available.
+- **Stage 3 – full-size profiles documented as out of scope** for standard Galaxy CI: `test_full_lfq`
+  (PXD001819) and `test_full_tmt` (PXD005486) use tens-of-GB fixtures and would only run
+  manually/nightly against the same single workflow.
+- Verification: `gxwf validate` passes for all three workflows (25/25, 39/39, 21/21) and
+  `scripts/check-workflow.py` reports 0 problems; a small probe verified boolean `when` expressions
+  reference connected inputs (`$(inputs.id_only == false)`) in Galaxy.
+
+
 ## [0.12] - 2026-12-18
 
 Expose the chemistry-defining search parameters as workflow inputs instead of pinning them in `tool_state`.

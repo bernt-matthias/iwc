@@ -1471,3 +1471,30 @@ tool_state values:
   converter outputs) emitting `expression.json` JSON-list values, with a consistency check across
   runs. MS-GF+ protocol is a profile parameter in the source and stays an input; enzyme, tolerances,
   fragment method and instrument remain pinned per workflow variant.
+
+## 24. Staged single-workflow profile features (0.14 / stages 1-3)
+
+- **Stage 1**: all remaining pinned search settings became workflow inputs in all three workflows:
+  `enzyme` + `map_msgf_enzyme` (map_param_value applying Trypsin→Trypsin/P etc.), precursor/fragment
+  tolerances and units, Sage left tolerances (negative inputs), `fragment_method`,
+  `comet_fragment_bin_offset`, `ms2_tolerance`/`ms2_tolerance_unit`, and
+  `tmt6plex_correction_matrix`/`isotope_correction` (variants; defaults preserve the current
+  profiles). Step counts 25 / 39 / 21.
+- **Stage 2** (single workflow): `id_only` input gates the branch quant/report steps
+  (`$(inputs.when && !inputs.id_only)`) and the picks/QPX (`$(inputs.id_only == false)`);
+  `feature_generators`, `ms2pip_bundle`, `alphapeptdeep_bundle` inputs; `ms_rescore_features` gate
+  becomes `$(inputs.when || inputs.id_only)`; `enable_mod_localization` gates a new
+  `openms_phosphoscoring` step (`c80a1674d75b`) and `Pick the rescored identification` pick_value;
+  `enable_fine_tuning` gates `quantmsrescoring_transfer_learning` (`b23c5d8e45b4`) feeding a new
+  fine-tuned `ms_rescore_features` variant; `psm_bundle_pick` picks among fine-tuned prediction,
+  normal prediction and cleaned union. Fixed check-workflow.py bug for section params without a
+  preceding non-section param.
+- **Tests / Stage 3**: added `test_lfq` and `test_lfq_sage` definitions to
+  `variants/quantms-single.gxwf-tests.yml` (comma-string `search_engines` workaround for planemo's
+  list→collection staging; `test_lfq_sage` uses the target-only BSA FASTA and `add_decoys=true`),
+  not executed in this pass. TMT/tmt_corr/localize/dda_id tests remain blocked on list-valued input
+  staging (planemo 0.75.48 bug or API driver) and fixtures. Full-size profiles documented as
+  out of scope for standard Galaxy CI.
+- Static verification: gxwf validate passes 25/25, 39/39, 21/21; check-workflow 0 problems; a
+  small probe confirmed boolean `when` expressions referencing connected workflow inputs evaluate
+  in Galaxy.

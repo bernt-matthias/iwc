@@ -3,10 +3,10 @@
   "workflow_path": "workflows/proteomics/quantms/quantms.gxwf.yml",
   "status": "pass",
   "not_run_reason": null,
-  "validated_at": "2026-12-18T11:10:00Z",
+  "validated_at": "2026-12-19T13:00:00Z",
   "summary": {
-    "steps": 24,
-    "tool_state_ok": 24,
+    "steps": 25,
+    "tool_state_ok": 25,
     "tool_state_fail": 0,
     "tool_state_skip": 0,
     "structure_errors": 0,
@@ -20,7 +20,8 @@
     "the repeat-based union step connects one idparquet multi-dataset param per engine (Comet, Sage, MS-GF+) to that engine's nested per-run bundle collection plus the run's mzML",
     "13-step shape after migrating the five authored user-defined tools to the published galaxyp wrappers, 15 steps after the two-engine union chain (0.4), 18 steps after replacing the union tool with its wrapper and adding mzML indexing, the MS-GF+ engine and the spectrum-quality annotation (0.5)",
     "21-step label-free workflow (0.7 added Sanitize non-finite search features), 17-step isobaric variant (0.7 added Sanitize non-finite search features + Rewrite design spectra paths) and 27-step single-file variant; all three pass scripts/check-workflow.py with 0 problems",
-    "0.11 search-engine selection: search_engines multi-select input + three map_param_value gates + when-gated comet/sage/msgf search steps in all three workflows; tool_state validated for 24/34/20 steps against the cached Tool Shed schemas (including map_param_value 0.2.0)"
+    "0.11 search-engine selection: search_engines multi-select input + three map_param_value gates + when-gated comet/sage/msgf search steps in all three workflows; tool_state validated for 24/34/20 steps against the cached Tool Shed schemas (including map_param_value 0.2.0)",
+    "0.13/0.14: all remaining search settings (enzyme, precursor/fragment tolerances and units, Sage left tolerances, fragment_method, comet bin offset, ms2 tolerance/unit, TMT correction matrix/isotope correction) are workflow inputs in the three workflows (25/39/21 steps); single workflow has id_only, feature_generators/bundles, enable_mod_localization with openms_phosphoscoring + pick_value and enable_fine_tuning with quantmsrescoring_transfer_learning + fine-tuned prediction variant; check-workflow.py fixed for section-first tool states"
   ],
   "diagnostics": [],
   "residual_runtime_risks": [
@@ -379,6 +380,21 @@
         "result": "planemo test passed (invocation 7c5667513355c6ff); CometAdapter.ctd contained ITEMLIST fixed_modifications LISTITEM Carbamidomethyl (C) and ITEMLIST variable_modifications LISTITEM Oxidation (M)"
       },
       "not_done": "TODO: fixed/variable modifications should be extracted directly from the SDRF (openms_config/openms.tsv) and wired to Comet/Sage/MS-GF+ automatically; the 0.12 workflow inputs are a manual workaround. Needs a companion expression-tool wrapper (or converter outputs) emitting expression.json JSON-list arrays with a cross-run consistency check. MS-GF+ protocol is a profile parameter in the source; enzyme, tolerances, fragment method and instrument remain pinned per variant."
+    },
+    "profile_stages_0_14": {
+      "status": "statically validated; profile branch runtime tests pending",
+      "stage_1": "search-setting workflow inputs added to all three workflows (enzyme + map_msgf_enzyme, precursor/fragment tolerances and units + sage left tolerances, fragment_method, comet_fragment_bin_offset, ms2_tolerance/unit, tmt6plex_correction_matrix/isotope_correction); defaults preserve existing profiles; psm_feature_clean 0.0.25+galaxy1 pin bump still pending Tool Shed publication",
+      "stage_2": "single workflow: id_only gates quant/report/picks/QPX; feature_generators, ms2pip_bundle, alphapeptdeep_bundle inputs; ms_rescore_features gate label_free || id_only; openms_phosphoscoring step (c80a1674d75b) gated by enable_mod_localization + phospho_pick; quantmsrescoring_transfer_learning (b23c5d8e45b4) gated by enable_fine_tuning + fine-tuned ms_rescore_features variant wired into psm_bundle_pick",
+      "stage_3": "full-size profiles test_full_lfq/test_full_tmt documented as out of scope for standard Galaxy CI (manual/nightly against the single workflow)",
+      "static_validation": {
+        "gxwf_validate_label_free": "Structural validation: OK; Tool state: 25 validated, 0 skipped (rc=0)",
+        "gxwf_validate_single": "Structural validation: OK; Tool state: 39 validated, 0 skipped (rc=0)",
+        "gxwf_validate_tmt": "Structural validation: OK; Tool state: 21 validated, 0 skipped (rc=0)",
+        "check_workflow": "0 problems for all three workflows against /tmp/gxwf-cache-0.13"
+      },
+      "runtime_probe": "boolean when expression referencing a connected workflow input ($(inputs.id_only == false)) evaluated in Galaxy (map_param_value job ran when false)",
+      "tests_added": "variants/quantms-single.gxwf-tests.yml now has test_lfq and test_lfq_sage cases (comma-string search_engines workaround; target-only BSA fasta + add_decoys=true for sage); not executed in this pass",
+      "test_blocker": "planemo 0.75.48 workflow test staging converts bare YAML list inputs into dataset collections, which Galaxy rejects for workflow parameter inputs; TMT/tmt_corr/localize/dda_id tests need a planemo fix or an API driver plus model/phospho fixtures"
     }
   },
   "import_hygiene": {

@@ -33,6 +33,7 @@ comments:
   - Run Comet search
   - Run Sage search
   - Run MSGF+ search
+  - Map enzyme for MSGF+
   color: green
   position:
   - 1100
@@ -252,6 +253,97 @@ inputs:
     - TMT
     - none
     doc: 'MS-GF+ protocol (automatic, phospho, iTRAQ, iTRAQ_phospho, TMT or none). In the source this is a profile parameter (default automatic; TMT in the TMT test profiles), not derived from the SDRF.'
+  enzyme:
+    position:
+      top: 1140
+      left: 0
+    type: text
+    restrictOnConnections: true
+    default: Trypsin
+    doc: 'Enzyme name passed to Comet and Sage (MS-GF+ receives the mapped name Trypsin/P etc.). The options are derived from the connected search tool parameters; default matches the source profile.'
+  precursor_mass_tolerance:
+    position:
+      top: 1195
+      left: 0
+    type: float
+    default: 5.0
+    doc: 'Precursor monoisotopic mass tolerance passed to Comet, MS-GF+ and the Sage right tolerance.'
+  precursor_mass_tolerance_unit:
+    position:
+      top: 1250
+      left: 0
+    type: text
+    restrictions:
+    - ppm
+    - Da
+    default: ppm
+    doc: 'Unit of the precursor mass tolerance (ppm or Da).'
+  fragment_mass_tolerance:
+    position:
+      top: 1305
+      left: 0
+    type: float
+    default: 0.03
+    doc: 'Fragment mass tolerance passed to Comet and the Sage right tolerance.'
+  fragment_mass_tolerance_unit:
+    position:
+      top: 1360
+      left: 0
+    type: text
+    restrictions:
+    - Da
+    - ppm
+    default: Da
+    doc: 'Unit of the fragment mass tolerance passed to Sage. Comet only supports Da and keeps its fragment unit fixed.'
+  sage_precursor_tol_left:
+    position:
+      top: 1415
+      left: 0
+    type: float
+    default: -5.0
+    doc: 'Left (negative) precursor tolerance for Sage; keep it as the negative of precursor_mass_tolerance (Galaxy cannot negate a runtime parameter).'
+  sage_fragment_tol_left:
+    position:
+      top: 1470
+      left: 0
+    type: float
+    default: -0.03
+    doc: 'Left (negative) fragment tolerance for Sage; keep it as the negative of fragment_mass_tolerance.'
+  fragment_method:
+    position:
+      top: 1525
+      left: 0
+    type: text
+    restrictions:
+    - CID
+    - HCD
+    - ETD
+    default: CID
+    doc: 'MS-GF+ fragmentation method (CID, HCD or ETD); source default derives it from the SDRF dissociation method.'
+  comet_fragment_bin_offset:
+    position:
+      top: 1580
+      left: 0
+    type: float
+    default: 0.0
+    doc: 'Comet fragment bin offset (0.0 for high-resolution/<=0.05 Da fragment tolerance, 0.4 for low-resolution, as derived in modules/local/openms/comet/main.nf).'
+  ms2_tolerance:
+    position:
+      top: 1635
+      left: 0
+    type: float
+    default: 0.05
+    doc: 'Fragment mass tolerance passed to the MS2/retention-time prediction step (source: fragment mass tolerance from the SDRF).'
+  ms2_tolerance_unit:
+    position:
+      top: 1690
+      left: 0
+    type: text
+    restrictions:
+    - Da
+    - ppm
+    default: Da
+    doc: 'Unit of the prediction fragment mass tolerance.'
 outputs:
   final_result:
     outputSource: Build QPX dataset/mudata_view
@@ -627,6 +719,42 @@ steps:
         __current_case__: 2
         default_value: 'false'
       output_param_type: boolean
+  map_msgf_enzyme:
+    label: Map enzyme for MSGF+
+    doc: 'Map the workflow enzyme name to the MS-GF+ spelling (Trypsin -> Trypsin/P, Arg-C -> Arg-C/P, Asp-N -> Asp-N/B, Chymotrypsin -> Chymotrypsin/P, Lys-C -> Lys-C/P); unmapped names pass through unchanged, matching modules/local/openms/msgf/main.nf.'
+    position:
+      top: 390
+      left: 1450
+    tool_id: toolshed.g2.bx.psu.edu/repos/iuc/map_param_value/map_param_value/0.2.0
+    tool_version: 0.2.0
+    tool_shed_repository:
+      changeset_revision: 022a635f2283
+      name: map_param_value
+      owner: iuc
+      tool_shed: toolshed.g2.bx.psu.edu
+    in:
+      input_param_type|input_param: enzyme
+    out:
+    - id: output_param_text
+    tool_state:
+      input_param_type:
+        type: text
+        __current_case__: 0
+        mappings:
+        - from: Trypsin
+          to: Trypsin/P
+        - from: Arg-C
+          to: Arg-C/P
+        - from: Asp-N
+          to: Asp-N/B
+        - from: Chymotrypsin
+          to: Chymotrypsin/P
+        - from: Lys-C
+          to: Lys-C/P
+      unmapped:
+        on_unmapped: input
+        __current_case__: 0
+      output_param_type: text
   comet_search:
     label: Comet database search
     doc: 'CometAdapter (OpenMS) searches one mzML run against the merged target/decoy FASTA with the
@@ -654,6 +782,11 @@ steps:
       tool_shed: toolshed.g2.bx.psu.edu
     when: $(inputs.when)
     in:
+      enzyme: enzyme
+      precursor_mass_tolerance: precursor_mass_tolerance
+      precursor_error_units: precursor_mass_tolerance_unit
+      fragment_mass_tolerance: fragment_mass_tolerance
+      fragment_bin_offset: comet_fragment_bin_offset
       fixed_modifications: fixed_modifications
       variable_modifications: variable_modifications
       when: Run Comet search/output_param_boolean
@@ -666,13 +799,8 @@ steps:
     - id: out_idparquet
     tool_state:
       default_params_file: null
-      precursor_mass_tolerance: 5.0
-      precursor_error_units: ppm
       isotope_error: 0/1
-      fragment_mass_tolerance: 0.03
       fragment_error_units: Da
-      fragment_bin_offset: 0.0
-      enzyme: Trypsin
       num_enzyme_termini: fully
       missed_cleavages: 2
       num_hits: 1
@@ -750,6 +878,13 @@ steps:
       tool_shed: toolshed.g2.bx.psu.edu
     when: $(inputs.when)
     in:
+      enzyme: enzyme
+      precursor_tol_left: sage_precursor_tol_left
+      precursor_tol_right: precursor_mass_tolerance
+      precursor_tol_unit: precursor_mass_tolerance_unit
+      fragment_tol_left: sage_fragment_tol_left
+      fragment_tol_right: fragment_mass_tolerance
+      fragment_tol_unit: fragment_mass_tolerance_unit
       fixed_modifications: fixed_modifications
       variable_modifications: variable_modifications
       when: Run Sage search/output_param_boolean
@@ -765,13 +900,6 @@ steps:
         in_select: 'yes'
         __current_case__: 1
       batch_size: 0
-      precursor_tol_left: -5.0
-      precursor_tol_right: 5.0
-      precursor_tol_unit: ppm
-      fragment_tol_left: -0.03
-      fragment_tol_right: 0.03
-      fragment_tol_unit: Da
-      enzyme: Trypsin
       q_value_threshold: 1.0
       annotate_matches: 'true'
       deisotope: 'false'
@@ -843,6 +971,11 @@ steps:
       tool_shed: toolshed.g2.bx.psu.edu
     when: $(inputs.when)
     in:
+      enzyme: Map enzyme for MSGF+/output_param_text
+      precursor_mass_tolerance: precursor_mass_tolerance
+      precursor_error_units: precursor_mass_tolerance_unit
+      fragment_method: fragment_method
+      instrument: instrument
       protocol: msgf_protocol
       fixed_modifications: fixed_modifications
       variable_modifications: variable_modifications
@@ -854,12 +987,7 @@ steps:
     out:
     - id: out_idparquet
     tool_state:
-      precursor_mass_tolerance: 5.0
-      precursor_error_units: ppm
       isotope_error_range: 0,1
-      fragment_method: CID
-      instrument: high_res
-      enzyme: Trypsin/P
       tryptic: fully
       min_precursor_charge: 2
       max_precursor_charge: 4
@@ -980,6 +1108,8 @@ steps:
       owner: galaxyp
       tool_shed: toolshed.g2.bx.psu.edu
     in:
+      prediction|ms2_tolerance: ms2_tolerance
+      prediction|ms2_tolerance_unit: ms2_tolerance_unit
       engines_0|idparquet: Merge and clean engine PSMs/output
       mzml: Index mzML/out
     out:
@@ -1005,8 +1135,6 @@ steps:
           enabled: 'no'
           __current_case__: 0
       prediction:
-        ms2_tolerance: 0.05
-        ms2_tolerance_unit: Da
         valid_correlations_size: 0.7
       feature_selection:
         only_features: ''
@@ -1629,4 +1757,4 @@ steps:
       title: ''
       comment: ''
 license: MIT
-release: '0.12'
+release: '0.14'
