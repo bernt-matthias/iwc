@@ -102,10 +102,11 @@ entries:
   step: variants/quantms-single.gxwf.yml
   unmet: The combined workflow's isobaric branch executed end to end on a TMT fixture
   missing: >-
-    0.13/0.14 expose all search settings as workflow inputs (modifications, protocol, enzyme,
-    tolerances, fragment method, instrument, bin offset) so a TMT run can be configured; remaining
-    is the TMT test case with the TMT SDRF and PXD000001 mzML (blocked on passing list-valued
-    fixed_modifications through the test runner) and executing the isobaric branch end to end.
+    0.13/0.14 expose all search settings as workflow inputs and tests variant definitions for
+    test_tmt/test_tmt_corr were added to variants/quantms-single.gxwf-tests.yml; remaining is
+    executing the isobaric branch end to end (blocked by planemo list-input staging for
+    fixed_modifications and the pending quantmsrescoring_psm_feature_clean 0.0.25+galaxy1 pin for
+    engine subsets).
   resolved_by: null
   note: Only the label-free branch of the combined workflow has been run (110 jobs ok, 4 skipped).
 - id: per-profile-engine-sets
@@ -166,22 +167,26 @@ entries:
   kind: dropped
   raised_by: workflow-maintenance (0.10 backlog)
   step: tests
-  units: test_tmt, test_tmt_corr, test_localize, test_dda_id_ms2pip,
-    test_dda_id_alphapeptdeep, test_dda_id_fine_tuning, test_full_lfq, test_full_tmt
+  units: test_localize, test_dda_id_fine_tuning, test_full_lfq, test_full_tmt
   because: >-
-    The single workflow now has the needed inputs and steps (0.14), but planemo 0.75.48 workflow
-    test staging converts bare YAML lists into collections and Galaxy rejects them for workflow
-    parameter inputs, so list-valued overrides (fixed_modifications for TMT, feature_generators for
-    ms2pip/alphapeptdeep) cannot be passed in .gxwf-tests.yml; the phospho/model fixtures and the
-    model data tables also need provisioning, and test_full_* use tens-of-GB PXD001819/PXD005486
-    fixtures.
-  unmet: Galaxy tests for the remaining Nextflow test profiles
-  missing: A test runner that passes list inputs (planemo fix or API driver), model/phospho
-    fixtures, and a manual/nightly procedure for the full-size profiles
+    test_localize and test_dda_id_fine_tuning need an mzML fixture that quantms-test-datasets does
+    not ship (lfq_ci_phospho has only SDRF and FASTA; the SDRF points at PRIDE raw files);
+    test_full_* use tens-of-GB PXD001819/PXD005486 fixtures. The six other profiles' test
+    definitions were added to variants/quantms-single.gxwf-tests.yml in 0.14 (test_lfq,
+    test_lfq_sage, test_tmt, test_tmt_corr, test_dda_id_ms2pip, test_dda_id_alphapeptdeep) but
+    could not be executed: planemo 0.75.48 workflow test staging converts bare YAML list inputs
+    into collections (Galaxy rejects them for workflow parameter inputs), so fixed_modifications
+    and feature_generators overrides cannot be passed; engine subsets also await the
+    quantmsrescoring_psm_feature_clean 0.0.25+galaxy1 pin, and the dda_id cases need the model
+    data tables.
+  unmet: Galaxy tests not yet runnable for the remaining Nextflow test profiles
+  missing: An mzML phospho fixture, model data tables, a test runner that passes list inputs
+    (planemo fix or API driver), and manual/nightly full-size runs
   resolved_by: null
   note: >-
-    test_lfq and test_lfq_sage cases were added to variants/quantms-single.gxwf-tests.yml in 0.14
-    (not executed); full-size profiles are documented out of scope for standard CI.
+    Single workflow test file now has 7 test cases (3 label-free including test_lfq/test_lfq_sage
+    plus test_tmt, test_tmt_corr, test_dda_id_ms2pip, test_dda_id_alphapeptdeep); none of the six
+    new cases executed in this pass.
 - id: gate-off-and-content-assertions
   status: open
   kind: gap

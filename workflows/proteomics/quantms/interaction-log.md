@@ -1489,12 +1489,15 @@ tool_state values:
   fine-tuned `ms_rescore_features` variant; `psm_bundle_pick` picks among fine-tuned prediction,
   normal prediction and cleaned union. Fixed check-workflow.py bug for section params without a
   preceding non-section param.
-- **Tests / Stage 3**: added `test_lfq` and `test_lfq_sage` definitions to
-  `variants/quantms-single.gxwf-tests.yml` (comma-string `search_engines` workaround for planemo's
-  list→collection staging; `test_lfq_sage` uses the target-only BSA FASTA and `add_decoys=true`),
-  not executed in this pass. TMT/tmt_corr/localize/dda_id tests remain blocked on list-valued input
-  staging (planemo 0.75.48 bug or API driver) and fixtures. Full-size profiles documented as
-  out of scope for standard Galaxy CI.
+- **Tests / Stage 3**: `variants/quantms-single.gxwf-tests.yml` now has 7 tests: original label-free
+  three-engine branch, `test_lfq`, `test_lfq_sage`, `test_tmt`, `test_tmt_corr`,
+  `test_dda_id_ms2pip`, `test_dda_id_alphapeptdeep` (list-valued fixed_modifications /
+  feature_generators overrides for the TMT/id_only cases; comma-string search_engines workaround
+  for the engine subsets; target-only BSA FASTA + add_decoys=true for sage). None of the six new
+  cases was executed in this pass; they depend on a planemo fix/API driver for list inputs, the
+  pending psfeature_clean 0.0.25+galaxy1 pin for engine subsets and model data tables for dda_id.
+  `test_localize` and `test_dda_id_fine_tuning` cannot be added without an mzML phospho fixture
+  (lfq_ci_phospho ships only SDRF and FASTA). Full-size profiles documented out of scope.
 - Static verification: gxwf validate passes 25/25, 39/39, 21/21; check-workflow 0 problems; a
   small probe confirmed boolean `when` expressions referencing connected workflow inputs evaluate
   in Galaxy.

@@ -417,3 +417,290 @@
       asserts:
       - that: has_text
         text: consensusXML
+
+- doc: 'test_tmt profile: TMT 6-plex PXD000001 (tmt_ci SDRF, Erwinia target-only FASTA, full centroided mzML), add_decoys=true,
+    comet,msgf, protocol TMT, 25 ppm/0.2 Da, HCD/low_res, TMT fixed modifications; isotope_correction=false to match the source
+    test_tmt default. Needs planemo list-input support and the quantmsrescoring_psm_feature_clean 0.0.25+galaxy1 pin for the
+    engine subset.'
+  job:
+    sdrf:
+      class: File
+      location: ../test-data/PXD000001.with-dda.sdrf.tsv
+      filetype: sdrf.tsv
+      hashes:
+      - hash_function: SHA-1
+        hash_value: dee545aba07c46fbce7b3e49c3ed2797f587b9a6
+    mzml:
+      class: Collection
+      collection_type: list
+      elements:
+      - class: File
+        identifier: TMT_Erwinia_1uLSike_Top10HCD_isol2_45stepped_60min_01
+        location: https://raw.githubusercontent.com/bigbio/quantms-rescoring/main/tests/test_data/TMT_Erwinia_1uLSike_Top10HCD_isol2_45stepped_60min_01.mzML
+        filetype: mzml
+        hashes:
+        - hash_function: SHA-1
+          hash_value: 5e7e31a2cc1238284fd7937af4909e9d90daa0f1
+    database:
+      class: File
+      location: https://raw.githubusercontent.com/bigbio/quantms-test-datasets/quantms/testdata/tmt_ci/erwinia_carotovora.fasta
+      filetype: fasta
+    add_decoys: true
+    decoy_string: rev
+    decoy_method: reverse
+    instrument: low_res
+    best_per_spectrum_only: true
+    run_fdr_cutoff: 0.1
+    psm_level_fdr_cutoff: 1.0
+    protein_level_fdr_cutoff: 0.01
+    min_peptide_length: 6
+    max_peptide_length: 40
+    accession: ''
+    labelling_type: tmt6plex
+    search_engines: comet,msgf
+    fixed_modifications:
+    - Methylthio (C)
+    - TMT6plex (N-term)
+    - TMT6plex (K)
+    variable_modifications:
+    - Oxidation (M)
+    msgf_protocol: TMT
+    enzyme: Trypsin/P
+    precursor_mass_tolerance: 25.0
+    fragment_mass_tolerance: 0.2
+    fragment_method: HCD
+    comet_fragment_bin_offset: 0.4
+    quantification_method: feature_intensity
+    isotope_correction: false
+  outputs: &id001
+    final_result:
+      class: File
+      asserts:
+      - that: has_size
+        min: 500k
+    qpx_parquet:
+      class: Collection
+      collection_type: list
+      element_count: 8
+      element_tests:
+        qpx.dataset:
+          ftype: parquet
+        qpx.psm:
+          ftype: parquet
+        qpx.pg:
+          ftype: parquet
+    consensus_result:
+      class: File
+      asserts:
+      - that: has_text
+        text: consensusXML
+    msstats_in:
+      class: File
+      asserts:
+      - that: has_size
+        min: 3k
+      - that: has_text
+        text: ProteinName
+    sdrf_validation_report:
+      class: File
+      asserts:
+      - that: not_has_text
+        text: ERROR
+    openms_design:
+      class: File
+      asserts:
+      - that: has_text
+        text: Spectra_Filepath
+- doc: 'test_tmt_corr profile: as test_tmt but isotope_correction=true with the tmt6plex default correction matrix (same matrix
+    as quantms assets/tmt6plex_default_correction.matrix).'
+  job:
+    sdrf:
+      class: File
+      location: ../test-data/PXD000001.with-dda.sdrf.tsv
+      filetype: sdrf.tsv
+      hashes:
+      - hash_function: SHA-1
+        hash_value: dee545aba07c46fbce7b3e49c3ed2797f587b9a6
+    mzml:
+      class: Collection
+      collection_type: list
+      elements:
+      - class: File
+        identifier: TMT_Erwinia_1uLSike_Top10HCD_isol2_45stepped_60min_01
+        location: https://raw.githubusercontent.com/bigbio/quantms-rescoring/main/tests/test_data/TMT_Erwinia_1uLSike_Top10HCD_isol2_45stepped_60min_01.mzML
+        filetype: mzml
+        hashes:
+        - hash_function: SHA-1
+          hash_value: 5e7e31a2cc1238284fd7937af4909e9d90daa0f1
+    database:
+      class: File
+      location: https://raw.githubusercontent.com/bigbio/quantms-test-datasets/quantms/testdata/tmt_ci/erwinia_carotovora.fasta
+      filetype: fasta
+    add_decoys: true
+    decoy_string: rev
+    decoy_method: reverse
+    instrument: low_res
+    best_per_spectrum_only: true
+    run_fdr_cutoff: 0.1
+    psm_level_fdr_cutoff: 1.0
+    protein_level_fdr_cutoff: 0.01
+    min_peptide_length: 6
+    max_peptide_length: 40
+    accession: ''
+    labelling_type: tmt6plex
+    search_engines: comet,msgf
+    fixed_modifications:
+    - Methylthio (C)
+    - TMT6plex (N-term)
+    - TMT6plex (K)
+    variable_modifications:
+    - Oxidation (M)
+    msgf_protocol: TMT
+    enzyme: Trypsin/P
+    precursor_mass_tolerance: 25.0
+    fragment_mass_tolerance: 0.2
+    fragment_method: HCD
+    comet_fragment_bin_offset: 0.4
+    quantification_method: feature_intensity
+    isotope_correction: true
+  outputs: *id001
+- doc: 'test_dda_id_ms2pip profile: TMT tmt_ci data, msgf only, add_decoys=true, id_only=true (quantification/QPX tail skipped,
+    asserts idresults), feature_generators deeplc+ms2pip, ms2pip_4.2.0_TMT, ms2_tolerance 0.3 Da. Requires model data tables,
+    planemo list-input support and the psm_feature_clean pin.'
+  job:
+    sdrf:
+      class: File
+      location: ../test-data/PXD000001.with-dda.sdrf.tsv
+      filetype: sdrf.tsv
+      hashes:
+      - hash_function: SHA-1
+        hash_value: dee545aba07c46fbce7b3e49c3ed2797f587b9a6
+    mzml:
+      class: Collection
+      collection_type: list
+      elements:
+      - class: File
+        identifier: TMT_Erwinia_1uLSike_Top10HCD_isol2_45stepped_60min_01
+        location: https://raw.githubusercontent.com/bigbio/quantms-rescoring/main/tests/test_data/TMT_Erwinia_1uLSike_Top10HCD_isol2_45stepped_60min_01.mzML
+        filetype: mzml
+        hashes:
+        - hash_function: SHA-1
+          hash_value: 5e7e31a2cc1238284fd7937af4909e9d90daa0f1
+    database:
+      class: File
+      location: https://raw.githubusercontent.com/bigbio/quantms-test-datasets/quantms/testdata/tmt_ci/erwinia_carotovora.fasta
+      filetype: fasta
+    add_decoys: true
+    decoy_string: rev
+    decoy_method: reverse
+    instrument: low_res
+    best_per_spectrum_only: true
+    run_fdr_cutoff: 0.1
+    psm_level_fdr_cutoff: 1.0
+    protein_level_fdr_cutoff: 0.01
+    min_peptide_length: 6
+    max_peptide_length: 40
+    accession: ''
+    labelling_type: tmt6plex
+    search_engines: msgf
+    fixed_modifications:
+    - Methylthio (C)
+    - TMT6plex (N-term)
+    - TMT6plex (K)
+    variable_modifications:
+    - Oxidation (M)
+    msgf_protocol: TMT
+    enzyme: Trypsin/P
+    precursor_mass_tolerance: 25.0
+    fragment_mass_tolerance: 0.2
+    fragment_method: HCD
+    comet_fragment_bin_offset: 0.4
+    quantification_method: feature_intensity
+    isotope_correction: false
+    id_only: true
+    ms2_tolerance: 0.3
+    ms2_tolerance_unit: Da
+    enable_mod_localization: false
+    enable_fine_tuning: false
+    feature_generators:
+    - deeplc
+    - ms2pip
+    ms2pip_bundle: ms2pip_4.2.0_TMT
+    alphapeptdeep_bundle: alphapeptdeep_v3_generic_1.4.1
+  outputs: &id002
+    idresults:
+      class: Collection
+      collection_type: list
+      element_count: 1
+      element_tests:
+        TMT_Erwinia_1uLSike_Top10HCD_isol2_45stepped_60min_01:
+          ftype: idxml
+    sdrf_validation_report:
+      class: File
+      asserts:
+      - that: not_has_text
+        text: ERROR
+- doc: 'test_dda_id_alphapeptdeep profile: TMT tmt_ci data, msgf only, add_decoys=true, id_only=true, feature_generators deeplc+alphapeptdeep
+    (generic bundle), ms2_tolerance 0.3 Da. Requires model data tables, planemo list-input support and the psm_feature_clean
+    pin.'
+  job:
+    sdrf:
+      class: File
+      location: ../test-data/PXD000001.with-dda.sdrf.tsv
+      filetype: sdrf.tsv
+      hashes:
+      - hash_function: SHA-1
+        hash_value: dee545aba07c46fbce7b3e49c3ed2797f587b9a6
+    mzml:
+      class: Collection
+      collection_type: list
+      elements:
+      - class: File
+        identifier: TMT_Erwinia_1uLSike_Top10HCD_isol2_45stepped_60min_01
+        location: https://raw.githubusercontent.com/bigbio/quantms-rescoring/main/tests/test_data/TMT_Erwinia_1uLSike_Top10HCD_isol2_45stepped_60min_01.mzML
+        filetype: mzml
+        hashes:
+        - hash_function: SHA-1
+          hash_value: 5e7e31a2cc1238284fd7937af4909e9d90daa0f1
+    database:
+      class: File
+      location: https://raw.githubusercontent.com/bigbio/quantms-test-datasets/quantms/testdata/tmt_ci/erwinia_carotovora.fasta
+      filetype: fasta
+    add_decoys: true
+    decoy_string: rev
+    decoy_method: reverse
+    instrument: low_res
+    best_per_spectrum_only: true
+    run_fdr_cutoff: 0.1
+    psm_level_fdr_cutoff: 1.0
+    protein_level_fdr_cutoff: 0.01
+    min_peptide_length: 6
+    max_peptide_length: 40
+    accession: ''
+    labelling_type: tmt6plex
+    search_engines: msgf
+    fixed_modifications:
+    - Methylthio (C)
+    - TMT6plex (N-term)
+    - TMT6plex (K)
+    variable_modifications:
+    - Oxidation (M)
+    msgf_protocol: TMT
+    enzyme: Trypsin/P
+    precursor_mass_tolerance: 25.0
+    fragment_mass_tolerance: 0.2
+    fragment_method: HCD
+    comet_fragment_bin_offset: 0.4
+    quantification_method: feature_intensity
+    isotope_correction: false
+    id_only: true
+    ms2_tolerance: 0.3
+    ms2_tolerance_unit: Da
+    enable_mod_localization: false
+    enable_fine_tuning: false
+    feature_generators:
+    - deeplc
+    - alphapeptdeep
+    ms2pip_bundle: ms2pip_4.2.0_CID
+    alphapeptdeep_bundle: alphapeptdeep_v3_generic_1.4.1
+  outputs: *id002

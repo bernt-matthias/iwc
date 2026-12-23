@@ -338,12 +338,15 @@ delivered workflows or their tests):
   (Carbamidomethyl, MS-GF+ CID/high_res, Sage 5 ppm/0.03 Da). Needs branch-specific search
   settings (or a documented split: TMT runs use the TMT variant) and a second test case with the
   TMT SDRF + PXD000001 mzML.
-- **TMT / localize / id_only profile tests** — workflow features are now present (search-parameter
-  inputs, `id_only`, `feature_generators`/bundles, `enable_mod_localization` with PhosphoScoring,
-  `enable_fine_tuning` with transfer_learning), but the test cases still need a runner that can pass
-  list-valued workflow inputs (planemo 0.75.48 workflow-test staging converts YAML lists into
-  collections; API driver or planemo fix) and the phospho/model fixtures. `test_lfq` and
-  `test_lfq_sage` cases were added to the single workflow tests but not executed in this pass.
+- **TMT / localize / id_only profile tests** — workflow features are present and the single
+  workflow tests now include `test_lfq`, `test_lfq_sage`, `test_tmt`, `test_tmt_corr`,
+  `test_dda_id_ms2pip` and `test_dda_id_alphapeptdeep` (7 tests total). They were not executed in
+  this pass: the TMT/dda_id cases need list-valued workflow inputs (`fixed_modifications`,
+  `feature_generators`) that planemo 0.75.48's workflow-test staging turns into collections (API
+  driver or planemo fix needed), engine subsets depend on the pending
+  `quantmsrescoring_psm_feature_clean 0.0.25+galaxy1` pin, and the dda_id cases need the model data
+  tables. `test_localize` and `test_dda_id_fine_tuning` cannot be added yet: `lfq_ci_phospho` ships
+  only SDRF and FASTA, no mzML fixture.
 - **Full-size profiles** — `test_full_lfq`/`test_full_tmt` (tens-of-GB PXD001819/PXD005486
   fixtures) are out of scope for standard Galaxy CI; document them as manual/nightly runs against
   the same single workflow.

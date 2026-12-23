@@ -393,8 +393,9 @@
         "check_workflow": "0 problems for all three workflows against /tmp/gxwf-cache-0.13"
       },
       "runtime_probe": "boolean when expression referencing a connected workflow input ($(inputs.id_only == false)) evaluated in Galaxy (map_param_value job ran when false)",
-      "tests_added": "variants/quantms-single.gxwf-tests.yml now has test_lfq and test_lfq_sage cases (comma-string search_engines workaround; target-only BSA fasta + add_decoys=true for sage); not executed in this pass",
-      "test_blocker": "planemo 0.75.48 workflow test staging converts bare YAML list inputs into dataset collections, which Galaxy rejects for workflow parameter inputs; TMT/tmt_corr/localize/dda_id tests need a planemo fix or an API driver plus model/phospho fixtures"
+      "tests_added": "variants/quantms-single.gxwf-tests.yml now has 7 tests: label-free three-engine branch, test_lfq, test_lfq_sage, test_tmt, test_tmt_corr, test_dda_id_ms2pip, test_dda_id_alphapeptdeep; none of the six new cases executed in this pass",
+      "test_blocker": "planemo 0.75.48 workflow test staging converts bare YAML list inputs into dataset collections, which Galaxy rejects for workflow parameter inputs; TMT/tmt_corr/localize/dda_id tests need a planemo fix or an API driver plus model/phospho fixtures",
+      "remaining_profiles": "test_localize and test_dda_id_fine_tuning blocked on missing mzML phospho fixture (lfq_ci_phospho has only SDRF+FASTA); test_full_lfq/test_full_tmt out of scope for standard CI (manual/nightly)"
     }
   },
   "import_hygiene": {

@@ -29,12 +29,20 @@ model-generator / localization / fine-tuning features, and the full-size profile
     changeset `b23c5d8e45b4`) whose `retrained_model` feeds a second prediction step
     (`Predict MS2 and retention-time features (fine-tuned model)`); `psm_bundle_pick` now picks
     among the fine-tuned prediction, the normal prediction and the cleaned union.
-- **Tests**: `variants/quantms-single.gxwf-tests.yml` gains `test_lfq` and `test_lfq_sage` cases
-  (engine subsets passed as comma strings because planemo 0.75.48 workflow test staging turns YAML
-  lists into collections; `test_lfq_sage` uses the target-only BSA FASTA and `add_decoys=true`).
-  These two cases are defined but not executed in this pass. The TMT, tmt_corr, localize and
-  dda_id_* cases remain to be added once list-valued workflow inputs can be passed by the test
-  runner (planemo fix or API driver) and the model/phospho fixtures are available.
+- **Tests**: `variants/quantms-single.gxwf-tests.yml` now has seven cases: the original label-free
+  three-engine branch, `test_lfq` and `test_lfq_sage` (engine subsets passed as comma strings
+  because planemo 0.75.48 workflow test staging turns YAML lists into collections; `test_lfq_sage`
+  uses the target-only BSA FASTA and `add_decoys=true`), `test_tmt` and `test_tmt_corr` (TMT
+  PXD000001 fixture, engines `comet,msgf`, TMT modifications/protocol/25 ppm/0.2 Da/HCD/low_res;
+  `test_tmt_corr` with isotope_correction=true), and `test_dda_id_ms2pip` /
+  `test_dda_id_alphapeptdeep` (msgf only, `id_only=true`, asserting `idresults`, feature generators
+  deeplc+ms2pip with the TMT bundle or deeplc+alphapeptdeep with the generic bundle). None of the
+  six new cases was executed in this pass: the TMT/dda_id cases need list-valued workflow inputs
+  (`fixed_modifications`, `feature_generators`) which planemo 0.75.48's workflow-test staging cannot
+  pass (planemo fix or API driver needed) and depend on the pending
+  `quantmsrescoring_psm_feature_clean 0.0.25+galaxy1` pin for engine subsets; `test_localize` and
+  `test_dda_id_fine_tuning` have no mzML fixture in `quantms-test-datasets` (`lfq_ci_phospho` ships
+  only the SDRF and FASTA).
 - **Stage 3 – full-size profiles documented as out of scope** for standard Galaxy CI: `test_full_lfq`
   (PXD001819) and `test_full_tmt` (PXD005486) use tens-of-GB fixtures and would only run
   manually/nightly against the same single workflow.
